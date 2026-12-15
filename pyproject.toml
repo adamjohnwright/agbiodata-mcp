@@ -1,0 +1,185 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agbiodata-mpc"
+version = "0.1.0"
+description = "Multi-Party Computation for Agricultural Biological Databases"
+readme = "README.md"
+license = {text = "MIT"}
+authors = [
+    {name = "AgBioData Consortium", email = "contact@agbiodata.org"}
+]
+maintainers = [
+    {name = "AgBioData Consortium", email = "contact@agbiodata.org"}
+]
+keywords = [
+    "mpc",
+    "multi-party-computation",
+    "privacy-preserving",
+    "bioinformatics",
+    "agriculture",
+    "federated-query",
+    "secret-sharing",
+    "agbiodata"
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+    "Topic :: Security :: Cryptography",
+]
+requires-python = ">=3.9"
+
+# Core dependencies - minimal for basic functionality
+# The core MPC system uses only Python standard library
+dependencies = []
+
+[project.optional-dependencies]
+# Development and testing dependencies
+dev = [
+    "pytest>=7.0",
+    "pytest-asyncio>=0.21.0",
+    "pytest-cov>=4.0",
+    "black>=23.0",
+    "mypy>=1.0",
+    "flake8>=6.0",
+    "isort>=5.12",
+    "pre-commit>=3.0",
+]
+
+# Testing only (subset of dev)
+test = [
+    "pytest>=7.0",
+    "pytest-asyncio>=0.21.0",
+    "pytest-cov>=4.0",
+]
+
+# For production API server
+api = [
+    "flask>=3.0",
+    "gunicorn>=21.0",
+    "flask-cors>=4.0",
+]
+
+# For real database adapters
+adapters = [
+    "requests>=2.31",
+    "aiohttp>=3.9",
+    "intermine>=1.12",
+]
+
+# Type stubs for better IDE support
+types = [
+    "types-requests>=2.31",
+]
+
+# All optional dependencies
+all = [
+    "agbiodata-mpc[dev,api,adapters,types]",
+]
+
+[project.urls]
+Homepage = "https://github.com/agbiodata/agbiodata-mpc"
+Documentation = "https://github.com/agbiodata/agbiodata-mpc#readme"
+Repository = "https://github.com/agbiodata/agbiodata-mpc.git"
+Issues = "https://github.com/agbiodata/agbiodata-mpc/issues"
+Changelog = "https://github.com/agbiodata/agbiodata-mpc/releases"
+
+[project.scripts]
+agbiodata-mpc = "main:main"
+
+[tool.setuptools]
+packages = ["src", "src.core", "src.protocols", "src.adapters", "src.api", "src.tools", "examples"]
+py-modules = ["main"]
+
+[tool.setuptools.package-data]
+"*" = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = [
+    "-v",
+    "--tb=short",
+    "--strict-markers",
+]
+markers = [
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+    "integration: marks tests as integration tests",
+]
+asyncio_mode = "auto"
+
+[tool.coverage.run]
+source = ["src"]
+branch = true
+omit = [
+    "*/tests/*",
+    "*/__pycache__/*",
+    "*/examples/*",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+]
+show_missing = true
+
+[tool.black]
+line-length = 100
+target-version = ["py39", "py310", "py311", "py312"]
+include = '\.pyi?$'
+exclude = '''
+/(
+    \.eggs
+  | \.git
+  | \.hg
+  | \.mypy_cache
+  | \.tox
+  | \.venv
+  | _build
+  | buck-out
+  | build
+  | dist
+)/
+'''
+
+[tool.isort]
+profile = "black"
+line_length = 100
+known_first_party = ["src"]
+skip = [".venv", "build", "dist"]
+
+[tool.mypy]
+python_version = "3.9"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+disallow_untyped_decorators = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+warn_no_return = true
+follow_imports = "silent"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false

@@ -1,0 +1,191 @@
+# AgBioData MCP Server
+
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
+
+**Model Context Protocol (MCP) Server for Agricultural Biological Databases**
+
+## Overview
+
+AgBioData MCP Server provides AI assistants like Claude with tools to query agricultural and biological databases. This enables researchers to use natural language to search for genes, germplasm, variant studies, and other biological data across multiple databases simultaneously.
+
+## Features
+
+- **Federated Search** - Search across multiple agricultural databases with a single query
+- **Gene Search** - Find genes by name, symbol, or keyword in SoyBase and other databases
+- **Gene Lookup** - Get detailed information about specific genes from Ensembl Plants
+- **Ortholog Mapping** - Find equivalent genes across species using PANTHER
+- **Germplasm Search** - Search USDA GRIN for plant genetic resources
+- **Variant Studies** - Find SNP and GWAS studies in the European Variation Archive (EVA)
+- **Cross-Database ID Mapping** - Automatically resolve gene IDs across naming schemes
+
+## Supported Databases
+
+| Database | Type | Species |
+|----------|------|---------|
+| SoyBase | Gene annotations, GO terms | Soybean (Glycine max) |
+| Ensembl Plants | Genome browser, sequences | 240+ plant species |
+| GRIN | Germplasm repository | All crops |
+| EVA | Variant archive | Multiple species |
+| MaizeGDB | Gene annotations | Maize (Zea mays) |
+| GrainGenes | Gene annotations | Wheat, barley, oats |
+
+## Installation
+
+```bash
+# Clone the repository
+git clone https://github.com/your-org/agbiodata-mcp.git
+cd agbiodata-mcp
+
+# Install dependencies
+pip install -r requirements.txt
+```
+
+## Usage
+
+### As an MCP Server (for Claude Desktop)
+
+Add to your Claude Desktop configuration (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "agbiodata": {
+      "command": "python",
+      "args": ["/path/to/agbiodata-mcp/mcp_server.py"]
+    }
+  }
+}
+```
+
+Then ask Claude questions like:
+- "Search for DREB1 drought tolerance genes in soybean"
+- "What do we know about gene Zm00001eb000010?"
+- "Find maize germplasm available in GRIN"
+- "What variant studies exist for wheat?"
+
+### Web Demo Interface
+
+```bash
+python web_test_interface.py
+# Open http://localhost:5000
+```
+
+### Direct Python Usage
+
+```python
+from mcp_server import AgBioDataMCP
+
+mcp = AgBioDataMCP()
+
+# Search for genes
+result = mcp.search_genes("DREB1", organism="G. max")
+print(result)
+
+# Find orthologs
+orthologs = mcp.find_orthologs("Zm00001eb001000")
+print(orthologs)
+
+# Federated search across all databases
+results = mcp.federated_search("drought tolerance soybean")
+print(results)
+```
+
+## Available Tools
+
+| Tool | Description |
+|------|-------------|
+| `search_genes` | Search for genes by name/keyword in SoyBase |
+| `lookup_gene` | Look up gene details in Ensembl Plants |
+| `find_orthologs` | Find orthologous genes across species |
+| `search_germplasm` | Search GRIN for plant genetic resources |
+| `search_variant_studies` | Find variant studies in EVA |
+| `federated_search` | Search all databases with one query |
+| `get_database_status` | Check which databases are online |
+| `list_organisms` | List available organisms |
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                     Claude / AI Assistant                    │
+│                    (Natural Language Queries)                │
+└─────────────────────────────┬───────────────────────────────┘
+                              │ MCP Protocol
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│                    AgBioData MCP Server                      │
+│                                                              │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
+│  │ Tool Router │  │ ID Mapper   │  │ Result Formatter    │  │
+│  └─────────────┘  │ (PANTHER)   │  └─────────────────────┘  │
+│                   └─────────────┘                            │
+└─────────────────────────────┬───────────────────────────────┘
+                              │
+        ┌─────────────────────┼─────────────────────┐
+        ▼                     ▼                     ▼
+┌───────────────┐    ┌───────────────┐    ┌───────────────┐
+│   SoyBase     │    │ Ensembl Plants│    │     GRIN      │
+│  (InterMine)  │    │   (REST API)  │    │ (Germplasm)   │
+└───────────────┘    └───────────────┘    └───────────────┘
+        │                     │                     │
+        ▼                     ▼                     ▼
+┌───────────────┐    ┌───────────────┐    ┌───────────────┐
+│     EVA       │    │   MaizeGDB    │    │  GrainGenes   │
+│  (Variants)   │    │  (InterMine)  │    │  (InterMine)  │
+└───────────────┘    └───────────────┘    └───────────────┘
+```
+
+## Example Queries
+
+### Search for drought tolerance genes
+```
+User: "Find genes related to drought tolerance in soybean"
+
+Claude uses: search_genes("drought tolerance", organism="G. max")
+
+Result: List of DREB, LEA, and other drought-responsive genes
+```
+
+### Cross-species gene lookup
+```
+User: "What's known about maize gene Zm00001eb001000 and its orthologs?"
+
+Claude uses:
+  1. lookup_gene("Zm00001eb001000")
+  2. find_orthologs("Zm00001eb001000")
+
+Result: Gene location, function, and ortholog IDs in soybean, wheat, rice
+```
+
+### Integrated research query
+```
+User: "I'm studying flowering time in wheat. What resources are available?"
+
+Claude uses: federated_search("flowering time wheat")
+
+Result: Genes from databases, germplasm from GRIN, variant studies from EVA
+```
+
+## Development
+
+```bash
+# Run tests
+pytest tests/
+
+# Run web interface for testing
+python web_test_interface.py
+
+# Test MCP server directly
+python mcp_server.py
+```
+
+## License
+
+MIT License - see [LICENSE](LICENSE) file.
+
+## Acknowledgments
+
+- AgBioData Consortium for database access
+- PANTHER for ortholog mappings
+- Anthropic for the Model Context Protocol specification

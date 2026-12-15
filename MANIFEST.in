@@ -1,0 +1,41 @@
+# Include documentation
+include README.md
+include LICENSE
+include CHANGELOG.md
+include CONTRIBUTING.md
+
+# Include docs directory
+recursive-include docs *.md *.rst *.txt
+
+# Include examples
+recursive-include examples *.py *.json *.csv *.tsv
+
+# Include configuration files
+include pyproject.toml
+include setup.py
+include setup.cfg
+include requirements*.txt
+
+# Include type hints marker
+include src/py.typed
+
+# Include tests for sdist
+recursive-include tests *.py
+
+# Exclude compiled files
+global-exclude *.pyc
+global-exclude *.pyo
+global-exclude __pycache__
+global-exclude *.so
+global-exclude .DS_Store
+
+# Exclude development files
+exclude .pre-commit-config.yaml
+exclude .gitignore
+exclude .editorconfig
+recursive-exclude .github *
+
+# Exclude IDE and editor files
+recursive-exclude .idea *
+recursive-exclude .vscode *
+recursive-exclude *.egg-info *
