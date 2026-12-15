@@ -1,0 +1,69 @@
+# AGENTS.md — instructions for AI coding agents
+
+This file is the single source of truth for any coding agent working in this
+repo (Claude Code, Codex, Cursor, Copilot, Gemini CLI, etc.). `CLAUDE.md` just
+imports it. Edit this file, not agent-specific copies.
+
+## Project
+
+AgBioData MCP is a Model Context Protocol server (stdio, JSON-RPC) that lets
+LLMs query agricultural biology databases: SoyBase, Ensembl Plants, PANTHER
+orthologs, USDA GRIN, EVA, and others.
+
+- `mcp_server.py` — the MCP server and its tool definitions (the main product)
+- `src/adapters/` — one client per upstream database
+- `src/core/` — entities and cross-database ID mapping
+- `src/api/` — optional FastAPI REST wrapper
+- `tests/` — pytest suite; `examples/` — demos and live-API scripts
+
+## Use Spec Kit for all non-trivial work
+
+This repo uses [GitHub Spec Kit](https://github.com/github/spec-kit).
+**Before writing code for a new feature or significant change, run the Spec
+Kit workflow**:
+
+1. **specify** — write the spec (what and why, no implementation detail)
+2. **clarify** (optional) — resolve ambiguities
+3. **plan** — technical plan, checked against the constitution
+4. **tasks** — ordered, testable task list
+5. **implement** — work through the tasks, checking each off
+
+Artifacts live in `specs/NNN-feature-name/` (`spec.md`, `plan.md`,
+`tasks.md`). The project's rules are in
+**`.specify/memory/constitution.md` — read it first and follow it.**
+
+How to run the steps depends on your agent:
+
+- **Claude Code**: use the skills `/speckit-specify`, `/speckit-plan`,
+  `/speckit-tasks`, `/speckit-implement` (installed in `.claude/skills/`).
+- **Another agent**: install native commands for it with
+  `specify integration install <agent>` (e.g. `codex`, `gemini`, `copilot`,
+  `cursor-agent`; see `specify integration list`). Requires the `specify` CLI:
+  `uv tool install specify-cli --from git+https://github.com/github/spec-kit.git`.
+- **No integration**: follow the same steps by hand. Run
+  `.specify/scripts/bash/create-new-feature.sh "<description>"` to create the
+  branch and spec folder, then fill `spec.md`, `plan.md` and `tasks.md` from the
+  templates in `.specify/templates/`.
+
+Small fixes (typos, one-line bugs, dependency bumps) can skip Spec Kit, but
+tests must still pass.
+
+## Rules (summary — the constitution is authoritative)
+
+- Return only real database results; never present simulated data as real.
+  Keep docs truthful about what works.
+- stdout is for MCP protocol messages only; log to stderr.
+- Every outbound HTTP call has a timeout; upstream failures come back as
+  structured errors, never crashes. Federated calls return partial results.
+- Unit tests run offline (mock HTTP). Live-network tests are marked
+  `@pytest.mark.live` and are not run by default.
+- No secrets in git. Credentials come from env vars (`NCBI_API_KEY`, etc.).
+
+## Commands
+
+```bash
+uv venv .venv && uv pip install -p .venv -e ".[test]"   # set up
+.venv/bin/pytest                                        # offline tests
+.venv/bin/pytest -m live                                # live API tests
+.venv/bin/python mcp_server.py                          # run MCP server (stdio)
+```
