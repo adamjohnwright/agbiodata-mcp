@@ -34,7 +34,7 @@ AgBioData MCP Server provides AI assistants like Claude with tools to query agri
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-org/agbiodata-mcp.git
+git clone https://github.com/adamjohnwright/agbiodata-mcp.git
 cd agbiodata-mcp
 
 # Install dependencies
