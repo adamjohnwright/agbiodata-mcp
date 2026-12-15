@@ -978,7 +978,7 @@ class BrAPIClient:
         self.session.headers.update({
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "AgBioData-MPC-BrAPIClient/1.0",
+            "User-Agent": "AgBioData-MCP-BrAPIClient/1.0",
         })
 
         # Add auth token if provided
@@ -2642,7 +2642,7 @@ class BrAPIClient:
                 "source": f"BrAPI - {self.config.name}",
                 "export_date": datetime.now().isoformat(),
                 "total_germplasm": len(germplasm_list),
-                "client_version": "AgBioData-MPC-BrAPIClient/1.0",
+                "client_version": "AgBioData-MCP-BrAPIClient/1.0",
             }
 
         return json.dumps(data, indent=2)

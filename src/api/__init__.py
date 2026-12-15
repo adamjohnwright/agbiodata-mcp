@@ -1,18 +1,6 @@
 """
-AgBioData MPC API.
+Optional REST API for AgBioData MCP.
 
-This module provides the user-facing interfaces for the MPC system:
-- QueryEngine: High-level query interface
-- REST API: HTTP endpoints for web clients
-- CLI: Command-line interface
+`fastapi_server.app` exposes the federated tools over HTTP; `middleware`
+provides rate limiting, API keys and request logging.
 """
-
-from .query_engine import QueryEngine, QueryBuilder
-from .server import create_app, MPCServer
-
-__all__ = [
-    "QueryEngine",
-    "QueryBuilder",
-    "create_app",
-    "MPCServer",
-]

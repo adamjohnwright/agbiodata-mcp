@@ -938,7 +938,7 @@ class PlanteomeClient:
         # Set default headers
         self.session.headers.update({
             "Accept": "application/json",
-            "User-Agent": "AgBioData-MPC-PlanteomeClient/1.0",
+            "User-Agent": "AgBioData-MCP-PlanteomeClient/1.0",
         })
 
         # Rate limiter

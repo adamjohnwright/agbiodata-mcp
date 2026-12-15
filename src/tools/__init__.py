@@ -1,20 +1,9 @@
 """
-Federated Tool Execution for AgBioData MPC.
+Federated analysis tools for AgBioData MCP.
 
-This module enables running analysis tools across multiple databases
-in a privacy-preserving federated manner.
-
-Supported tool types:
-- BLAST sequence search
-- GO/Pathway enrichment analysis
-- Gene expression comparison
-- Ortholog/homolog finding
-
-Architecture:
-1. User submits analysis request (e.g., "enrich this gene list")
-2. MPC determines which databases have relevant data
-3. Each database runs its local tools
-4. Results are aggregated (with privacy controls)
+Run analysis tools (BLAST, GO/pathway enrichment, expression comparison)
+across multiple upstream databases via their real APIs and aggregate the
+results.
 """
 
 from .registry import ToolRegistry, Tool, ToolCategory

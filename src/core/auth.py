@@ -1,5 +1,5 @@
 """
-Authentication and Authorization for AgBioData MPC.
+Authentication and Authorization for AgBioData MCP.
 
 Provides:
 - API key authentication

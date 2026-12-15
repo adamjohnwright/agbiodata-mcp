@@ -924,7 +924,7 @@ class TripalClient:
         # Set default headers
         self.session.headers.update({
             "Accept": "application/json",
-            "User-Agent": "AgBioData-MPC-TripalClient/1.0",
+            "User-Agent": "AgBioData-MCP-TripalClient/1.0",
         })
 
         # Rate limiter

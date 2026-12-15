@@ -2,7 +2,7 @@
 """
 Test realistic user queries that researchers might ask.
 
-These are the kinds of questions a researcher using AgBioData MPC would ask,
+These are the kinds of questions a researcher using AgBioData MCP would ask,
 and we test whether the system can provide useful answers.
 """
 
@@ -264,7 +264,7 @@ def query_5_integrated():
 
 def main():
     print("\n" + "=" * 70)
-    print("  AgBioData MPC - Realistic User Query Testing")
+    print("  AgBioData MCP - Realistic User Query Testing")
     print("  Simulating questions researchers would actually ask")
     print("=" * 70)
 

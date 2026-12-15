@@ -1,5 +1,5 @@
 """
-Cross-Database ID Mapping for AgBioData MPC.
+Cross-Database ID Mapping for AgBioData MCP.
 
 Different AgBioData databases use different identifier schemes for the same
 biological entities. For example, a maize gene might be known as:

@@ -1,4 +1,4 @@
-# AgBioData MPC Docker Compose Configuration
+# AgBioData MCP Docker Compose Configuration
 #
 # Usage:
 #   docker-compose up              # Start services
@@ -17,12 +17,12 @@ services:
   # ===========================================================================
   # Main Application
   # ===========================================================================
-  agbiodata-mpc:
+  agbiodata-mcp:
     build:
       context: .
       target: production
-    image: agbiodata-mpc:latest
-    container_name: agbiodata-mpc
+    image: agbiodata-mcp:latest
+    container_name: agbiodata-mcp
     restart: unless-stopped
 
     # Environment configuration
@@ -69,12 +69,12 @@ services:
   # ===========================================================================
   # Development Service (optional)
   # ===========================================================================
-  agbiodata-mpc-dev:
+  agbiodata-mcp-dev:
     build:
       context: .
       target: development
-    image: agbiodata-mpc:dev
-    container_name: agbiodata-mpc-dev
+    image: agbiodata-mcp:dev
+    container_name: agbiodata-mcp-dev
     profiles:
       - development
 

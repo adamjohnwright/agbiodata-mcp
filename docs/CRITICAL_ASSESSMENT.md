@@ -1,5 +1,7 @@
 # Critical Assessment: AgBioData MPC Publication Readiness
 
+> **Historical document.** This describes the project's earlier *AgBioData-MPC* (multi-party computation) design. The MPC simulation code has been removed; the project is now the AgBioData MCP server. See the README for current functionality.
+
 ## Honest Evaluation
 
 This document provides a candid assessment of what was built, its limitations, and what would be needed for publication.

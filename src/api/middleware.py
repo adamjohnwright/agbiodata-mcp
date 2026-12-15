@@ -1,5 +1,5 @@
 """
-API Middleware for AgBioData MPC.
+API Middleware for AgBioData MCP.
 
 Production-ready middleware components:
 - Rate limiting (token bucket algorithm)

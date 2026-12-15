@@ -971,7 +971,7 @@ class PhytozomeClient:
         self.session.headers.update({
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "AgBioData-MPC-PhytozomeClient/1.0",
+            "User-Agent": "AgBioData-MCP-PhytozomeClient/1.0",
         })
 
         # Rate limiter
@@ -2976,7 +2976,7 @@ class PhytozomeClient:
         """
         lines = [
             "!gaf-version: 2.2",
-            f"!Generated from Phytozome via AgBioData-MPC",
+            f"!Generated from Phytozome via AgBioData-MCP",
             f"!Date: {datetime.now().strftime('%Y-%m-%d')}",
         ]
 

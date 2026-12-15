@@ -19,7 +19,7 @@ Configure in Claude Desktop's claude_desktop_config.json:
       "mcpServers": {
         "agbiodata": {
           "command": "python",
-          "args": ["/path/to/agbiodata-mpc/mcp_server.py"]
+          "args": ["/path/to/agbiodata-mcp/mcp_server.py"]
         }
       }
     }

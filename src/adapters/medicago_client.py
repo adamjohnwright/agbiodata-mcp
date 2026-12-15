@@ -534,7 +534,7 @@ class MedicagoClient:
         # Set default headers
         self.session.headers.update({
             "Accept": "application/json",
-            "User-Agent": "AgBioData-MPC-MedicagoClient/1.0",
+            "User-Agent": "AgBioData-MCP-MedicagoClient/1.0",
         })
 
         # Rate limiter
@@ -2407,7 +2407,7 @@ class MedicagoClient:
         """
         lines = ["!gaf-version: 2.2"]
         lines.append(f"!date-generated: {datetime.now().strftime('%Y-%m-%d')}")
-        lines.append("!generated-by: MedicMine-MPC")
+        lines.append("!generated-by: MedicMine-MCP")
 
         for gene_id in gene_ids:
             gene = self.get_gene(gene_id)

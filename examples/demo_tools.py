@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Demonstration of Federated Tool Execution for AgBioData MPC.
+Demonstration of Federated Tool Execution for AgBioData MCP.
 
 This script shows how to run analysis tools across multiple databases:
 - BLAST sequence search
@@ -21,7 +21,6 @@ from src.tools import (
 )
 from src.tools.blast import BlastProgram
 from src.tools.enrichment import EnrichmentType
-from src.core.mpc_node import MPCHub
 
 
 def print_section(title: str):
@@ -68,8 +67,7 @@ async def demo_federated_blast():
     print_section("Federated BLAST Search")
 
     # Initialize
-    hub = MPCHub()
-    blast = FederatedBLAST(hub)
+    blast = FederatedBLAST()
 
     # Show available databases
     print("Available BLAST databases:")
@@ -124,8 +122,7 @@ async def demo_federated_enrichment():
     print_section("Federated GO Enrichment Analysis")
 
     # Initialize
-    hub = MPCHub()
-    enrichment = FederatedEnrichment(hub)
+    enrichment = FederatedEnrichment()
 
     # Show available tools
     print("Available enrichment tools:")
@@ -188,8 +185,7 @@ async def demo_federated_expression():
     print_section("Federated Gene Expression Comparison")
 
     # Initialize
-    hub = MPCHub()
-    expression = FederatedExpression(hub)
+    expression = FederatedExpression()
 
     # Show available tools
     print("Available expression tools:")
@@ -262,7 +258,7 @@ async def demo_federated_expression():
 async def main():
     """Run all demonstrations."""
     print("\n" + "="*60)
-    print("   AgBioData MPC - Federated Tools Demonstration")
+    print("   AgBioData MCP - Federated Tools Demonstration")
     print("="*60)
 
     await demo_tool_registry()

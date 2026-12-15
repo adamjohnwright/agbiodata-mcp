@@ -1,5 +1,5 @@
 """
-Unified Database Adapter for AgBioData MPC.
+Unified Database Adapter for AgBioData MCP.
 
 This module provides a unified interface to query multiple biological databases
 through their respective APIs. It routes requests to the appropriate real client

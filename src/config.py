@@ -1,5 +1,5 @@
 """
-Configuration Management for AgBioData MPC.
+Configuration Management for AgBioData MCP.
 
 Centralized configuration with environment variable support for:
 - API keys and authentication
@@ -58,7 +58,7 @@ class DatabaseConfig:
 @dataclass
 class Config:
     """
-    Central configuration for AgBioData MPC.
+    Central configuration for AgBioData MCP.
 
     All settings can be overridden via environment variables.
     """
@@ -343,6 +343,6 @@ if __name__ == "__main__":
     import json
 
     config = get_config()
-    print("AgBioData MPC Configuration")
+    print("AgBioData MCP Configuration")
     print("=" * 50)
     print(json.dumps(config.to_dict(), indent=2))

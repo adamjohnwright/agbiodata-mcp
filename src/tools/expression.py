@@ -1,8 +1,8 @@
 """
-Federated Gene Expression Analysis for AgBioData MPC.
+Federated Gene Expression Analysis for AgBioData MCP.
 
 Enables comparing gene expression across multiple databases
-and aggregating results in a privacy-preserving manner.
+and aggregating the results.
 
 Example use case:
     "I want to compare expression of my gene list across different
@@ -18,8 +18,6 @@ import asyncio
 import math
 
 from .registry import ToolRegistry, Tool, ToolCategory
-from ..core.mpc_node import MPCHub
-from ..core.id_mapping import get_id_mapper
 
 # Import real database adapter for actual API calls
 try:
@@ -116,16 +114,11 @@ class FederatedExpression:
     """
     Federated gene expression analysis across AgBioData databases.
 
-    Privacy features:
-    - Gene lists are hashed before sending to databases
-    - Individual expression values can be aggregated
-    - Differential privacy can be applied to expression levels
+    Note: queries are sent to public upstream APIs as-is. ``privacy_mode``
+    only omits per-gene / per-database detail from the returned result.
 
     Usage:
-        hub = MPCHub(use_canonical_ids=True)
-        # ... ingest databases ...
-
-        expression = FederatedExpression(hub)
+        expression = FederatedExpression()
 
         # Compare expression across databases
         results = await expression.compare(
@@ -135,10 +128,8 @@ class FederatedExpression:
         )
     """
 
-    def __init__(self, hub: MPCHub, registry: Optional[ToolRegistry] = None):
-        self.hub = hub
+    def __init__(self, registry: Optional[ToolRegistry] = None):
         self.registry = registry or ToolRegistry()
-        self.id_mapper = get_id_mapper()
 
     async def compare(
         self,
@@ -241,49 +232,23 @@ class FederatedExpression:
         gene_ids: List[str],
         databases: List[str]
     ) -> Dict[str, List[str]]:
-        """Map gene IDs to each database's ID scheme."""
-        gene_ids_by_db: Dict[str, List[str]] = {db: [] for db in databases}
+        """Return the gene IDs to send to each database.
 
-        # If hub has no data, just pass through all gene IDs to all databases
-        hub_has_data = bool(self.hub.get_databases())
-
-        for gene_id in gene_ids:
-            # Get all equivalent IDs
-            equivalent_ids = self.id_mapper.get_all_equivalents(gene_id)
-
-            # For each database, find which ID scheme they use
-            for db_name in databases:
-                if hub_has_data:
-                    for equiv_id in equivalent_ids:
-                        if self.hub.exists(equiv_id, db_name):
-                            gene_ids_by_db[db_name].append(equiv_id)
-                            break
-                else:
-                    # No hub data - pass through the gene ID
-                    gene_ids_by_db[db_name].append(gene_id)
-
-        return gene_ids_by_db
+        IDs are passed through unchanged; each upstream client resolves its
+        own ID scheme.
+        """
+        return {db: list(gene_ids) for db in databases}
 
     def _expand_with_orthologs(
         self,
         gene_ids_by_db: Dict[str, List[str]]
     ) -> Dict[str, List[str]]:
-        """Expand gene lists to include orthologs."""
-        expanded = {}
+        """Expand gene lists to include orthologs.
 
-        for db_name, gene_ids in gene_ids_by_db.items():
-            expanded_ids = set(gene_ids)
-
-            for gene_id in gene_ids:
-                # Get orthologs via ID mapper
-                orthologs = self.id_mapper.get_orthologs(gene_id)
-                for ortholog in orthologs:
-                    if self.hub.exists(ortholog, db_name):
-                        expanded_ids.add(ortholog)
-
-            expanded[db_name] = list(expanded_ids)
-
-        return expanded
+        TODO: not yet implemented; returns the input unchanged (this matches
+        the previous behaviour). Real expansion should use PANTHER orthologs.
+        """
+        return gene_ids_by_db
 
     async def _get_expression(
         self,

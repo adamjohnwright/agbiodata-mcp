@@ -1340,7 +1340,7 @@ class T3Client:
         self.session.headers.update({
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "AgBioData-MPC-T3Client/1.0",
+            "User-Agent": "AgBioData-MCP-T3Client/1.0",
         })
 
         # Add auth token if provided

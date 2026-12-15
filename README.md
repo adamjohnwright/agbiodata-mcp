@@ -37,8 +37,9 @@ AgBioData MCP Server provides AI assistants like Claude with tools to query agri
 git clone https://github.com/adamjohnwright/agbiodata-mcp.git
 cd agbiodata-mcp
 
-# Install dependencies
-pip install -r requirements.txt
+# Install (Python 3.10+)
+pip install -e .            # MCP server only
+pip install -e ".[api]"     # + optional REST API and web test interface
 ```
 
 ## Usage
@@ -169,15 +170,23 @@ Result: Genes from databases, germplasm from GRIN, variant studies from EVA
 
 ## Development
 
+Contributors (human or AI agent): read [AGENTS.md](AGENTS.md) first. Non-trivial
+changes follow the [Spec Kit](https://github.com/github/spec-kit) workflow, with
+specs in `specs/` and project rules in `.specify/memory/constitution.md`.
+
 ```bash
-# Run tests
-pytest tests/
+pip install -e ".[test]"
 
-# Run web interface for testing
-python web_test_interface.py
+# Run tests (offline; network access is blocked unless a test is marked live)
+pytest
 
-# Test MCP server directly
-python mcp_server.py
+# Run live tests against the real databases
+pytest -m live
+
+# Run the MCP server, REST API, or web test interface
+python main.py          # MCP server on stdio
+python main.py api      # REST API on :8000 (docs at /docs)
+python main.py web      # web test interface on :5000
 ```
 
 ## License

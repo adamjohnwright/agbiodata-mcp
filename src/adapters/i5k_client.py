@@ -813,7 +813,7 @@ class I5KClient:
         self.session.headers.update({
             "Accept": "application/json",
             "Content-Type": "application/json",
-            "User-Agent": "AgBioData-MPC-I5KClient/1.0",
+            "User-Agent": "AgBioData-MCP-I5KClient/1.0",
         })
 
         # Add API key if provided
@@ -2104,7 +2104,7 @@ class I5KClient:
         """
         lines = [
             "!gaf-version: 2.2",
-            f"!Generated from i5K via AgBioData-MPC",
+            f"!Generated from i5K via AgBioData-MCP",
             f"!Date: {datetime.now().strftime('%Y-%m-%d')}",
         ]
 

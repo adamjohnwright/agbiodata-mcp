@@ -1,5 +1,5 @@
 """
-Health Checks for AgBioData MPC.
+Health Checks for AgBioData MCP.
 
 Provides health check endpoints for monitoring all database connections
 and system components.
@@ -82,7 +82,7 @@ class SystemHealth:
 
 class HealthChecker:
     """
-    Health checker for all AgBioData MPC services.
+    Health checker for all AgBioData MCP services.
 
     Provides:
     - Individual service health checks
@@ -447,7 +447,7 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
 
     print("=" * 60)
-    print("AgBioData MPC Health Check")
+    print("AgBioData MCP Health Check")
     print("=" * 60)
 
     checker = get_health_checker()

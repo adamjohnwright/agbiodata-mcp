@@ -746,7 +746,7 @@ class CropOntologyClient:
         # Set default headers
         self.session.headers.update({
             "Accept": "application/json",
-            "User-Agent": "AgBioData-MPC-CropOntologyClient/1.0",
+            "User-Agent": "AgBioData-MCP-CropOntologyClient/1.0",
         })
 
         # Rate limiter

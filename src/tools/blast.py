@@ -1,8 +1,8 @@
 """
-Federated BLAST Search for AgBioData MPC.
+Federated BLAST Search for AgBioData MCP.
 
 Enables running sequence similarity searches across multiple databases
-and aggregating results in a privacy-preserving manner.
+and aggregating the results.
 
 Example use case:
     "I have a protein sequence from my experiment. Find similar sequences
@@ -18,7 +18,6 @@ import asyncio
 import hashlib
 
 from .registry import ToolRegistry, Tool, ToolCategory
-from ..core.mpc_node import MPCHub
 
 # Import for real NCBI BLAST API
 try:
@@ -115,16 +114,11 @@ class FederatedBLAST:
     """
     Federated BLAST search across AgBioData databases.
 
-    Privacy features:
-    - Query sequences can be hashed/fingerprinted before sending
-    - Results can be aggregated without revealing source database
-    - Per-database filtering respects data sharing agreements
+    Note: queries are sent to public upstream APIs as-is. ``privacy_mode``
+    only omits per-gene / per-database detail from the returned result.
 
     Usage:
-        hub = MPCHub()
-        # ... ingest databases ...
-
-        blast = FederatedBLAST(hub)
+        blast = FederatedBLAST()
 
         # Search for similar sequences across all databases
         results = await blast.search(
@@ -135,8 +129,7 @@ class FederatedBLAST:
         )
     """
 
-    def __init__(self, hub: MPCHub, registry: Optional[ToolRegistry] = None):
-        self.hub = hub
+    def __init__(self, registry: Optional[ToolRegistry] = None):
         self.registry = registry or ToolRegistry()
 
     async def search(

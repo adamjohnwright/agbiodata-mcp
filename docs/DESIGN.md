@@ -1,5 +1,7 @@
 # AgBioData MPC Design Document
 
+> **Historical document.** This describes the project's earlier *AgBioData-MPC* (multi-party computation) design. The MPC simulation code has been removed; the project is now the AgBioData MCP server. See the README for current functionality.
+
 ## Overview
 
 This document describes the design decisions, architecture, and known limitations

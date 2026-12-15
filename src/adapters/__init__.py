@@ -1,7 +1,7 @@
 """
-Database Adapters for AgBioData MPC.
+Database Adapters for AgBioData MCP.
 
-Adapters translate between different database systems and the MPC's
+Adapters translate between different database systems and AgBioData MCP's
 common entity model. This allows diverse AgBioData databases to
 participate regardless of their underlying technology.
 

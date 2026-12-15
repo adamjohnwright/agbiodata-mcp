@@ -1,5 +1,5 @@
 """
-Logging Configuration for AgBioData MPC.
+Logging Configuration for AgBioData MCP.
 
 Production-ready logging with:
 - Structured JSON logging for log aggregation (ELK, Splunk, etc.)
@@ -174,7 +174,7 @@ def configure_logging(
     # Choose formatter based on format
     if log_format == "json":
         formatter = JSONFormatter(
-            extra_fields=extra_fields or {"service": "agbiodata-mpc"}
+            extra_fields=extra_fields or {"service": "agbiodata-mcp"}
         )
     else:
         formatter = ConsoleFormatter()
@@ -224,7 +224,7 @@ def configure_from_environment():
         log_format = "json" if env == "production" else "console"
 
     extra_fields = {
-        "service": "agbiodata-mpc",
+        "service": "agbiodata-mcp",
         "environment": env,
     }
 

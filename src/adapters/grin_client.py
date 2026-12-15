@@ -935,7 +935,7 @@ class GRINClient:
 
         # Set default headers
         self.session.headers.update({
-            "User-Agent": "AgBioData-MPC-GRINClient/1.0 (Research use; https://agbiodata.org)",
+            "User-Agent": "AgBioData-MCP-GRINClient/1.0 (Research use; https://agbiodata.org)",
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "en-US,en;q=0.5",
         })

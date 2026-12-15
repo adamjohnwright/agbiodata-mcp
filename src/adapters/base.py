@@ -1,5 +1,5 @@
 """
-Base adapter classes for AgBioData MPC.
+Base adapter classes for AgBioData MCP.
 
 All database adapters inherit from DatabaseAdapter and implement
 methods to fetch entities and transform them to the common model.
@@ -31,7 +31,7 @@ class AdapterConfig:
     Configuration for a database adapter.
 
     Attributes:
-        database_name: Unique name for this database in the MPC
+        database_name: Unique name for this database in AgBioData MCP
         adapter_type: Type of adapter to use
         base_url: Base URL for API access (if applicable)
         api_key: API key for authentication (if required)

@@ -1,5 +1,5 @@
 """
-Input Validation for AgBioData MPC.
+Input Validation for AgBioData MCP.
 
 Provides validation and sanitization for:
 - Gene identifiers
