@@ -2935,7 +2935,7 @@ class CropOntologyClient:
             # Escape commas in fields
             def escape_csv(s: str) -> str:
                 if "," in s or '"' in s:
-                    return f'"{s.replace('"', '""')}"'
+                    return '"' + s.replace('"', '""') + '"'
                 return s
 
             line = ",".join([
