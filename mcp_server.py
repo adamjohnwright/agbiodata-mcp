@@ -132,7 +132,7 @@ class AgBioDataMCP:
             },
             {
                 "name": "search_germplasm",
-                "description": "Search USDA GRIN database for germplasm (plant genetic resources). Find seed accessions available for research.",
+                "description": "Germplasm (seed accession) search in USDA GRIN. CURRENTLY RETURNS LINKS ONLY: GRIN has no public machine-readable search, so this returns links to GRIN's taxonomy page and search page for the taxon, for the user to open in a browser. It does not return accession lists.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -285,31 +285,13 @@ class AgBioDataMCP:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def search_germplasm(self, genus: str, species: str = None, limit: int = 10) -> Dict[str, Any]:
-        """Search GRIN for germplasm accessions."""
-        try:
-            from grin_client import get_grin_client
+    def search_germplasm(
+        self, genus: str, species: Optional[str] = None, limit: int = 10
+    ) -> Dict[str, Any]:
+        """Germplasm search is unavailable; return GRIN links (see src/core/germplasm.py)."""
+        from src.core.germplasm import germplasm_unavailable
 
-            with get_grin_client() as client:
-                results = client.search_accessions(genus=genus, species=species, limit=limit)
-
-                return {
-                    "success": True,
-                    "total_available": results.total_count,
-                    "returned": len(results.results),
-                    "accessions": [
-                        {
-                            "accession_id": a.accession_id,
-                            "taxon": a.full_taxon,
-                            "origin_country": a.origin_country
-                        }
-                        for a in results.results
-                    ],
-                    "note": "Request germplasm at https://npgsweb.ars-grin.gov/gringlobal/"
-                }
-
-        except Exception as e:
-            return {"success": False, "error": str(e)}
+        return germplasm_unavailable(genus, species)
 
     def search_variant_studies(self, species: str, limit: int = 10) -> Dict[str, Any]:
         """Search EVA for variant studies."""
@@ -397,9 +379,9 @@ class AgBioDataMCP:
         try:
             from grin_client import get_grin_client
             with get_grin_client() as client:
-                status["grin"] = {"online": client.ping()}
+                status["grin"] = {"online": client.ping(), "search_available": False}
         except Exception as e:
-            status["grin"] = {"online": False, "error": str(e)[:50]}
+            status["grin"] = {"online": False, "search_available": False, "error": str(e)[:50]}
 
         return {"success": True, "databases": status}
 

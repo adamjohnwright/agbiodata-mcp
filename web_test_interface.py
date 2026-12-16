@@ -364,7 +364,7 @@ HTML_TEMPLATE = """
             </div>
             <div class="tool-card">
                 <h4>search_germplasm</h4>
-                <p>Search USDA GRIN for plant genetic resources</p>
+                <p>Links to USDA GRIN for a taxon (automated search unavailable)</p>
             </div>
             <div class="tool-card">
                 <h4>search_variant_studies</h4>
