@@ -9,22 +9,23 @@ Production-ready metrics with:
 - Circuit breaker state metrics
 """
 
-import time
+import math
 import threading
+import time
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Any, Callable
 from datetime import datetime
-import math
-
+from typing import Any, Callable, Dict, List, Optional
 
 # =============================================================================
 # Metric Types
 # =============================================================================
 
+
 @dataclass
 class Counter:
     """A counter that only increases."""
+
     name: str
     help: str
     labels: tuple = ()
@@ -52,9 +53,7 @@ class Counter:
         with self._lock:
             for label_values, value in self._values.items():
                 if self.labels:
-                    label_str = ",".join(
-                        f'{k}="{v}"' for k, v in zip(self.labels, label_values)
-                    )
+                    label_str = ",".join(f'{k}="{v}"' for k, v in zip(self.labels, label_values))
                     lines.append(f"{self.name}{{{label_str}}} {value}")
                 else:
                     lines.append(f"{self.name} {value}")
@@ -64,6 +63,7 @@ class Counter:
 @dataclass
 class Gauge:
     """A gauge that can increase or decrease."""
+
     name: str
     help: str
     labels: tuple = ()
@@ -103,9 +103,7 @@ class Gauge:
         with self._lock:
             for label_values, value in self._values.items():
                 if self.labels:
-                    label_str = ",".join(
-                        f'{k}="{v}"' for k, v in zip(self.labels, label_values)
-                    )
+                    label_str = ",".join(f'{k}="{v}"' for k, v in zip(self.labels, label_values))
                     lines.append(f"{self.name}{{{label_str}}} {value}")
                 else:
                     lines.append(f"{self.name} {value}")
@@ -119,6 +117,7 @@ class Histogram:
 
     Uses exponential buckets for latency measurements.
     """
+
     name: str
     help: str
     labels: tuple = ()
@@ -179,6 +178,7 @@ class Histogram:
 # =============================================================================
 # Metrics Registry
 # =============================================================================
+
 
 class MetricsRegistry:
     """
@@ -309,6 +309,7 @@ class MetricsRegistry:
         """Collect system-level metrics."""
         try:
             import os
+
             import psutil
 
             # Process metrics
@@ -368,8 +369,10 @@ def get_metrics_registry() -> MetricsRegistry:
 # Decorators
 # =============================================================================
 
+
 def timed(metric_name: str = "request_duration", **labels):
     """Decorator to time function execution."""
+
     def decorator(func: Callable):
         def wrapper(*args, **kwargs):
             registry = get_metrics_registry()
@@ -384,12 +387,15 @@ def timed(metric_name: str = "request_duration", **labels):
             finally:
                 duration = time.time() - start
                 metric.observe(duration, **labels)
+
         return wrapper
+
     return decorator
 
 
 def counted(metric_name: str, status_label: str = "status", **labels):
     """Decorator to count function calls."""
+
     def decorator(func: Callable):
         def wrapper(*args, **kwargs):
             registry = get_metrics_registry()
@@ -404,13 +410,16 @@ def counted(metric_name: str, status_label: str = "status", **labels):
             except Exception:
                 metric.inc(**labels, **{status_label: "error"})
                 raise
+
         return wrapper
+
     return decorator
 
 
 # =============================================================================
 # FastAPI Integration
 # =============================================================================
+
 
 def setup_metrics_endpoint(app):
     """

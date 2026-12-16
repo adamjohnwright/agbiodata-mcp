@@ -84,7 +84,9 @@ def federated_search(app: Any, query: str) -> Dict[str, Any]:
         jobs[("databases", "ensembl")] = lambda: app.lookup_gene(gene_id)
     elif text:
         organism = crop["ensembl"] if crop else None
-        jobs[("databases", "genes")] = lambda: app.search_genes(text, organism=organism, limit=LIMIT)
+        jobs[("databases", "genes")] = lambda: app.search_genes(
+            text, organism=organism, limit=LIMIT
+        )
     else:
         notes[("databases", "genes")] = {"note": "Add a gene name or keyword to search genes"}
 

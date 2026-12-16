@@ -15,7 +15,9 @@ class NetworkBlocked(RuntimeError):
 
 
 def _blocked(*args, **kwargs):
-    raise NetworkBlocked("network access is disabled in offline tests; mark the test @pytest.mark.live")
+    raise NetworkBlocked(
+        "network access is disabled in offline tests; mark the test @pytest.mark.live"
+    )
 
 
 @pytest.fixture(autouse=True)

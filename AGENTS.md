@@ -58,7 +58,8 @@ tests must still pass.
    branch matching their `specs/` folder).
 2. Commit, push the branch, open a pull request against `main`.
 3. CI must pass (`test (3.10)`, `test (3.11)`, `test (3.12)`, `lint`) before
-   merging. Formatting checks are report-only for now.
+   merging. `lint` fails on unformatted code: run `isort . && black .` before
+   committing (versions pinned in the `dev` extra).
 4. Merge with a merge commit; the branch is deleted on merge.
 
 ## Rules (summary — the constitution is authoritative)
@@ -71,12 +72,15 @@ tests must still pass.
 - Unit tests run offline (mock HTTP). Live-network tests are marked
   `@pytest.mark.live` and are not run by default.
 - No secrets in git. Credentials come from env vars (`NCBI_API_KEY`, etc.).
+- Use public APIs that need no credentials. Don't add features that need API
+  keys or OAuth (e.g. Genesys) unless the maintainers decide otherwise.
 
 ## Commands
 
 ```bash
-uv venv .venv && uv pip install -p .venv -e ".[test]"   # set up
+uv venv .venv && uv pip install -p .venv -e ".[dev]"    # set up
 .venv/bin/pytest                                        # offline tests
 .venv/bin/pytest -m live                                # live API tests
+.venv/bin/isort . && .venv/bin/black .                  # format (CI enforces)
 .venv/bin/python mcp_server.py                          # run MCP server (stdio)
 ```

@@ -13,11 +13,15 @@ Usage:
 
 import asyncio
 import sys
-sys.path.insert(0, '.')
+
+sys.path.insert(0, ".")
 
 from src.tools import (
-    ToolRegistry, ToolCategory,
-    FederatedBLAST, FederatedEnrichment, FederatedExpression,
+    FederatedBLAST,
+    FederatedEnrichment,
+    FederatedExpression,
+    ToolCategory,
+    ToolRegistry,
 )
 from src.tools.blast import BlastProgram
 from src.tools.enrichment import EnrichmentType
@@ -40,11 +44,11 @@ async def demo_tool_registry():
     summary = registry.get_tools_summary()
     print(f"Total registered tools: {summary['total_tools']}")
     print(f"\nTools by category:")
-    for cat, count in sorted(summary['by_category'].items()):
+    for cat, count in sorted(summary["by_category"].items()):
         print(f"  - {cat}: {count}")
 
     print(f"\nTools by database:")
-    for db, count in sorted(summary['by_database'].items()):
+    for db, count in sorted(summary["by_database"].items()):
         print(f"  - {db}: {count}")
 
     # Find specific tools
@@ -101,7 +105,9 @@ AALALRGRSACLNFADSAWRLGAAAAAAAAAPPAAAPVAPTPSSSS"""
     for i, hit in enumerate(results.top_hits[:10], 1):
         print(f"  {i}. {hit.subject_id} ({hit.database})")
         print(f"     {hit.subject_description}")
-        print(f"     Identity: {hit.identity:.1f}%, E-value: {hit.evalue:.2e}, Score: {hit.bit_score}")
+        print(
+            f"     Identity: {hit.identity:.1f}%, E-value: {hit.evalue:.2e}, Score: {hit.bit_score}"
+        )
 
     # Find orthologs
     print("\n\nFinding orthologs by organism:")
@@ -162,9 +168,11 @@ async def demo_federated_enrichment():
     print(f"\nTop enriched GO terms:")
     for i, term in enumerate(results.top_terms[:10], 1):
         print(f"  {i}. {term['term_id']}: {term['term_name']}")
-        print(f"     P-value: {term['combined_p_value']:.4f}, "
-              f"Databases: {term['num_databases']}, "
-              f"Total genes: {term['total_genes']}")
+        print(
+            f"     P-value: {term['combined_p_value']:.4f}, "
+            f"Databases: {term['num_databases']}, "
+            f"Total genes: {term['total_genes']}"
+        )
 
     # Pathway enrichment
     print("\n\nRunning pathway enrichment...")
@@ -251,15 +259,15 @@ async def demo_federated_expression():
         if diff_genes:
             print(f"\n  {db} - differentially expressed genes:")
             for dg in diff_genes[:3]:
-                direction = "up" if dg['log2_fold_change'] > 0 else "down"
+                direction = "up" if dg["log2_fold_change"] > 0 else "down"
                 print(f"    - {dg['gene_id']}: log2FC = {dg['log2_fold_change']:.2f} ({direction})")
 
 
 async def main():
     """Run all demonstrations."""
-    print("\n" + "="*60)
+    print("\n" + "=" * 60)
     print("   AgBioData MCP - Federated Tools Demonstration")
-    print("="*60)
+    print("=" * 60)
 
     await demo_tool_registry()
     await demo_federated_blast()

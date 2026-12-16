@@ -30,10 +30,10 @@ Usage:
     gene_ids = validate_gene_ids(["AT1G01010", "AT1G01020"], max_count=100)
 """
 
-import re
 import logging
-from typing import List, Optional, Set, Any
+import re
 from dataclasses import dataclass
+from typing import Any, List, Optional, Set
 
 logger = logging.getLogger(__name__)
 
@@ -60,28 +60,21 @@ class ValidationError(Exception):
 # Patterns for common gene ID formats
 GENE_ID_PATTERNS = {
     # Arabidopsis: AT1G01010, AT2G12345
-    "arabidopsis": re.compile(r'^AT[1-5MC]G\d{5}$', re.IGNORECASE),
-
+    "arabidopsis": re.compile(r"^AT[1-5MC]G\d{5}$", re.IGNORECASE),
     # Maize: Zm00001eb000010, Zm00001d000001
-    "maize": re.compile(r'^Zm\d{5}[a-z]{1,2}\d{6}$', re.IGNORECASE),
-
+    "maize": re.compile(r"^Zm\d{5}[a-z]{1,2}\d{6}$", re.IGNORECASE),
     # Soybean: Glyma.01G000100, glyma.Wm82.gnm4.ann1.Glyma.01G000100
-    "soybean": re.compile(r'^(glyma\.)?[\w\.]+$', re.IGNORECASE),
-
+    "soybean": re.compile(r"^(glyma\.)?[\w\.]+$", re.IGNORECASE),
     # Rice: Os01g0100100, LOC_Os01g01010
-    "rice": re.compile(r'^(Os\d{2}g\d{7}|LOC_Os\d{2}g\d{5})$', re.IGNORECASE),
-
+    "rice": re.compile(r"^(Os\d{2}g\d{7}|LOC_Os\d{2}g\d{5})$", re.IGNORECASE),
     # Ensembl: ENSG00000000001, AT1G01010
-    "ensembl": re.compile(r'^(ENS[A-Z]{0,4}[GPT]\d{11}|AT[1-5MC]G\d{5})$', re.IGNORECASE),
-
+    "ensembl": re.compile(r"^(ENS[A-Z]{0,4}[GPT]\d{11}|AT[1-5MC]G\d{5})$", re.IGNORECASE),
     # UniProt: P12345, A0A0R0HW51
-    "uniprot": re.compile(r'^[A-Z][A-Z0-9]{5,9}$', re.IGNORECASE),
-
+    "uniprot": re.compile(r"^[A-Z][A-Z0-9]{5,9}$", re.IGNORECASE),
     # NCBI Gene ID: numeric
-    "ncbi": re.compile(r'^\d{1,12}$'),
-
+    "ncbi": re.compile(r"^\d{1,12}$"),
     # Generic: alphanumeric with underscores, dots, hyphens
-    "generic": re.compile(r'^[\w\.\-:]{1,100}$'),
+    "generic": re.compile(r"^[\w\.\-:]{1,100}$"),
 }
 
 # Characters that should never appear in gene IDs (potential injection)
@@ -303,12 +296,22 @@ def validate_sequence(
 
 # Allowed database names
 ALLOWED_DATABASES = {
-    "ensembl", "ensembl_plants", "gramene",
-    "uniprot", "swissprot", "trembl",
-    "ncbi", "ncbi_gene", "genbank",
-    "soybase", "glycinemine",
-    "maizegdb", "maizemine",
-    "tair", "phytozome", "plantgdb",
+    "ensembl",
+    "ensembl_plants",
+    "gramene",
+    "uniprot",
+    "swissprot",
+    "trembl",
+    "ncbi",
+    "ncbi_gene",
+    "genbank",
+    "soybase",
+    "glycinemine",
+    "maizegdb",
+    "maizemine",
+    "tair",
+    "phytozome",
+    "plantgdb",
 }
 
 
@@ -366,6 +369,7 @@ def validate_database_name(
 # ============================================================================
 # Query Parameter Validation
 # ============================================================================
+
 
 def validate_positive_int(
     value: Any,
@@ -520,9 +524,11 @@ def validate_evalue(
 # Convenience Functions
 # ============================================================================
 
+
 @dataclass
 class ValidationResult:
     """Result of batch validation."""
+
     valid: bool
     errors: List[str]
     warnings: List[str]
@@ -555,7 +561,9 @@ def validate_enrichment_request(
     try:
         sanitized["gene_ids"] = validate_gene_ids(gene_ids, max_count=1000)
         if len(sanitized["gene_ids"]) < len(gene_ids):
-            warnings.append(f"Removed {len(gene_ids) - len(sanitized['gene_ids'])} duplicate gene IDs")
+            warnings.append(
+                f"Removed {len(gene_ids) - len(sanitized['gene_ids'])} duplicate gene IDs"
+            )
     except ValidationError as e:
         errors.append(str(e))
 

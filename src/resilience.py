@@ -24,35 +24,38 @@ Usage:
         pass
 """
 
-import time
-import logging
 import functools
+import logging
 import threading
-from typing import Callable, Optional, Any, Dict, TypeVar, List
+import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
-from contextlib import contextmanager
+from typing import Any, Callable, Dict, List, Optional, TypeVar
 
 logger = logging.getLogger(__name__)
 
-T = TypeVar('T')
+T = TypeVar("T")
 
 
 # ============================================================================
 # Circuit Breaker
 # ============================================================================
 
+
 class CircuitState(Enum):
     """Circuit breaker states."""
-    CLOSED = "closed"      # Normal operation, requests pass through
-    OPEN = "open"          # Failures exceeded threshold, requests blocked
+
+    CLOSED = "closed"  # Normal operation, requests pass through
+    OPEN = "open"  # Failures exceeded threshold, requests blocked
     HALF_OPEN = "half_open"  # Testing if service recovered
 
 
 @dataclass
 class CircuitBreakerStats:
     """Statistics for a circuit breaker."""
+
     total_calls: int = 0
     successful_calls: int = 0
     failed_calls: int = 0
@@ -98,7 +101,9 @@ class CircuitBreakerStats:
 class CircuitBreakerError(Exception):
     """Raised when circuit breaker is open."""
 
-    def __init__(self, service_name: str, state: CircuitState, recovery_time: Optional[datetime] = None):
+    def __init__(
+        self, service_name: str, state: CircuitState, recovery_time: Optional[datetime] = None
+    ):
         self.service_name = service_name
         self.state = state
         self.recovery_time = recovery_time
@@ -164,7 +169,9 @@ class CircuitBreaker:
         self._lock = threading.RLock()
         self.stats = CircuitBreakerStats()
 
-        logger.info(f"Circuit breaker '{name}' initialized (threshold={failure_threshold}, timeout={recovery_timeout}s)")
+        logger.info(
+            f"Circuit breaker '{name}' initialized (threshold={failure_threshold}, timeout={recovery_timeout}s)"
+        )
 
     @property
     def state(self) -> CircuitState:
@@ -290,9 +297,11 @@ class CircuitBreaker:
 
     def __call__(self, func: Callable) -> Callable:
         """Decorator to wrap a function with circuit breaker."""
+
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
             return self.call(func, *args, **kwargs)
+
         return wrapper
 
     @contextmanager
@@ -346,7 +355,9 @@ class CircuitBreaker:
             "failure_count": self._failure_count,
             "failure_threshold": self.failure_threshold,
             "recovery_timeout": self.recovery_timeout,
-            "recovery_time": self._get_recovery_time().isoformat() if self._get_recovery_time() else None,
+            "recovery_time": (
+                self._get_recovery_time().isoformat() if self._get_recovery_time() else None
+            ),
             "stats": self.stats.to_dict(),
         }
 
@@ -354,6 +365,7 @@ class CircuitBreaker:
 # ============================================================================
 # Circuit Breaker Registry
 # ============================================================================
+
 
 class CircuitBreakerRegistry:
     """
@@ -369,7 +381,7 @@ class CircuitBreakerRegistry:
         health = registry.get_health()
     """
 
-    _instance: Optional['CircuitBreakerRegistry'] = None
+    _instance: Optional["CircuitBreakerRegistry"] = None
     _lock = threading.Lock()
 
     def __new__(cls):
@@ -415,6 +427,7 @@ def get_circuit_breaker(name: str, **kwargs) -> CircuitBreaker:
 # Retry with Backoff
 # ============================================================================
 
+
 def retry_with_backoff(
     max_retries: int = 3,
     initial_delay: float = 0.5,
@@ -441,6 +454,7 @@ def retry_with_backoff(
             response.raise_for_status()
             return response.json()
     """
+
     def decorator(func: Callable[..., T]) -> Callable[..., T]:
         @functools.wraps(func)
         def wrapper(*args, **kwargs) -> T:
@@ -465,13 +479,12 @@ def retry_with_backoff(
                         time.sleep(delay)
                         delay = min(delay * backoff_factor, max_delay)
                     else:
-                        logger.error(
-                            f"All {max_retries} retries failed for {func.__name__}: {e}"
-                        )
+                        logger.error(f"All {max_retries} retries failed for {func.__name__}: {e}")
 
             raise last_exception
 
         return wrapper
+
     return decorator
 
 
@@ -479,8 +492,10 @@ def retry_with_backoff(
 # Timeout Handler
 # ============================================================================
 
+
 class TimeoutError(Exception):
     """Raised when an operation times out."""
+
     pass
 
 
@@ -501,6 +516,7 @@ def with_timeout(seconds: float):
         def slow_operation():
             time.sleep(60)  # Will timeout after 30 seconds
     """
+
     def decorator(func: Callable[..., T]) -> Callable[..., T]:
         @functools.wraps(func)
         def wrapper(*args, **kwargs) -> T:
@@ -527,12 +543,14 @@ def with_timeout(seconds: float):
             return result[0]
 
         return wrapper
+
     return decorator
 
 
 # ============================================================================
 # Fallback Handler
 # ============================================================================
+
 
 def with_fallback(fallback_value: Any = None, fallback_func: Optional[Callable] = None):
     """
@@ -551,6 +569,7 @@ def with_fallback(fallback_value: Any = None, fallback_func: Optional[Callable] 
         def get_data():
             return api_call()
     """
+
     def decorator(func: Callable[..., T]) -> Callable[..., T]:
         @functools.wraps(func)
         def wrapper(*args, **kwargs) -> T:
@@ -563,6 +582,7 @@ def with_fallback(fallback_value: Any = None, fallback_func: Optional[Callable] 
                 return fallback_value
 
         return wrapper
+
     return decorator
 
 
@@ -570,9 +590,11 @@ def with_fallback(fallback_value: Any = None, fallback_func: Optional[Callable] 
 # Health Check
 # ============================================================================
 
+
 @dataclass
 class HealthStatus:
     """Health status of a service."""
+
     name: str
     healthy: bool
     latency_ms: Optional[float] = None

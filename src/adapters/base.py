@@ -5,11 +5,11 @@ All database adapters inherit from DatabaseAdapter and implement
 methods to fetch entities and transform them to the common model.
 """
 
+import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import List, Dict, Optional, Any, Iterator, Set
 from enum import Enum
-import logging
+from typing import Any, Dict, Iterator, List, Optional, Set
 
 from ..core.entities import Entity, EntityType, Organism
 
@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 class AdapterType(Enum):
     """Types of database adapters."""
+
     INTERMINE = "intermine"
     BRAPI = "brapi"
     REST = "rest"
@@ -41,6 +42,7 @@ class AdapterConfig:
         rate_limit: Maximum requests per second
         custom_config: Adapter-specific configuration
     """
+
     database_name: str
     adapter_type: AdapterType = AdapterType.INTERMINE
     base_url: Optional[str] = None
@@ -98,7 +100,7 @@ class DatabaseAdapter(ABC):
         entity_type: EntityType,
         limit: Optional[int] = None,
         offset: int = 0,
-        filters: Optional[Dict[str, Any]] = None
+        filters: Optional[Dict[str, Any]] = None,
     ) -> List[Entity]:
         """
         Fetch entities of a given type from the data source.
@@ -116,9 +118,7 @@ class DatabaseAdapter(ABC):
 
     @abstractmethod
     def fetch_entity_by_id(
-        self,
-        identifier: str,
-        entity_type: Optional[EntityType] = None
+        self, identifier: str, entity_type: Optional[EntityType] = None
     ) -> Optional[Entity]:
         """
         Fetch a single entity by its identifier.
@@ -133,8 +133,7 @@ class DatabaseAdapter(ABC):
         pass
 
     def fetch_all_entities(
-        self,
-        entity_types: Optional[List[EntityType]] = None
+        self, entity_types: Optional[List[EntityType]] = None
     ) -> Iterator[Entity]:
         """
         Iterate over all entities from this database.
@@ -153,9 +152,7 @@ class DatabaseAdapter(ABC):
             offset = 0
             while True:
                 batch = self.fetch_entities(
-                    entity_type=entity_type,
-                    limit=self.config.batch_size,
-                    offset=offset
+                    entity_type=entity_type, limit=self.config.batch_size, offset=offset
                 )
                 if not batch:
                     break
@@ -182,10 +179,7 @@ class DatabaseAdapter(ABC):
         return len(entities)
 
     def search_entities(
-        self,
-        query: str,
-        entity_type: Optional[EntityType] = None,
-        limit: int = 100
+        self, query: str, entity_type: Optional[EntityType] = None, limit: int = 100
     ) -> List[Entity]:
         """
         Search for entities matching a query string.

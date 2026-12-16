@@ -19,10 +19,10 @@ Features demonstrated:
 The script uses the UniProt REST API at https://rest.uniprot.org
 """
 
-import sys
-import os
-import logging
 import json
+import logging
+import os
+import sys
 from pathlib import Path
 
 # Add project root to path for imports
@@ -30,14 +30,14 @@ project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
 from src.adapters.uniprot_client import (
+    TAXONOMY_IDS,
     UniProtClient,
     UniProtConfig,
-    get_uniprot_client,
-    search_plant_proteins,
-    TAXONOMY_IDS,
+    UniProtConnectionError,
     UniProtError,
     UniProtNotFoundError,
-    UniProtConnectionError,
+    get_uniprot_client,
+    search_plant_proteins,
 )
 
 
@@ -465,7 +465,9 @@ def run_all_tests():
                 results["tests"].append(("Search stress response in soybean", "PASSED"))
             else:
                 results["failed"] += 1
-                results["tests"].append(("Search stress response in soybean", "FAILED - No results"))
+                results["tests"].append(
+                    ("Search stress response in soybean", "FAILED - No results")
+                )
         except Exception as e:
             results["failed"] += 1
             results["tests"].append(("Search stress response in soybean", f"FAILED - {e}"))
@@ -616,8 +618,7 @@ def run_all_tests():
 if __name__ == "__main__":
     # Set up logging
     logging.basicConfig(
-        level=logging.WARNING,  # Reduce noise during tests
-        format="%(levelname)s: %(message)s"
+        level=logging.WARNING, format="%(levelname)s: %(message)s"  # Reduce noise during tests
     )
 
     # Run all tests

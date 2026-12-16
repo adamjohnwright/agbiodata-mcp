@@ -51,16 +51,17 @@ Example usage:
     expression = client.get_expression_data("Lc12345")
 """
 
+import hashlib
 import json
 import logging
 import time
-import hashlib
-from typing import List, Dict, Optional, Any, Tuple
+from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
-from collections import defaultdict
+from typing import Any, Dict, List, Optional, Tuple
+
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -74,6 +75,7 @@ PULSEDB_BASE_URL = "https://www.pulsedb.org"
 
 class PulseSpecies(Enum):
     """Supported pulse crop species in PulseDB."""
+
     LENTIL = "lens_culinaris"
     CHICKPEA = "cicer_arietinum"
     COMMON_BEAN = "phaseolus_vulgaris"
@@ -104,6 +106,7 @@ PULSE_SPECIES_MAP = {
 
 class MarkerType(Enum):
     """Types of molecular markers."""
+
     SSR = "ssr"
     SNP = "snp"
     INDEL = "indel"
@@ -117,6 +120,7 @@ class MarkerType(Enum):
 @dataclass
 class PulseDBConfig:
     """Configuration for PulseDB client."""
+
     base_url: str = PULSEDB_BASE_URL
     rate_limit: float = 5.0  # requests per second
     cache_ttl: int = 300  # cache TTL in seconds (5 minutes)
@@ -128,6 +132,7 @@ class PulseDBConfig:
 @dataclass
 class GeneInfo:
     """Gene information from PulseDB."""
+
     gene_id: str
     symbol: Optional[str] = None
     name: Optional[str] = None
@@ -169,6 +174,7 @@ class GeneInfo:
 @dataclass
 class TranscriptInfo:
     """Transcript information from PulseDB."""
+
     transcript_id: str
     gene_id: str
     name: Optional[str] = None
@@ -194,6 +200,7 @@ class TranscriptInfo:
 @dataclass
 class GOAnnotation:
     """Gene Ontology annotation."""
+
     go_id: str
     term_name: str
     namespace: Optional[str] = None  # biological_process, molecular_function, cellular_component
@@ -213,6 +220,7 @@ class GOAnnotation:
 @dataclass
 class MarkerInfo:
     """Molecular marker information from PulseDB."""
+
     marker_id: str
     marker_type: str
     name: Optional[str] = None
@@ -246,6 +254,7 @@ class MarkerInfo:
 @dataclass
 class ExpressionData:
     """Gene expression data from PulseDB."""
+
     gene_id: str
     experiment_id: str
     sample_id: Optional[str] = None
@@ -271,6 +280,7 @@ class ExpressionData:
 @dataclass
 class PathwayInfo:
     """Pathway information from PulseDB."""
+
     pathway_id: str
     name: str
     description: Optional[str] = None
@@ -292,6 +302,7 @@ class PathwayInfo:
 @dataclass
 class BatchResult:
     """Result of a batch operation with error tracking."""
+
     total_requested: int
     successful: int
     failed: int
@@ -311,6 +322,7 @@ class BatchResult:
 @dataclass
 class QTLInfo:
     """QTL (Quantitative Trait Locus) information."""
+
     qtl_id: str
     name: Optional[str] = None
     trait: Optional[str] = None
@@ -340,6 +352,7 @@ class QTLInfo:
 @dataclass
 class SNPInfo:
     """SNP (Single Nucleotide Polymorphism) information."""
+
     snp_id: str
     species: Optional[str] = None
     chromosome: Optional[str] = None
@@ -367,6 +380,7 @@ class SNPInfo:
 @dataclass
 class ExpressionProfile:
     """Aggregated expression profile for a gene."""
+
     gene_id: str
     tissues: List[str] = field(default_factory=list)
     conditions: List[str] = field(default_factory=list)
@@ -394,6 +408,7 @@ class ExpressionProfile:
 @dataclass
 class CrossReference:
     """Cross-reference to external database."""
+
     source: str
     source_id: str
     target_db: str
@@ -413,6 +428,7 @@ class CrossReference:
 @dataclass
 class GeneFamilyInfo:
     """Gene family information."""
+
     family_id: str
     name: Optional[str] = None
     description: Optional[str] = None
@@ -434,6 +450,7 @@ class GeneFamilyInfo:
 @dataclass
 class GeneComparisonResult:
     """Result of comparing multiple genes."""
+
     genes: List[str]
     shared_go_terms: List[str] = field(default_factory=list)
     shared_domains: List[str] = field(default_factory=list)
@@ -455,6 +472,7 @@ class GeneComparisonResult:
 @dataclass
 class SpeciesStatistics:
     """Statistics for a species in PulseDB."""
+
     species: str
     common_name: Optional[str] = None
     gene_count: int = 0
@@ -484,6 +502,7 @@ class SpeciesStatistics:
 @dataclass
 class RegionSummary:
     """Summary of features in a genomic region."""
+
     species: str
     chromosome: str
     start: int
@@ -533,10 +552,18 @@ PULSE_CROP_GO_TERMS = {
 
 # Disease resistance genes common in pulse crops
 PULSE_DISEASE_RESISTANCE_KEYWORDS = [
-    "nbs-lrr", "cc-nbs-lrr", "tir-nbs-lrr",
-    "resistance", "r gene", "disease",
-    "pathogen", "fusarium", "ascochyta",
-    "anthracnose", "rust", "blight",
+    "nbs-lrr",
+    "cc-nbs-lrr",
+    "tir-nbs-lrr",
+    "resistance",
+    "r gene",
+    "disease",
+    "pathogen",
+    "fusarium",
+    "ascochyta",
+    "anthracnose",
+    "rust",
+    "blight",
 ]
 
 
@@ -601,16 +628,19 @@ class ResponseCache:
 
 class PulseDBError(Exception):
     """Base exception for PulseDB client errors."""
+
     pass
 
 
 class PulseDBConnectionError(PulseDBError):
     """Connection error to PulseDB server."""
+
     pass
 
 
 class PulseDBAPIError(PulseDBError):
     """API error from PulseDB server."""
+
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -618,11 +648,13 @@ class PulseDBAPIError(PulseDBError):
 
 class PulseDBNotFoundError(PulseDBError):
     """Resource not found error."""
+
     pass
 
 
 class PulseDBRateLimitError(PulseDBError):
     """Rate limit exceeded error."""
+
     pass
 
 
@@ -690,11 +722,13 @@ class PulseDBClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-            "User-Agent": "AgBioData-MCP-PulseDBClient/1.0",
-        })
+        self.session.headers.update(
+            {
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "User-Agent": "AgBioData-MCP-PulseDBClient/1.0",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -869,19 +903,21 @@ class PulseDBClient:
 
             genes = []
             for item in result.get("results", result.get("genes", [])):
-                genes.append(GeneInfo(
-                    gene_id=item.get("gene_id", item.get("id", "")),
-                    symbol=item.get("symbol"),
-                    name=item.get("name"),
-                    description=item.get("description"),
-                    species=item.get("species"),
-                    chromosome=item.get("chromosome"),
-                    start=item.get("start"),
-                    end=item.get("end"),
-                    strand=item.get("strand"),
-                    biotype=item.get("biotype"),
-                    transcript_count=item.get("transcript_count"),
-                ))
+                genes.append(
+                    GeneInfo(
+                        gene_id=item.get("gene_id", item.get("id", "")),
+                        symbol=item.get("symbol"),
+                        name=item.get("name"),
+                        description=item.get("description"),
+                        species=item.get("species"),
+                        chromosome=item.get("chromosome"),
+                        start=item.get("start"),
+                        end=item.get("end"),
+                        strand=item.get("strand"),
+                        biotype=item.get("biotype"),
+                        transcript_count=item.get("transcript_count"),
+                    )
+                )
 
             return genes
 
@@ -949,16 +985,18 @@ class PulseDBClient:
 
             transcripts = []
             for item in result.get("transcripts", result.get("results", [])):
-                transcripts.append(TranscriptInfo(
-                    transcript_id=item.get("transcript_id", item.get("id", "")),
-                    gene_id=gene_id,
-                    name=item.get("name"),
-                    biotype=item.get("biotype"),
-                    length=item.get("length"),
-                    cds_length=item.get("cds_length"),
-                    exon_count=item.get("exon_count"),
-                    protein_id=item.get("protein_id"),
-                ))
+                transcripts.append(
+                    TranscriptInfo(
+                        transcript_id=item.get("transcript_id", item.get("id", "")),
+                        gene_id=gene_id,
+                        name=item.get("name"),
+                        biotype=item.get("biotype"),
+                        length=item.get("length"),
+                        cds_length=item.get("cds_length"),
+                        exon_count=item.get("exon_count"),
+                        protein_id=item.get("protein_id"),
+                    )
+                )
 
             return transcripts
 
@@ -985,13 +1023,15 @@ class PulseDBClient:
 
             go_annotations = []
             for item in result.get("go_annotations", result.get("go_terms", [])):
-                go_annotations.append(GOAnnotation(
-                    go_id=item.get("go_id", item.get("id", "")),
-                    term_name=item.get("term_name", item.get("name", "")),
-                    namespace=item.get("namespace", item.get("ontology")),
-                    evidence_code=item.get("evidence_code"),
-                    assigned_by=item.get("assigned_by"),
-                ))
+                go_annotations.append(
+                    GOAnnotation(
+                        go_id=item.get("go_id", item.get("id", "")),
+                        term_name=item.get("term_name", item.get("name", "")),
+                        namespace=item.get("namespace", item.get("ontology")),
+                        evidence_code=item.get("evidence_code"),
+                        assigned_by=item.get("assigned_by"),
+                    )
+                )
 
             return {
                 "gene_id": gene_id,
@@ -1084,20 +1124,22 @@ class PulseDBClient:
 
             markers = []
             for item in result.get("results", result.get("markers", [])):
-                markers.append(MarkerInfo(
-                    marker_id=item.get("marker_id", item.get("id", "")),
-                    marker_type=item.get("marker_type", item.get("type", "")),
-                    name=item.get("name"),
-                    species=item.get("species"),
-                    chromosome=item.get("chromosome"),
-                    position=item.get("position"),
-                    primer_forward=item.get("primer_forward", item.get("forward_primer")),
-                    primer_reverse=item.get("primer_reverse", item.get("reverse_primer")),
-                    product_size=item.get("product_size"),
-                    alleles=item.get("alleles"),
-                    polymorphism_info=item.get("polymorphism_info"),
-                    associated_trait=item.get("associated_trait", item.get("trait")),
-                ))
+                markers.append(
+                    MarkerInfo(
+                        marker_id=item.get("marker_id", item.get("id", "")),
+                        marker_type=item.get("marker_type", item.get("type", "")),
+                        name=item.get("name"),
+                        species=item.get("species"),
+                        chromosome=item.get("chromosome"),
+                        position=item.get("position"),
+                        primer_forward=item.get("primer_forward", item.get("forward_primer")),
+                        primer_reverse=item.get("primer_reverse", item.get("reverse_primer")),
+                        product_size=item.get("product_size"),
+                        alleles=item.get("alleles"),
+                        polymorphism_info=item.get("polymorphism_info"),
+                        associated_trait=item.get("associated_trait", item.get("trait")),
+                    )
+                )
 
             return markers
 
@@ -1207,16 +1249,18 @@ class PulseDBClient:
 
             expression_data = []
             for item in result.get("expression", result.get("results", [])):
-                expression_data.append(ExpressionData(
-                    gene_id=gene_id,
-                    experiment_id=item.get("experiment_id", item.get("experiment", "")),
-                    sample_id=item.get("sample_id", item.get("sample")),
-                    tissue=item.get("tissue"),
-                    condition=item.get("condition"),
-                    expression_value=item.get("expression_value", item.get("value")),
-                    expression_unit=item.get("expression_unit", item.get("unit")),
-                    replicate=item.get("replicate"),
-                ))
+                expression_data.append(
+                    ExpressionData(
+                        gene_id=gene_id,
+                        experiment_id=item.get("experiment_id", item.get("experiment", "")),
+                        sample_id=item.get("sample_id", item.get("sample")),
+                        tissue=item.get("tissue"),
+                        condition=item.get("condition"),
+                        expression_value=item.get("expression_value", item.get("value")),
+                        expression_unit=item.get("expression_unit", item.get("unit")),
+                        replicate=item.get("replicate"),
+                    )
+                )
 
             return expression_data
 
@@ -1306,14 +1350,16 @@ class PulseDBClient:
 
             pathways = []
             for item in result.get("results", result.get("pathways", [])):
-                pathways.append(PathwayInfo(
-                    pathway_id=item.get("pathway_id", item.get("id", "")),
-                    name=item.get("name", ""),
-                    description=item.get("description"),
-                    source=item.get("source"),
-                    gene_count=item.get("gene_count"),
-                    category=item.get("category"),
-                ))
+                pathways.append(
+                    PathwayInfo(
+                        pathway_id=item.get("pathway_id", item.get("id", "")),
+                        name=item.get("name", ""),
+                        description=item.get("description"),
+                        source=item.get("source"),
+                        gene_count=item.get("gene_count"),
+                        category=item.get("category"),
+                    )
+                )
 
             return pathways
 
@@ -1376,13 +1422,15 @@ class PulseDBClient:
 
             genes = []
             for item in result.get("genes", result.get("results", [])):
-                genes.append(GeneInfo(
-                    gene_id=item.get("gene_id", item.get("id", "")),
-                    symbol=item.get("symbol"),
-                    name=item.get("name"),
-                    description=item.get("description"),
-                    species=item.get("species"),
-                ))
+                genes.append(
+                    GeneInfo(
+                        gene_id=item.get("gene_id", item.get("id", "")),
+                        symbol=item.get("symbol"),
+                        name=item.get("name"),
+                        description=item.get("description"),
+                        species=item.get("species"),
+                    )
+                )
 
             return genes
 
@@ -1409,14 +1457,16 @@ class PulseDBClient:
 
             pathways = []
             for item in result.get("pathways", result.get("results", [])):
-                pathways.append(PathwayInfo(
-                    pathway_id=item.get("pathway_id", item.get("id", "")),
-                    name=item.get("name", ""),
-                    description=item.get("description"),
-                    source=item.get("source"),
-                    gene_count=item.get("gene_count"),
-                    category=item.get("category"),
-                ))
+                pathways.append(
+                    PathwayInfo(
+                        pathway_id=item.get("pathway_id", item.get("id", "")),
+                        name=item.get("name", ""),
+                        description=item.get("description"),
+                        source=item.get("source"),
+                        gene_count=item.get("gene_count"),
+                        category=item.get("category"),
+                    )
+                )
 
             return pathways
 
@@ -1474,7 +1524,9 @@ class PulseDBClient:
         logger.debug(f"Getting {sequence_type} sequence for transcript: {transcript_id}")
 
         try:
-            result = self._make_request(f"transcripts/{transcript_id}/sequence", params={"type": sequence_type})
+            result = self._make_request(
+                f"transcripts/{transcript_id}/sequence", params={"type": sequence_type}
+            )
             return {
                 "transcript_id": transcript_id,
                 "sequence_type": sequence_type,
@@ -1742,16 +1794,18 @@ class PulseDBClient:
             result = self._make_request(f"qtls/{qtl_id}/genes")
             genes = []
             for item in result.get("genes", result.get("results", [])):
-                genes.append(GeneInfo(
-                    gene_id=item.get("gene_id", item.get("id", "")),
-                    symbol=item.get("symbol"),
-                    name=item.get("name"),
-                    description=item.get("description"),
-                    species=item.get("species"),
-                    chromosome=item.get("chromosome"),
-                    start=item.get("start"),
-                    end=item.get("end"),
-                ))
+                genes.append(
+                    GeneInfo(
+                        gene_id=item.get("gene_id", item.get("id", "")),
+                        symbol=item.get("symbol"),
+                        name=item.get("name"),
+                        description=item.get("description"),
+                        species=item.get("species"),
+                        chromosome=item.get("chromosome"),
+                        start=item.get("start"),
+                        end=item.get("end"),
+                    )
+                )
             return genes
         except PulseDBNotFoundError:
             return []
@@ -1969,13 +2023,15 @@ class PulseDBClient:
             result = self._make_request(f"domains/{domain_id}/genes", params=params)
             genes = []
             for item in result.get("genes", result.get("results", [])):
-                genes.append(GeneInfo(
-                    gene_id=item.get("gene_id", item.get("id", "")),
-                    symbol=item.get("symbol"),
-                    name=item.get("name"),
-                    description=item.get("description"),
-                    species=item.get("species"),
-                ))
+                genes.append(
+                    GeneInfo(
+                        gene_id=item.get("gene_id", item.get("id", "")),
+                        symbol=item.get("symbol"),
+                        name=item.get("name"),
+                        description=item.get("description"),
+                        species=item.get("species"),
+                    )
+                )
             return genes
         except PulseDBNotFoundError:
             return []
@@ -2364,7 +2420,9 @@ class PulseDBClient:
                     tr_attrs = f"ID={tr_id};Parent={gene.gene_id}"
                     if tr.biotype:
                         tr_attrs += f";biotype={tr.biotype}"
-                    lines.append(f"{seqid}\tPulseDB\tmRNA\t{start}\t{end}\t.\t{strand}\t.\t{tr_attrs}")
+                    lines.append(
+                        f"{seqid}\tPulseDB\tmRNA\t{start}\t{end}\t.\t{strand}\t.\t{tr_attrs}"
+                    )
 
         return "\n".join(lines)
 
@@ -2404,7 +2462,7 @@ class PulseDBClient:
                 seq = seq_data["sequence"]
                 # Wrap sequence at 80 characters
                 for i in range(0, len(seq), 80):
-                    lines.append(seq[i:i+80])
+                    lines.append(seq[i : i + 80])
 
         return "\n".join(lines)
 
@@ -2424,8 +2482,16 @@ class PulseDBClient:
             TSV formatted string
         """
         headers = [
-            "gene_id", "symbol", "name", "description", "species",
-            "chromosome", "start", "end", "strand", "biotype"
+            "gene_id",
+            "symbol",
+            "name",
+            "description",
+            "species",
+            "chromosome",
+            "start",
+            "end",
+            "strand",
+            "biotype",
         ]
         if include_annotations:
             headers.extend(["go_bp_count", "go_mf_count", "go_cc_count"])
@@ -2453,9 +2519,21 @@ class PulseDBClient:
             if include_annotations:
                 annotations = self.get_gene_annotations(gene_id)
                 go_annotations = annotations.get("go_annotations", [])
-                bp_count = sum(1 for go in go_annotations if go.get("namespace", "").lower() == "biological_process")
-                mf_count = sum(1 for go in go_annotations if go.get("namespace", "").lower() == "molecular_function")
-                cc_count = sum(1 for go in go_annotations if go.get("namespace", "").lower() == "cellular_component")
+                bp_count = sum(
+                    1
+                    for go in go_annotations
+                    if go.get("namespace", "").lower() == "biological_process"
+                )
+                mf_count = sum(
+                    1
+                    for go in go_annotations
+                    if go.get("namespace", "").lower() == "molecular_function"
+                )
+                cc_count = sum(
+                    1
+                    for go in go_annotations
+                    if go.get("namespace", "").lower() == "cellular_component"
+                )
                 row.extend([str(bp_count), str(mf_count), str(cc_count)])
 
             lines.append("\t".join(row))
@@ -2523,9 +2601,17 @@ class PulseDBClient:
             TSV formatted string
         """
         headers = [
-            "marker_id", "name", "marker_type", "species", "chromosome",
-            "position", "primer_forward", "primer_reverse", "product_size",
-            "alleles", "associated_trait"
+            "marker_id",
+            "name",
+            "marker_type",
+            "species",
+            "chromosome",
+            "position",
+            "primer_forward",
+            "primer_reverse",
+            "product_size",
+            "alleles",
+            "associated_trait",
         ]
         lines = ["\t".join(headers)]
 
@@ -2663,12 +2749,27 @@ class PulseDBClient:
                 date = datetime.now().strftime("%Y%m%d")
                 assigned_by = go.get("assigned_by", "PulseDB")
 
-                gaf_line = "\t".join([
-                    db, db_object_id, db_object_symbol, qualifier,
-                    go_id, db_ref, evidence_code, with_from, aspect,
-                    db_object_name, db_object_synonym, db_object_type,
-                    taxon, date, assigned_by, "", ""
-                ])
+                gaf_line = "\t".join(
+                    [
+                        db,
+                        db_object_id,
+                        db_object_symbol,
+                        qualifier,
+                        go_id,
+                        db_ref,
+                        evidence_code,
+                        with_from,
+                        aspect,
+                        db_object_name,
+                        db_object_synonym,
+                        db_object_type,
+                        taxon,
+                        date,
+                        assigned_by,
+                        "",
+                        "",
+                    ]
+                )
                 lines.append(gaf_line)
 
         return "\n".join(lines)
@@ -2763,10 +2864,7 @@ class PulseDBClient:
             limit=1000,
         )
         # Filter to region
-        genes_in_region = [
-            g for g in genes
-            if g.start and g.end and start <= g.start <= end
-        ]
+        genes_in_region = [g for g in genes if g.start and g.end and start <= g.start <= end]
 
         # Get markers
         markers = self.get_markers_by_region(
@@ -2955,50 +3053,58 @@ class PulseDBClient:
         for domain in annotations.get("interpro_domains", []):
             domain_id = domain.get("id", domain.get("interpro_id", ""))
             if domain_id:
-                refs.append(CrossReference(
-                    source="PulseDB",
-                    source_id=gene_id,
-                    target_db="InterPro",
-                    target_id=domain_id,
-                    relationship="has_domain",
-                ))
+                refs.append(
+                    CrossReference(
+                        source="PulseDB",
+                        source_id=gene_id,
+                        target_db="InterPro",
+                        target_id=domain_id,
+                        relationship="has_domain",
+                    )
+                )
 
         # Pfam domains
         for domain in annotations.get("pfam_domains", []):
             domain_id = domain.get("id", domain.get("pfam_id", ""))
             if domain_id:
-                refs.append(CrossReference(
-                    source="PulseDB",
-                    source_id=gene_id,
-                    target_db="Pfam",
-                    target_id=domain_id,
-                    relationship="has_domain",
-                ))
+                refs.append(
+                    CrossReference(
+                        source="PulseDB",
+                        source_id=gene_id,
+                        target_db="Pfam",
+                        target_id=domain_id,
+                        relationship="has_domain",
+                    )
+                )
 
         # KEGG orthologs
         for ko in annotations.get("kegg_orthologs", []):
             ko_id = ko.get("id", ko.get("kegg_id", ""))
             if ko_id:
-                refs.append(CrossReference(
-                    source="PulseDB",
-                    source_id=gene_id,
-                    target_db="KEGG",
-                    target_id=ko_id,
-                    relationship="ortholog",
-                ))
+                refs.append(
+                    CrossReference(
+                        source="PulseDB",
+                        source_id=gene_id,
+                        target_db="KEGG",
+                        target_id=ko_id,
+                        relationship="ortholog",
+                    )
+                )
 
         # Publications
         publications = self.get_gene_publications(gene_id)
         for pub in publications:
             pmid = pub.get("pubmed_id", pub.get("pmid", ""))
             if pmid:
-                refs.append(CrossReference(
-                    source="PulseDB",
-                    source_id=gene_id,
-                    target_db="PubMed",
-                    target_id=str(pmid),
-                    relationship="mentioned_in",
-                ))
+                refs.append(
+                    CrossReference(
+                        source="PulseDB",
+                        source_id=gene_id,
+                        target_db="PubMed",
+                        target_id=str(pmid),
+                        relationship="mentioned_in",
+                    )
+                )
 
         return refs
 
@@ -3020,7 +3126,9 @@ class PulseDBClient:
         refs = self.find_cross_references(gene_id)
         for ref in refs:
             if ref.target_db == "InterPro":
-                links["InterPro"].append(f"https://www.ebi.ac.uk/interpro/entry/InterPro/{ref.target_id}")
+                links["InterPro"].append(
+                    f"https://www.ebi.ac.uk/interpro/entry/InterPro/{ref.target_id}"
+                )
             elif ref.target_db == "Pfam":
                 links["Pfam"].append(f"https://www.ebi.ac.uk/interpro/entry/pfam/{ref.target_id}")
             elif ref.target_db == "KEGG":
@@ -3129,19 +3237,31 @@ class PulseDBClient:
             exp2 = self.get_expression_data(gene.gene_id, condition=condition2)
 
             if exp1 and exp2:
-                avg1 = sum(e.expression_value for e in exp1 if e.expression_value) / len(exp1) if exp1 else 0
-                avg2 = sum(e.expression_value for e in exp2 if e.expression_value) / len(exp2) if exp2 else 0
+                avg1 = (
+                    sum(e.expression_value for e in exp1 if e.expression_value) / len(exp1)
+                    if exp1
+                    else 0
+                )
+                avg2 = (
+                    sum(e.expression_value for e in exp2 if e.expression_value) / len(exp2)
+                    if exp2
+                    else 0
+                )
 
                 if avg1 > 0 and avg2 > 0:
                     fold_change = avg2 / avg1 if avg1 != 0 else 0
-                    if abs(fold_change) >= fold_change_threshold or (fold_change != 0 and abs(1/fold_change) >= fold_change_threshold):
-                        de_genes.append({
-                            "gene_id": gene.gene_id,
-                            "symbol": gene.symbol,
-                            "expression_condition1": avg1,
-                            "expression_condition2": avg2,
-                            "fold_change": fold_change,
-                        })
+                    if abs(fold_change) >= fold_change_threshold or (
+                        fold_change != 0 and abs(1 / fold_change) >= fold_change_threshold
+                    ):
+                        de_genes.append(
+                            {
+                                "gene_id": gene.gene_id,
+                                "symbol": gene.symbol,
+                                "expression_condition1": avg1,
+                                "expression_condition2": avg2,
+                                "fold_change": fold_change,
+                            }
+                        )
 
         # Sort by absolute fold change
         de_genes.sort(key=lambda x: abs(x["fold_change"]), reverse=True)
@@ -3216,8 +3336,16 @@ class PulseDBClient:
         # Calculate similarity scores
         similarity_scores = {
             "jaccard_go": len(shared_go) / len(go_set1 | go_set2) if (go_set1 | go_set2) else 0,
-            "jaccard_domains": len(shared_domains) / len(domains_set1 | domains_set2) if (domains_set1 | domains_set2) else 0,
-            "jaccard_pathways": len(shared_pathways) / len(pathways_set1 | pathways_set2) if (pathways_set1 | pathways_set2) else 0,
+            "jaccard_domains": (
+                len(shared_domains) / len(domains_set1 | domains_set2)
+                if (domains_set1 | domains_set2)
+                else 0
+            ),
+            "jaccard_pathways": (
+                len(shared_pathways) / len(pathways_set1 | pathways_set2)
+                if (pathways_set1 | pathways_set2)
+                else 0
+            ),
         }
 
         return GeneComparisonResult(
@@ -3256,12 +3384,14 @@ class PulseDBClient:
                     species.add(sp)
 
             if len(species) >= min_species:
-                conserved.append({
-                    "gene_id": gene_id,
-                    "ortholog_count": len(orthologs),
-                    "species_count": len(species),
-                    "species": list(species),
-                })
+                conserved.append(
+                    {
+                        "gene_id": gene_id,
+                        "ortholog_count": len(orthologs),
+                        "species_count": len(species),
+                        "species": list(species),
+                    }
+                )
 
         # Sort by conservation level
         conserved.sort(key=lambda x: x["species_count"], reverse=True)
@@ -3316,7 +3446,9 @@ class PulseDBClient:
         Returns:
             List of GeneInfo objects
         """
-        keywords = PULSE_DISEASE_RESISTANCE_KEYWORDS if not disease else [disease, "resistance", "R gene"]
+        keywords = (
+            PULSE_DISEASE_RESISTANCE_KEYWORDS if not disease else [disease, "resistance", "R gene"]
+        )
         genes: List[GeneInfo] = []
         seen: set = set()
 
@@ -3344,7 +3476,14 @@ class PulseDBClient:
         Returns:
             List of GeneInfo objects
         """
-        keywords = ["nodulation", "nitrogen fixation", "nod factor", "symbiosis", "rhizobium", "leghaemoglobin"]
+        keywords = [
+            "nodulation",
+            "nitrogen fixation",
+            "nod factor",
+            "symbiosis",
+            "rhizobium",
+            "leghaemoglobin",
+        ]
         genes: List[GeneInfo] = []
         seen: set = set()
 
@@ -3372,7 +3511,14 @@ class PulseDBClient:
         Returns:
             List of GeneInfo objects
         """
-        keywords = ["seed development", "seed storage", "embryo", "cotyledon", "seed coat", "protein storage"]
+        keywords = [
+            "seed development",
+            "seed storage",
+            "embryo",
+            "cotyledon",
+            "seed coat",
+            "protein storage",
+        ]
         genes: List[GeneInfo] = []
         seen: set = set()
 
@@ -3400,7 +3546,14 @@ class PulseDBClient:
         Returns:
             List of GeneInfo objects
         """
-        keywords = ["flowering", "photoperiod", "vernalization", "CONSTANS", "FT", "floral transition"]
+        keywords = [
+            "flowering",
+            "photoperiod",
+            "vernalization",
+            "CONSTANS",
+            "FT",
+            "floral transition",
+        ]
         genes: List[GeneInfo] = []
         seen: set = set()
 
@@ -3429,8 +3582,15 @@ class PulseDBClient:
             List of GeneInfo objects
         """
         keywords = [
-            "protein content", "amino acid", "lysine", "methionine",
-            "iron", "zinc", "antinutrient", "phytate", "trypsin inhibitor"
+            "protein content",
+            "amino acid",
+            "lysine",
+            "methionine",
+            "iron",
+            "zinc",
+            "antinutrient",
+            "phytate",
+            "trypsin inhibitor",
         ]
         genes: List[GeneInfo] = []
         seen: set = set()
@@ -3541,6 +3701,7 @@ class PulseDBClient:
 # ============================================================================
 # Convenience Functions
 # ============================================================================
+
 
 def get_pulsedb_client(**kwargs) -> PulseDBClient:
     """
@@ -3747,8 +3908,13 @@ def compare_pulse_species_orthologs(
         Ortholog comparison data
     """
     target_species = [
-        "lens_culinaris", "cicer_arietinum", "phaseolus_vulgaris",
-        "pisum_sativum", "vigna_radiata", "vigna_unguiculata", "cajanus_cajan"
+        "lens_culinaris",
+        "cicer_arietinum",
+        "phaseolus_vulgaris",
+        "pisum_sativum",
+        "vigna_radiata",
+        "vigna_unguiculata",
+        "cajanus_cajan",
     ]
 
     with PulseDBClient(**client_kwargs) as client:
@@ -3850,11 +4016,7 @@ if __name__ == "__main__":
         # Test marker search
         print("\n4. Searching for SSR markers in chickpea...")
         try:
-            markers = client.search_markers(
-                species="chickpea",
-                marker_type="ssr",
-                limit=5
-            )
+            markers = client.search_markers(species="chickpea", marker_type="ssr", limit=5)
             print(f"   Found {len(markers)} markers")
             for marker in markers[:3]:
                 print(f"   - {marker.marker_id}: {marker.name or 'No name'}")

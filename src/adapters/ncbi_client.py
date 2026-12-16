@@ -20,18 +20,18 @@ Features:
 - Proper XML parsing of NCBI responses
 """
 
+import hashlib
+import json
+import logging
 import os
 import time
-import hashlib
-import logging
-import json
 import xml.etree.ElementTree as ET
 from collections import defaultdict
-from typing import List, Dict, Optional, Any, Tuple, Union, Set
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from threading import Lock
 from functools import wraps
+from threading import Lock
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -179,6 +179,7 @@ PUBLICATION_TYPES = {
 @dataclass
 class NCBIConfig:
     """Configuration for NCBI E-utilities client."""
+
     api_key: Optional[str] = None
     tool: str = DEFAULT_TOOL_NAME
     email: str = DEFAULT_EMAIL
@@ -202,9 +203,11 @@ class NCBIConfig:
 # Data Classes for Results
 # =============================================================================
 
+
 @dataclass
 class GOTerm:
     """Gene Ontology term associated with a gene."""
+
     go_id: str
     term: str
     category: Optional[str] = None  # Function, Process, Component
@@ -224,6 +227,7 @@ class GOTerm:
 @dataclass
 class Ortholog:
     """Ortholog relationship from NCBI Gene."""
+
     gene_id: str
     symbol: str
     organism: str
@@ -241,6 +245,7 @@ class Ortholog:
 @dataclass
 class GeneInfo:
     """Gene information from NCBI Gene database."""
+
     gene_id: str
     symbol: Optional[str] = None
     name: Optional[str] = None
@@ -278,6 +283,7 @@ class GeneInfo:
 @dataclass
 class GeneSearchResult:
     """Search result from NCBI Gene database."""
+
     gene_id: str
     symbol: Optional[str] = None
     name: Optional[str] = None
@@ -297,6 +303,7 @@ class GeneSearchResult:
 @dataclass
 class ProteinInfo:
     """Protein information from NCBI Protein database."""
+
     accession: str
     gi: Optional[str] = None
     title: Optional[str] = None
@@ -324,6 +331,7 @@ class ProteinInfo:
 @dataclass
 class TaxonomyInfo:
     """Taxonomy information from NCBI Taxonomy database."""
+
     taxon_id: str
     scientific_name: str
     common_name: Optional[str] = None
@@ -351,6 +359,7 @@ class TaxonomyInfo:
 @dataclass
 class NucleotideInfo:
     """Nucleotide sequence information from NCBI."""
+
     accession: str
     gi: Optional[str] = None
     title: Optional[str] = None
@@ -380,6 +389,7 @@ class NucleotideInfo:
 @dataclass
 class SNPInfo:
     """SNP information from dbSNP."""
+
     rs_id: str
     chromosome: Optional[str] = None
     position: Optional[int] = None
@@ -413,6 +423,7 @@ class SNPInfo:
 @dataclass
 class PubMedArticle:
     """PubMed article information."""
+
     pmid: str
     title: Optional[str] = None
     abstract: Optional[str] = None
@@ -438,6 +449,7 @@ class PubMedArticle:
 @dataclass
 class HomologeneGroup:
     """Homologene group information."""
+
     hid: str
     title: Optional[str] = None
     genes: List[Dict[str, Any]] = field(default_factory=list)
@@ -455,6 +467,7 @@ class HomologeneGroup:
 @dataclass
 class LinkResult:
     """Result from ELink cross-database linking."""
+
     source_db: str
     source_id: str
     target_db: str
@@ -474,6 +487,7 @@ class LinkResult:
 @dataclass
 class GeneExpressionProfile:
     """Gene expression data from GEO."""
+
     gene_id: str
     dataset_id: Optional[str] = None
     sample_id: Optional[str] = None
@@ -495,6 +509,7 @@ class GeneExpressionProfile:
 @dataclass
 class AssemblyInfo:
     """Genome assembly information."""
+
     assembly_accession: str
     name: Optional[str] = None
     organism: Optional[str] = None
@@ -526,6 +541,7 @@ class AssemblyInfo:
 @dataclass
 class BatchResult:
     """Result of a batch operation with detailed tracking."""
+
     successful: List[Any]
     failed: List[Dict[str, Any]]
     total_requested: int
@@ -535,7 +551,9 @@ class BatchResult:
 
     def to_dict(self) -> Dict[str, Any]:
         return {
-            "successful": [item.to_dict() if hasattr(item, 'to_dict') else item for item in self.successful],
+            "successful": [
+                item.to_dict() if hasattr(item, "to_dict") else item for item in self.successful
+            ],
             "failed": self.failed,
             "total_requested": self.total_requested,
             "total_successful": self.total_successful,
@@ -554,6 +572,7 @@ class BatchResult:
 @dataclass
 class GeneProfile:
     """Comprehensive profile of a gene."""
+
     gene: GeneInfo
     proteins: List[ProteinInfo]
     snps: List[SNPInfo]
@@ -577,6 +596,7 @@ class GeneProfile:
 @dataclass
 class OrganismProfile:
     """Comprehensive profile of an organism."""
+
     taxonomy: TaxonomyInfo
     gene_count: int
     protein_count: int
@@ -598,6 +618,7 @@ class OrganismProfile:
 @dataclass
 class GOAnalysis:
     """GO term analysis results."""
+
     gene_ids: List[str]
     total_genes: int
     biological_process: Dict[str, int]
@@ -619,6 +640,7 @@ class GOAnalysis:
 @dataclass
 class CrossReference:
     """Cross-reference between databases."""
+
     source_db: str
     source_id: str
     target_db: str
@@ -639,34 +661,41 @@ class CrossReference:
 # Exceptions
 # =============================================================================
 
+
 class NCBIError(Exception):
     """Base exception for NCBI client errors."""
+
     pass
 
 
 class NCBIConnectionError(NCBIError):
     """Connection error to NCBI servers."""
+
     pass
 
 
 class NCBIQueryError(NCBIError):
     """Query execution error."""
+
     pass
 
 
 class NCBIRateLimitError(NCBIError):
     """Rate limit exceeded."""
+
     pass
 
 
 class NCBIParseError(NCBIError):
     """Error parsing NCBI response."""
+
     pass
 
 
 # =============================================================================
 # Rate Limiter and Cache
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter."""
@@ -703,6 +732,7 @@ class ResponseCache:
     def make_key(self, *args, **kwargs) -> str:
         """Create a cache key from arguments."""
         import json
+
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True)
         return hashlib.md5(key_data.encode()).hexdigest()
 
@@ -732,8 +762,7 @@ class ResponseCache:
         with self.lock:
             now = datetime.now()
             expired_keys = [
-                k for k, (_, ts) in self.cache.items()
-                if now - ts >= timedelta(seconds=self.ttl)
+                k for k, (_, ts) in self.cache.items() if now - ts >= timedelta(seconds=self.ttl)
             ]
             for k in expired_keys:
                 del self.cache[k]
@@ -742,6 +771,7 @@ class ResponseCache:
 # =============================================================================
 # NCBI E-utilities Client
 # =============================================================================
+
 
 class NCBIClient:
     """
@@ -797,9 +827,11 @@ class NCBIClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "User-Agent": f"{self.config.tool}/1.0",
-        })
+        self.session.headers.update(
+            {
+                "User-Agent": f"{self.config.tool}/1.0",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -957,10 +989,12 @@ class NCBIClient:
                 name = field_elem.find("Name")
                 desc = field_elem.find("FullName")
                 if name is not None:
-                    info["fields"].append({
-                        "name": name.text,
-                        "description": desc.text if desc is not None else None,
-                    })
+                    info["fields"].append(
+                        {
+                            "name": name.text,
+                            "description": desc.text if desc is not None else None,
+                        }
+                    )
 
         return info
 
@@ -1119,13 +1153,15 @@ class NCBIClient:
                 elif item.tag == "OtherDesignations":
                     description = item.text
 
-            results.append(GeneSearchResult(
-                gene_id=uid,
-                symbol=symbol,
-                name=name,
-                organism=organism,
-                description=description,
-            ))
+            results.append(
+                GeneSearchResult(
+                    gene_id=uid,
+                    symbol=symbol,
+                    name=name,
+                    organism=organism,
+                    description=description,
+                )
+            )
 
         return results
 
@@ -1281,11 +1317,13 @@ class NCBIClient:
                                                 go_id = f"GO:{tag.text}"
 
                             if go_id:
-                                go_terms.append(GOTerm(
-                                    go_id=go_id,
-                                    term=term_text.text,
-                                    category=category,
-                                ))
+                                go_terms.append(
+                                    GOTerm(
+                                        go_id=go_id,
+                                        term=term_text.text,
+                                        category=category,
+                                    )
+                                )
 
         return go_terms
 
@@ -1344,12 +1382,14 @@ class NCBIClient:
                                 symbol = pre_text.text if pre_text is not None else ""
                                 organism = anchor.text if anchor is not None else ""
 
-                                orthologs.append(Ortholog(
-                                    gene_id=orth_gene_id,
-                                    symbol=symbol,
-                                    organism=organism,
-                                    taxon_id=None,  # We could extract this but would need extra parsing
-                                ))
+                                orthologs.append(
+                                    Ortholog(
+                                        gene_id=orth_gene_id,
+                                        symbol=symbol,
+                                        organism=organism,
+                                        taxon_id=None,  # We could extract this but would need extra parsing
+                                    )
+                                )
                                 seen_ids.add(orth_gene_id)
 
         # If we found orthologs, get their taxonomy IDs via esummary
@@ -1484,20 +1524,22 @@ class NCBIClient:
 
             # Extract organism from title (format: "protein name [Organism]")
             if title and "[" in title:
-                org_match = title[title.rfind("[") + 1:title.rfind("]")]
+                org_match = title[title.rfind("[") + 1 : title.rfind("]")]
                 if org_match:
                     organism = org_match
 
-            results.append(ProteinInfo(
-                accession=accession or uid,
-                gi=uid,
-                title=title,
-                organism=organism,
-                taxon_id=taxon_id,
-                length=length,
-                create_date=create_date,
-                update_date=update_date,
-            ))
+            results.append(
+                ProteinInfo(
+                    accession=accession or uid,
+                    gi=uid,
+                    title=title,
+                    organism=organism,
+                    taxon_id=taxon_id,
+                    length=length,
+                    create_date=create_date,
+                    update_date=update_date,
+                )
+            )
 
         return results
 
@@ -1609,13 +1651,15 @@ class NCBIClient:
                 elif name == "Division":
                     division = value
 
-            results.append(TaxonomyInfo(
-                taxon_id=uid,
-                scientific_name=scientific_name,
-                common_name=common_name,
-                rank=rank,
-                division=division,
-            ))
+            results.append(
+                TaxonomyInfo(
+                    taxon_id=uid,
+                    scientific_name=scientific_name,
+                    common_name=common_name,
+                    rank=rank,
+                    division=division,
+                )
+            )
 
         return results
 
@@ -1798,20 +1842,22 @@ class NCBIClient:
                     create_date = value
 
             if title and "[" in title:
-                org_match = title[title.rfind("[") + 1:title.rfind("]")]
+                org_match = title[title.rfind("[") + 1 : title.rfind("]")]
                 if org_match:
                     organism = org_match
 
-            results.append(NucleotideInfo(
-                accession=accession or uid,
-                gi=uid,
-                title=title,
-                organism=organism,
-                taxon_id=taxon_id,
-                length=length,
-                mol_type=mol_type,
-                create_date=create_date,
-            ))
+            results.append(
+                NucleotideInfo(
+                    accession=accession or uid,
+                    gi=uid,
+                    title=title,
+                    organism=organism,
+                    taxon_id=taxon_id,
+                    length=length,
+                    mol_type=mol_type,
+                    create_date=create_date,
+                )
+            )
 
         return results
 
@@ -2104,15 +2150,17 @@ class NCBIClient:
                         if author.text:
                             authors.append(author.text)
 
-            results.append(PubMedArticle(
-                pmid=uid,
-                title=title,
-                authors=authors,
-                journal=journal,
-                year=year,
-                doi=doi,
-                pmc_id=pmc_id,
-            ))
+            results.append(
+                PubMedArticle(
+                    pmid=uid,
+                    title=title,
+                    authors=authors,
+                    journal=journal,
+                    year=year,
+                    doi=doi,
+                    pmc_id=pmc_id,
+                )
+            )
 
         return results
 
@@ -2373,13 +2421,15 @@ class NCBIClient:
                         target_ids.append(id_elem.text)
 
                 if target_ids:
-                    results.append(LinkResult(
-                        source_db=db_from,
-                        source_id=source_id,
-                        target_db=db_to,
-                        target_ids=target_ids,
-                        link_name=l_name,
-                    ))
+                    results.append(
+                        LinkResult(
+                            source_db=db_from,
+                            source_id=source_id,
+                            target_db=db_to,
+                            target_ids=target_ids,
+                            link_name=l_name,
+                        )
+                    )
 
         return results
 
@@ -2642,7 +2692,9 @@ class NCBIClient:
                 "organism": g2.organism,
             },
             "same_organism": g1.taxon_id == g2.taxon_id,
-            "same_chromosome": g1.chromosome == g2.chromosome if g1.chromosome and g2.chromosome else None,
+            "same_chromosome": (
+                g1.chromosome == g2.chromosome if g1.chromosome and g2.chromosome else None
+            ),
             "shared_go_terms": list(shared_go),
             "shared_go_count": len(shared_go),
             "jaccard_go": len(shared_go) / len(go1_ids | go2_ids) if (go1_ids | go2_ids) else 0,
@@ -2759,11 +2811,13 @@ class NCBIClient:
                     organism=query.get("organism"),
                     limit=limit_per_query,
                 )
-                successful.append({
-                    "query": query,
-                    "count": len(results),
-                    "results": results,
-                })
+                successful.append(
+                    {
+                        "query": query,
+                        "count": len(results),
+                        "results": results,
+                    }
+                )
             except NCBIError as e:
                 failed.append({"query": query, "reason": str(e)})
                 errors[query_id] = str(e)
@@ -2835,8 +2889,16 @@ class NCBIClient:
             TSV formatted string
         """
         headers = [
-            "Gene_ID", "Symbol", "Name", "Organism", "Taxon_ID",
-            "Chromosome", "Gene_Type", "Description", "GO_Count", "Ortholog_Count"
+            "Gene_ID",
+            "Symbol",
+            "Name",
+            "Organism",
+            "Taxon_ID",
+            "Chromosome",
+            "Gene_Type",
+            "Description",
+            "GO_Count",
+            "Ortholog_Count",
         ]
 
         lines = []
@@ -2916,7 +2978,7 @@ class NCBIClient:
             # Wrap sequence at 60 characters
             seq = protein.sequence
             for i in range(0, len(seq), 60):
-                lines.append(seq[i:i+60])
+                lines.append(seq[i : i + 60])
 
         return "\n".join(lines)
 
@@ -2936,8 +2998,16 @@ class NCBIClient:
             TSV formatted string
         """
         headers = [
-            "RS_ID", "Chromosome", "Position", "Ref_Allele", "Alt_Allele",
-            "Minor_Allele", "MAF", "Gene_ID", "Gene_Symbol", "Clinical_Significance"
+            "RS_ID",
+            "Chromosome",
+            "Position",
+            "Ref_Allele",
+            "Alt_Allele",
+            "Minor_Allele",
+            "MAF",
+            "Gene_ID",
+            "Gene_Symbol",
+            "Clinical_Significance",
         ]
 
         lines = []
@@ -2976,9 +3046,7 @@ class NCBIClient:
         Returns:
             TSV formatted string
         """
-        headers = [
-            "PMID", "Title", "Authors", "Journal", "Year", "DOI", "PMC_ID"
-        ]
+        headers = ["PMID", "Title", "Authors", "Journal", "Year", "DOI", "PMC_ID"]
 
         lines = []
         if include_header:
@@ -3158,11 +3226,7 @@ class NCBIClient:
                 continue
 
         # Get top terms
-        top_terms = sorted(
-            all_terms.values(),
-            key=lambda x: x["count"],
-            reverse=True
-        )[:20]
+        top_terms = sorted(all_terms.values(), key=lambda x: x["count"], reverse=True)[:20]
 
         return GOAnalysis(
             gene_ids=gene_ids,
@@ -3297,6 +3361,7 @@ class NCBIClient:
 # Convenience Functions
 # =============================================================================
 
+
 def get_ncbi_client(**kwargs) -> NCBIClient:
     """
     Get an NCBI client with default configuration.
@@ -3309,7 +3374,9 @@ def get_ncbi_client(**kwargs) -> NCBIClient:
     return NCBIClient(**kwargs)
 
 
-def search_genes(query: str, organism: Optional[str] = None, limit: int = 20) -> List[GeneSearchResult]:
+def search_genes(
+    query: str, organism: Optional[str] = None, limit: int = 20
+) -> List[GeneSearchResult]:
     """
     Search for genes in NCBI Gene database.
 
@@ -3353,7 +3420,9 @@ def get_full_gene_profile(gene_id: str) -> GeneProfile:
         return client.get_gene_profile(gene_id)
 
 
-def search_plant_genes(query: str, species: Optional[str] = None, limit: int = 50) -> List[GeneSearchResult]:
+def search_plant_genes(
+    query: str, species: Optional[str] = None, limit: int = 50
+) -> List[GeneSearchResult]:
     """
     Search for plant genes.
 
@@ -3441,7 +3510,7 @@ def export_genes_tsv(genes: List[GeneInfo], output_file: Optional[str] = None) -
         tsv = client.export_genes_to_tsv(genes)
 
         if output_file:
-            with open(output_file, 'w') as f:
+            with open(output_file, "w") as f:
                 f.write(tsv)
 
         return tsv
@@ -3462,7 +3531,7 @@ def export_proteins_fasta(proteins: List[ProteinInfo], output_file: Optional[str
         fasta = client.export_proteins_to_fasta(proteins)
 
         if output_file:
-            with open(output_file, 'w') as f:
+            with open(output_file, "w") as f:
                 f.write(fasta)
 
         return fasta
@@ -3482,7 +3551,9 @@ def analyze_go_terms(gene_ids: List[str]) -> GOAnalysis:
         return client.analyze_go_terms(gene_ids)
 
 
-def find_orthologs(gene_id: str, species_list: Optional[List[str]] = None) -> Dict[str, List[Ortholog]]:
+def find_orthologs(
+    gene_id: str, species_list: Optional[List[str]] = None
+) -> Dict[str, List[Ortholog]]:
     """
     Find orthologs across species.
 

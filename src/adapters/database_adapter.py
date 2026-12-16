@@ -21,48 +21,50 @@ Features:
 """
 
 import logging
-from typing import List, Dict, Optional, Any, Set, Tuple
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import Enum
-from contextlib import contextmanager
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 logger = logging.getLogger(__name__)
 
 
 class DatabaseType(Enum):
     """Supported database types with real API clients."""
-    INTERMINE = "intermine"      # SoyBase, MaizeGDB, LIS legumes, MedicagoMine
-    ENSEMBL = "ensembl"          # Gramene, Ensembl Plants, TAIR, SorghumBase
-    GRAMENE = "gramene"          # Gramene (uses Ensembl API with different server)
-    NCBI = "ncbi"                # NCBI Gene, Protein
-    UNIPROT = "uniprot"          # UniProt protein database
-    PHYTOZOME = "phytozome"      # JGI Phytozome plant database
-    BRAPI = "brapi"              # BrAPI databases (CassavaBase, MusaBase, T3, etc.)
-    SGN = "sgn"                  # Sol Genomics Network (Solanaceae)
-    BAR = "bar"                  # Bio-Analytic Resource (Arabidopsis)
-    PLANTEOME = "planteome"      # Planteome ontologies
-    TRIPAL = "tripal"            # Tripal databases (CottonGen, GDR, etc.)
-    PMN = "pmn"                  # Plant Metabolic Network / BioCyc
-    GRIN = "grin"                # GRIN germplasm database
-    GRAINGENES = "graingenes"    # GrainGenes (wheat, barley, oats)
-    AGBASE = "agbase"            # AgBase (agricultural animal GO)
+
+    INTERMINE = "intermine"  # SoyBase, MaizeGDB, LIS legumes, MedicagoMine
+    ENSEMBL = "ensembl"  # Gramene, Ensembl Plants, TAIR, SorghumBase
+    GRAMENE = "gramene"  # Gramene (uses Ensembl API with different server)
+    NCBI = "ncbi"  # NCBI Gene, Protein
+    UNIPROT = "uniprot"  # UniProt protein database
+    PHYTOZOME = "phytozome"  # JGI Phytozome plant database
+    BRAPI = "brapi"  # BrAPI databases (CassavaBase, MusaBase, T3, etc.)
+    SGN = "sgn"  # Sol Genomics Network (Solanaceae)
+    BAR = "bar"  # Bio-Analytic Resource (Arabidopsis)
+    PLANTEOME = "planteome"  # Planteome ontologies
+    TRIPAL = "tripal"  # Tripal databases (CottonGen, GDR, etc.)
+    PMN = "pmn"  # Plant Metabolic Network / BioCyc
+    GRIN = "grin"  # GRIN germplasm database
+    GRAINGENES = "graingenes"  # GrainGenes (wheat, barley, oats)
+    AGBASE = "agbase"  # AgBase (agricultural animal GO)
     ANIMALQTLDB = "animalqtldb"  # Animal QTL database
-    EVA = "eva"                  # European Variation Archive
-    T3 = "t3"                    # Triticeae Toolbox (BrAPI)
+    EVA = "eva"  # European Variation Archive
+    T3 = "t3"  # Triticeae Toolbox (BrAPI)
     CROP_ONTOLOGY = "crop_ontology"  # Crop Ontology
-    AGROPORTAL = "agroportal"    # AgroPortal ontology repository
-    I5K = "i5k"                  # i5K arthropod genomes
-    WHEATIS = "wheatis"          # WheatIS federated search
-    FAANG = "faang"              # FAANG animal genomes
-    PULSEDB = "pulsedb"          # PulseDB pulse crops
-    KNOWPULSE = "knowpulse"      # KnowPulse breeding data
-    LIVESTOCK = "livestock"      # Livestock genomics (BovineGDB, etc.)
-    UNKNOWN = "unknown"          # No real client available
+    AGROPORTAL = "agroportal"  # AgroPortal ontology repository
+    I5K = "i5k"  # i5K arthropod genomes
+    WHEATIS = "wheatis"  # WheatIS federated search
+    FAANG = "faang"  # FAANG animal genomes
+    PULSEDB = "pulsedb"  # PulseDB pulse crops
+    KNOWPULSE = "knowpulse"  # KnowPulse breeding data
+    LIVESTOCK = "livestock"  # Livestock genomics (BovineGDB, etc.)
+    UNKNOWN = "unknown"  # No real client available
 
 
 @dataclass
 class GOTermResult:
     """Unified GO term result from any database."""
+
     go_id: str
     term_name: str
     namespace: Optional[str] = None  # biological_process, molecular_function, cellular_component
@@ -82,6 +84,7 @@ class GOTermResult:
 @dataclass
 class GeneResult:
     """Unified gene result from any database."""
+
     gene_id: str
     symbol: Optional[str] = None
     name: Optional[str] = None
@@ -111,6 +114,7 @@ class GeneResult:
 @dataclass
 class OrthologResult:
     """Ortholog information."""
+
     source_gene_id: str
     source_species: str
     target_gene_id: str
@@ -130,48 +134,39 @@ DATABASE_ADAPTERS: Dict[str, DatabaseType] = {
     "lis": DatabaseType.INTERMINE,  # Legume Information System
     "legumeinfo": DatabaseType.INTERMINE,
     "peanutbase": DatabaseType.INTERMINE,  # Part of LIS
-
     # Ensembl/Gramene databases
     "gramene": DatabaseType.GRAMENE,
     "ensembl": DatabaseType.ENSEMBL,
     "ensembl_plants": DatabaseType.ENSEMBL,
     "tair": DatabaseType.ENSEMBL,  # Arabidopsis through Ensembl
     "sorghumbase": DatabaseType.ENSEMBL,  # Uses Ensembl API
-
     # NCBI databases
     "ncbi": DatabaseType.NCBI,
     "ncbi_gene": DatabaseType.NCBI,
     "genbank": DatabaseType.NCBI,
-
     # UniProt
     "uniprot": DatabaseType.UNIPROT,
     "swissprot": DatabaseType.UNIPROT,
     "trembl": DatabaseType.UNIPROT,
-
     # Phytozome (JGI)
     "phytozome": DatabaseType.PHYTOZOME,
     "jgi": DatabaseType.PHYTOZOME,
-
     # BrAPI databases (BreedBase instances)
     "cassavabase": DatabaseType.BRAPI,
     "musabase": DatabaseType.BRAPI,
     "sweetpotatobase": DatabaseType.BRAPI,
     "yambase": DatabaseType.BRAPI,
-
     # Sol Genomics Network (Solanaceae)
     "sgn": DatabaseType.SGN,
     "solgenomics": DatabaseType.SGN,
     "tomato": DatabaseType.SGN,
     "potato": DatabaseType.SGN,
     "pepper": DatabaseType.SGN,
-
     # Bio-Analytic Resource
     "bar": DatabaseType.BAR,
     "bar_utoronto": DatabaseType.BAR,
-
     # Planteome
     "planteome": DatabaseType.PLANTEOME,
-
     # Tripal databases
     "cottongen": DatabaseType.TRIPAL,
     "gdr": DatabaseType.TRIPAL,  # Genome Database for Rosaceae
@@ -180,54 +175,44 @@ DATABASE_ADAPTERS: Dict[str, DatabaseType] = {
     "treegenes": DatabaseType.TRIPAL,
     "cucurbitgdb": DatabaseType.TRIPAL,
     "vacciniumgdb": DatabaseType.TRIPAL,
-
     # Plant Metabolic Network
     "pmn": DatabaseType.PMN,
     "plantcyc": DatabaseType.PMN,
     "aracyc": DatabaseType.PMN,
     "corncyc": DatabaseType.PMN,
     "ricecyc": DatabaseType.PMN,
-
     # GRIN
     "grin": DatabaseType.GRIN,
     "npgs": DatabaseType.GRIN,
     "grin_global": DatabaseType.GRIN,
-
     # GrainGenes
     "graingenes": DatabaseType.GRAINGENES,
     "wheat": DatabaseType.GRAINGENES,
     "barley": DatabaseType.GRAINGENES,
     "oat": DatabaseType.GRAINGENES,
-
     # AgBase
     "agbase": DatabaseType.AGBASE,
-
     # Animal QTL database
     "animalqtldb": DatabaseType.ANIMALQTLDB,
     "animal_qtl": DatabaseType.ANIMALQTLDB,
     "cattle_qtl": DatabaseType.ANIMALQTLDB,
     "pig_qtl": DatabaseType.ANIMALQTLDB,
     "chicken_qtl": DatabaseType.ANIMALQTLDB,
-
     # European Variation Archive
     "eva": DatabaseType.EVA,
     "eva_ebi": DatabaseType.EVA,
     "european_variation_archive": DatabaseType.EVA,
-
     # Triticeae Toolbox (T3)
     "t3": DatabaseType.T3,
     "triticeae_toolbox": DatabaseType.T3,
     "t3_wheat": DatabaseType.T3,
     "t3_barley": DatabaseType.T3,
     "t3_oat": DatabaseType.T3,
-
     # Crop Ontology
     "crop_ontology": DatabaseType.CROP_ONTOLOGY,
     "cropontology": DatabaseType.CROP_ONTOLOGY,
-
     # AgroPortal
     "agroportal": DatabaseType.AGROPORTAL,
-
     # i5K / Arthropod databases
     "i5k": DatabaseType.I5K,
     "i5k_workspace": DatabaseType.I5K,
@@ -235,23 +220,18 @@ DATABASE_ADAPTERS: Dict[str, DatabaseType] = {
     "hymenoptera": DatabaseType.I5K,
     "ibeetlebase": DatabaseType.I5K,
     "ibeetle": DatabaseType.I5K,
-
     # WheatIS
     "wheatis": DatabaseType.WHEATIS,
     "faidare": DatabaseType.WHEATIS,
-
     # FAANG
     "faang": DatabaseType.FAANG,
     "faang_data": DatabaseType.FAANG,
-
     # PulseDB
     "pulsedb": DatabaseType.PULSEDB,
     "lentil": DatabaseType.PULSEDB,
     "chickpea": DatabaseType.PULSEDB,
-
     # KnowPulse
     "knowpulse": DatabaseType.KNOWPULSE,
-
     # Livestock genomics
     "livestock": DatabaseType.LIVESTOCK,
     "bovinegdb": DatabaseType.LIVESTOCK,
@@ -262,7 +242,6 @@ DATABASE_ADAPTERS: Dict[str, DatabaseType] = {
     "sheep": DatabaseType.LIVESTOCK,
     "goat": DatabaseType.LIVESTOCK,
     "horse": DatabaseType.LIVESTOCK,
-
     # MedicagoMine (InterMine)
     "medicago": DatabaseType.INTERMINE,
     "medicagomine": DatabaseType.INTERMINE,
@@ -292,11 +271,13 @@ SPECIES_TO_ENSEMBL = {
 
 class DatabaseAdapterError(Exception):
     """Base exception for database adapter errors."""
+
     pass
 
 
 class DatabaseNotSupportedError(DatabaseAdapterError):
     """Database doesn't have a real API client available."""
+
     pass
 
 
@@ -473,13 +454,17 @@ class DatabaseAdapter:
             try:
                 try:
                     from .brapi_client import (
-                        get_cassavabase_client, get_musabase_client,
-                        get_sweetpotatobase_client, get_yambase_client,
+                        get_cassavabase_client,
+                        get_musabase_client,
+                        get_sweetpotatobase_client,
+                        get_yambase_client,
                     )
                 except ImportError:
                     from brapi_client import (
-                        get_cassavabase_client, get_musabase_client,
-                        get_sweetpotatobase_client, get_yambase_client,
+                        get_cassavabase_client,
+                        get_musabase_client,
+                        get_sweetpotatobase_client,
+                        get_yambase_client,
                     )
 
                 db_lower = database.lower()
@@ -548,15 +533,21 @@ class DatabaseAdapter:
             try:
                 try:
                     from .tripal_client import (
-                        get_cottongen_client, get_gdr_client,
-                        get_citrusgdb_client, get_treegenes_client,
-                        get_cucurbitgdb_client, get_vacciniumgdb_client,
+                        get_citrusgdb_client,
+                        get_cottongen_client,
+                        get_cucurbitgdb_client,
+                        get_gdr_client,
+                        get_treegenes_client,
+                        get_vacciniumgdb_client,
                     )
                 except ImportError:
                     from tripal_client import (
-                        get_cottongen_client, get_gdr_client,
-                        get_citrusgdb_client, get_treegenes_client,
-                        get_cucurbitgdb_client, get_vacciniumgdb_client,
+                        get_citrusgdb_client,
+                        get_cottongen_client,
+                        get_cucurbitgdb_client,
+                        get_gdr_client,
+                        get_treegenes_client,
+                        get_vacciniumgdb_client,
                     )
 
                 db_lower = database.lower()
@@ -587,13 +578,19 @@ class DatabaseAdapter:
             try:
                 try:
                     from .pmn_client import (
-                        get_plantcyc_client, get_aracyc_client,
-                        get_corncyc_client, get_ricecyc_client, get_pmn_client,
+                        get_aracyc_client,
+                        get_corncyc_client,
+                        get_plantcyc_client,
+                        get_pmn_client,
+                        get_ricecyc_client,
                     )
                 except ImportError:
                     from pmn_client import (
-                        get_plantcyc_client, get_aracyc_client,
-                        get_corncyc_client, get_ricecyc_client, get_pmn_client,
+                        get_aracyc_client,
+                        get_corncyc_client,
+                        get_plantcyc_client,
+                        get_pmn_client,
+                        get_ricecyc_client,
                     )
 
                 db_lower = database.lower()
@@ -687,9 +684,9 @@ class DatabaseAdapter:
         if database not in self._t3_clients:
             try:
                 try:
-                    from .t3_client import get_wheat_client, get_barley_client, get_oat_client
+                    from .t3_client import get_barley_client, get_oat_client, get_wheat_client
                 except ImportError:
-                    from t3_client import get_wheat_client, get_barley_client, get_oat_client
+                    from t3_client import get_barley_client, get_oat_client, get_wheat_client
 
                 db_lower = database.lower()
                 if "barley" in db_lower:
@@ -737,9 +734,17 @@ class DatabaseAdapter:
         if database not in self._i5k_clients:
             try:
                 try:
-                    from .i5k_client import get_i5k_workspace_client, get_hymenoptera_client, get_ibeetle_client
+                    from .i5k_client import (
+                        get_hymenoptera_client,
+                        get_i5k_workspace_client,
+                        get_ibeetle_client,
+                    )
                 except ImportError:
-                    from i5k_client import get_i5k_workspace_client, get_hymenoptera_client, get_ibeetle_client
+                    from i5k_client import (
+                        get_hymenoptera_client,
+                        get_i5k_workspace_client,
+                        get_ibeetle_client,
+                    )
 
                 db_lower = database.lower()
                 if "hymenoptera" in db_lower:
@@ -875,11 +880,7 @@ class DatabaseAdapter:
             logger.warning(f"No real client for database: {database}")
             return []
 
-    def _get_go_terms_intermine(
-        self,
-        gene_id: str,
-        database: str
-    ) -> List[GOTermResult]:
+    def _get_go_terms_intermine(self, gene_id: str, database: str) -> List[GOTermResult]:
         """Get GO terms using InterMine client."""
         try:
             client = self._get_intermine_client(database)
@@ -887,13 +888,15 @@ class DatabaseAdapter:
 
             results = []
             for go in annotations.get("go_annotations", []):
-                results.append(GOTermResult(
-                    go_id=go.get("go_id", ""),
-                    term_name=go.get("term_name", ""),
-                    namespace=go.get("namespace"),
-                    evidence_code=go.get("evidence_code"),
-                    source_database=database,
-                ))
+                results.append(
+                    GOTermResult(
+                        go_id=go.get("go_id", ""),
+                        term_name=go.get("term_name", ""),
+                        namespace=go.get("namespace"),
+                        evidence_code=go.get("evidence_code"),
+                        source_database=database,
+                    )
+                )
             return results
 
         except Exception as e:
@@ -912,13 +915,15 @@ class DatabaseAdapter:
 
             results = []
             for go in go_annotations:
-                results.append(GOTermResult(
-                    go_id=go.go_id,
-                    term_name=go.term_name,
-                    namespace=go.namespace,
-                    evidence_code=go.evidence_code,
-                    source_database="ensembl",
-                ))
+                results.append(
+                    GOTermResult(
+                        go_id=go.go_id,
+                        term_name=go.term_name,
+                        namespace=go.namespace,
+                        evidence_code=go.evidence_code,
+                        source_database="ensembl",
+                    )
+                )
             return results
 
         except Exception as e:
@@ -937,13 +942,15 @@ class DatabaseAdapter:
 
             results = []
             for go in go_annotations:
-                results.append(GOTermResult(
-                    go_id=go.go_id,
-                    term_name=go.term_name,
-                    namespace=go.namespace,
-                    evidence_code=go.evidence_code,
-                    source_database="gramene",
-                ))
+                results.append(
+                    GOTermResult(
+                        go_id=go.go_id,
+                        term_name=go.term_name,
+                        namespace=go.namespace,
+                        evidence_code=go.evidence_code,
+                        source_database="gramene",
+                    )
+                )
             return results
 
         except Exception as e:
@@ -964,13 +971,15 @@ class DatabaseAdapter:
             results = []
             for go in go_annotations:
                 go_dict = go.to_dict()
-                results.append(GOTermResult(
-                    go_id=go_dict.get("go_id", ""),
-                    term_name=go_dict.get("term_name", ""),
-                    namespace=go_dict.get("namespace"),
-                    evidence_code=go_dict.get("evidence_code"),
-                    source_database="phytozome",
-                ))
+                results.append(
+                    GOTermResult(
+                        go_id=go_dict.get("go_id", ""),
+                        term_name=go_dict.get("term_name", ""),
+                        namespace=go_dict.get("namespace"),
+                        evidence_code=go_dict.get("evidence_code"),
+                        source_database="phytozome",
+                    )
+                )
             return results
 
         except Exception as e:
@@ -996,13 +1005,15 @@ class DatabaseAdapter:
                     elif "component" in cat_lower:
                         namespace = "cellular_component"
 
-                results.append(GOTermResult(
-                    go_id=go.go_id,
-                    term_name=go.term,
-                    namespace=namespace,
-                    evidence_code=go.evidence,
-                    source_database="ncbi",
-                ))
+                results.append(
+                    GOTermResult(
+                        go_id=go.go_id,
+                        term_name=go.term,
+                        namespace=namespace,
+                        evidence_code=go.evidence,
+                        source_database="ncbi",
+                    )
+                )
             return results
 
         except Exception as e:
@@ -1034,13 +1045,15 @@ class DatabaseAdapter:
 
             results = []
             for go in protein.go_terms:
-                results.append(GOTermResult(
-                    go_id=go.go_id,
-                    term_name=go.term,
-                    namespace=go.namespace,
-                    evidence_code=None,
-                    source_database="uniprot",
-                ))
+                results.append(
+                    GOTermResult(
+                        go_id=go.go_id,
+                        term_name=go.term,
+                        namespace=go.namespace,
+                        evidence_code=None,
+                        source_database="uniprot",
+                    )
+                )
             return results
 
         except Exception as e:
@@ -1059,13 +1072,15 @@ class DatabaseAdapter:
             annotations = client.get_locus_annotations(loci[0].locus_id)
             results = []
             for go in annotations:
-                results.append(GOTermResult(
-                    go_id=go.go_id,
-                    term_name=go.go_term,
-                    namespace=go.namespace,
-                    evidence_code=go.evidence_code,
-                    source_database="sgn",
-                ))
+                results.append(
+                    GOTermResult(
+                        go_id=go.go_id,
+                        term_name=go.go_term,
+                        namespace=go.namespace,
+                        evidence_code=go.evidence_code,
+                        source_database="sgn",
+                    )
+                )
             return results
 
         except Exception as e:
@@ -1084,13 +1099,15 @@ class DatabaseAdapter:
             annotations = client.get_go_annotations(features[0].feature_id)
             results = []
             for go in annotations:
-                results.append(GOTermResult(
-                    go_id=go.go_id,
-                    term_name=go.go_term,
-                    namespace=go.namespace,
-                    evidence_code=go.evidence_code,
-                    source_database=database,
-                ))
+                results.append(
+                    GOTermResult(
+                        go_id=go.go_id,
+                        term_name=go.go_term,
+                        namespace=go.namespace,
+                        evidence_code=go.evidence_code,
+                        source_database=database,
+                    )
+                )
             return results
 
         except Exception as e:
@@ -1106,13 +1123,15 @@ class DatabaseAdapter:
             results = []
             for ann in annotations:
                 if ann.term_id.startswith("GO:"):
-                    results.append(GOTermResult(
-                        go_id=ann.term_id,
-                        term_name=ann.term_label,
-                        namespace=ann.aspect,
-                        evidence_code=ann.evidence_code,
-                        source_database="planteome",
-                    ))
+                    results.append(
+                        GOTermResult(
+                            go_id=ann.term_id,
+                            term_name=ann.term_label,
+                            namespace=ann.aspect,
+                            evidence_code=ann.evidence_code,
+                            source_database="planteome",
+                        )
+                    )
             return results
 
         except Exception as e:
@@ -1132,12 +1151,19 @@ class DatabaseAdapter:
             if organism:
                 org_lower = organism.lower()
                 taxon_map = {
-                    "cattle": 9913, "cow": 9913, "bos taurus": 9913,
-                    "pig": 9823, "sus scrofa": 9823,
-                    "chicken": 9031, "gallus gallus": 9031,
-                    "horse": 9796, "equus caballus": 9796,
-                    "sheep": 9940, "ovis aries": 9940,
-                    "goat": 9925, "capra hircus": 9925,
+                    "cattle": 9913,
+                    "cow": 9913,
+                    "bos taurus": 9913,
+                    "pig": 9823,
+                    "sus scrofa": 9823,
+                    "chicken": 9031,
+                    "gallus gallus": 9031,
+                    "horse": 9796,
+                    "equus caballus": 9796,
+                    "sheep": 9940,
+                    "ovis aries": 9940,
+                    "goat": 9925,
+                    "capra hircus": 9925,
                 }
                 taxon_id = taxon_map.get(org_lower)
 
@@ -1145,13 +1171,15 @@ class DatabaseAdapter:
 
             results = []
             for go in annotations:
-                results.append(GOTermResult(
-                    go_id=go.go_id,
-                    term_name=go.go_term,
-                    namespace=go.aspect,
-                    evidence_code=go.evidence_code,
-                    source_database="agbase",
-                ))
+                results.append(
+                    GOTermResult(
+                        go_id=go.go_id,
+                        term_name=go.go_term,
+                        namespace=go.aspect,
+                        evidence_code=go.evidence_code,
+                        source_database="agbase",
+                    )
+                )
             return results
 
         except Exception as e:
@@ -1168,15 +1196,17 @@ class DatabaseAdapter:
 
             # GrainGenes may have GO annotations in gene details
             results = []
-            if hasattr(gene, 'go_terms') and gene.go_terms:
+            if hasattr(gene, "go_terms") and gene.go_terms:
                 for go in gene.go_terms:
-                    results.append(GOTermResult(
-                        go_id=go.get("go_id", ""),
-                        term_name=go.get("term_name", ""),
-                        namespace=go.get("namespace"),
-                        evidence_code=go.get("evidence_code"),
-                        source_database="graingenes",
-                    ))
+                    results.append(
+                        GOTermResult(
+                            go_id=go.get("go_id", ""),
+                            term_name=go.get("term_name", ""),
+                            namespace=go.get("namespace"),
+                            evidence_code=go.get("evidence_code"),
+                            source_database="graingenes",
+                        )
+                    )
             return results
 
         except Exception as e:
@@ -1195,13 +1225,15 @@ class DatabaseAdapter:
 
             results = []
             for go in annotations:
-                results.append(GOTermResult(
-                    go_id=go.go_id,
-                    term_name=go.term_name,
-                    namespace=go.namespace,
-                    evidence_code=go.evidence_code,
-                    source_database="livestock",
-                ))
+                results.append(
+                    GOTermResult(
+                        go_id=go.go_id,
+                        term_name=go.term_name,
+                        namespace=go.namespace,
+                        evidence_code=go.evidence_code,
+                        source_database="livestock",
+                    )
+                )
             return results
 
         except Exception as e:
@@ -1216,13 +1248,15 @@ class DatabaseAdapter:
 
             results = []
             for go in annotations:
-                results.append(GOTermResult(
-                    go_id=go.go_id,
-                    term_name=go.term_name,
-                    namespace=go.namespace,
-                    evidence_code=go.evidence_code,
-                    source_database="pulsedb",
-                ))
+                results.append(
+                    GOTermResult(
+                        go_id=go.go_id,
+                        term_name=go.term_name,
+                        namespace=go.namespace,
+                        evidence_code=go.evidence_code,
+                        source_database="pulsedb",
+                    )
+                )
             return results
 
         except Exception as e:
@@ -1237,13 +1271,15 @@ class DatabaseAdapter:
 
             results = []
             for go in annotations:
-                results.append(GOTermResult(
-                    go_id=go.go_id,
-                    term_name=go.term_name,
-                    namespace=go.namespace,
-                    evidence_code=go.evidence_code,
-                    source_database=database,
-                ))
+                results.append(
+                    GOTermResult(
+                        go_id=go.go_id,
+                        term_name=go.term_name,
+                        namespace=go.namespace,
+                        evidence_code=go.evidence_code,
+                        source_database=database,
+                    )
+                )
             return results
 
         except Exception as e:
@@ -1296,13 +1332,15 @@ class DatabaseAdapter:
             go_terms = []
             if include_go_terms and gene.go_annotations:
                 for go in gene.go_annotations:
-                    go_terms.append(GOTermResult(
-                        go_id=go.go_id,
-                        term_name=go.term_name,
-                        namespace=go.namespace,
-                        evidence_code=go.evidence_code,
-                        source_database=database,
-                    ))
+                    go_terms.append(
+                        GOTermResult(
+                            go_id=go.go_id,
+                            term_name=go.term_name,
+                            namespace=go.namespace,
+                            evidence_code=go.evidence_code,
+                            source_database=database,
+                        )
+                    )
 
             return GeneResult(
                 gene_id=gene.primary_id,
@@ -1335,13 +1373,15 @@ class DatabaseAdapter:
             if include_go_terms:
                 go_annotations = client.get_go_annotations(gene_id)
                 for go in go_annotations:
-                    go_terms.append(GOTermResult(
-                        go_id=go.go_id,
-                        term_name=go.term_name,
-                        namespace=go.namespace,
-                        evidence_code=go.evidence_code,
-                        source_database="ensembl",
-                    ))
+                    go_terms.append(
+                        GOTermResult(
+                            go_id=go.go_id,
+                            term_name=go.term_name,
+                            namespace=go.namespace,
+                            evidence_code=go.evidence_code,
+                            source_database="ensembl",
+                        )
+                    )
 
             return GeneResult(
                 gene_id=gene.id,
@@ -1383,13 +1423,15 @@ class DatabaseAdapter:
                         elif "component" in cat_lower:
                             namespace = "cellular_component"
 
-                    go_terms.append(GOTermResult(
-                        go_id=go.go_id,
-                        term_name=go.term,
-                        namespace=namespace,
-                        evidence_code=go.evidence,
-                        source_database="ncbi",
-                    ))
+                    go_terms.append(
+                        GOTermResult(
+                            go_id=go.go_id,
+                            term_name=go.term,
+                            namespace=namespace,
+                            evidence_code=go.evidence,
+                            source_database="ncbi",
+                        )
+                    )
 
             return GeneResult(
                 gene_id=gene.gene_id,
@@ -1429,13 +1471,11 @@ class DatabaseAdapter:
             # Normalize species names
             if source_species:
                 source_species = SPECIES_TO_ENSEMBL.get(
-                    source_species.lower(),
-                    source_species.lower().replace(" ", "_")
+                    source_species.lower(), source_species.lower().replace(" ", "_")
                 )
             if target_species:
                 target_species = SPECIES_TO_ENSEMBL.get(
-                    target_species.lower(),
-                    target_species.lower().replace(" ", "_")
+                    target_species.lower(), target_species.lower().replace(" ", "_")
                 )
 
             homologies = client.get_orthologs(
@@ -1446,15 +1486,17 @@ class DatabaseAdapter:
 
             results = []
             for hom in homologies:
-                results.append(OrthologResult(
-                    source_gene_id=hom.source_id or gene_id,
-                    source_species=hom.source_species or source_species or "",
-                    target_gene_id=hom.target_id or "",
-                    target_species=hom.target_species or "",
-                    homology_type=hom.type,
-                    percent_identity=hom.perc_id,
-                    source_database="ensembl",
-                ))
+                results.append(
+                    OrthologResult(
+                        source_gene_id=hom.source_id or gene_id,
+                        source_species=hom.source_species or source_species or "",
+                        target_gene_id=hom.target_id or "",
+                        target_species=hom.target_species or "",
+                        homology_type=hom.type,
+                        percent_identity=hom.perc_id,
+                        source_database="ensembl",
+                    )
+                )
             return results
 
         except Exception as e:
@@ -1489,14 +1531,16 @@ class DatabaseAdapter:
 
                 results = []
                 for gene in genes:
-                    results.append(GeneResult(
-                        gene_id=gene.primary_id,
-                        symbol=gene.symbol,
-                        name=gene.name,
-                        description=gene.description,
-                        organism=gene.organism,
-                        source_database=database,
-                    ))
+                    results.append(
+                        GeneResult(
+                            gene_id=gene.primary_id,
+                            symbol=gene.symbol,
+                            name=gene.name,
+                            description=gene.description,
+                            organism=gene.organism,
+                            source_database=database,
+                        )
+                    )
                 return results
             except Exception as e:
                 logger.warning(f"InterMine search failed: {e}")
@@ -1508,21 +1552,22 @@ class DatabaseAdapter:
 
                 # Ensembl requires species for search
                 species = SPECIES_TO_ENSEMBL.get(
-                    (organism or "arabidopsis").lower(),
-                    "arabidopsis_thaliana"
+                    (organism or "arabidopsis").lower(), "arabidopsis_thaliana"
                 )
 
                 genes = client.search_gene(query, species)
 
                 results = []
                 for gene in genes[:limit]:
-                    results.append(GeneResult(
-                        gene_id=gene.id,
-                        symbol=gene.display_name,
-                        description=gene.description,
-                        organism=gene.species,
-                        source_database="ensembl",
-                    ))
+                    results.append(
+                        GeneResult(
+                            gene_id=gene.id,
+                            symbol=gene.display_name,
+                            description=gene.description,
+                            organism=gene.species,
+                            source_database="ensembl",
+                        )
+                    )
                 return results
             except Exception as e:
                 logger.warning(f"Ensembl search failed: {e}")

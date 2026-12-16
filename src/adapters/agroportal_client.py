@@ -44,17 +44,17 @@ Example usage:
     mappings = client.get_term_mappings("PO", "http://purl.obolibrary.org/obo/PO_0009025")
 """
 
+import hashlib
 import json
 import logging
 import time
-import hashlib
 import urllib.parse
 from collections import defaultdict
-from typing import List, Dict, Optional, Any, Tuple, Set, Union
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -67,8 +67,10 @@ logger = logging.getLogger(__name__)
 # Configuration
 # =============================================================================
 
+
 class AgroPortalServer(Enum):
     """Supported AgroPortal API servers."""
+
     PRODUCTION = "production"
     # Add additional servers here if needed (e.g., staging)
 
@@ -76,6 +78,7 @@ class AgroPortalServer(Enum):
 @dataclass
 class AgroPortalConfig:
     """Configuration for AgroPortal client."""
+
     server: AgroPortalServer = AgroPortalServer.PRODUCTION
     api_base_url: str = "https://data.agroportal.lirmm.fr"
     annotator_url: str = "https://services.agroportal.lirmm.fr/annotator"
@@ -138,7 +141,18 @@ ONTOLOGY_CATEGORIES = {
     },
     "crop_specific": {
         "name": "Crop Ontologies",
-        "ontologies": ["CO_321", "CO_322", "CO_324", "CO_340", "CO_320", "CO_330", "CO_334", "CO_335", "CO_336", "CO_338"],
+        "ontologies": [
+            "CO_321",
+            "CO_322",
+            "CO_324",
+            "CO_340",
+            "CO_320",
+            "CO_330",
+            "CO_334",
+            "CO_335",
+            "CO_336",
+            "CO_338",
+        ],
         "description": "Crop-specific trait and measurement ontologies",
     },
     "environment": {
@@ -199,8 +213,14 @@ CROP_ONTOLOGY_CODES = {
 # Plant Ontology key root terms for plant anatomy
 PO_ANATOMY_ROOT_TERMS = {
     "PO:0025131": {"label": "plant anatomical entity", "description": "Top-level plant anatomy"},
-    "PO:0009011": {"label": "plant structure", "description": "A material anatomical entity in a plant"},
-    "PO:0025034": {"label": "leaf", "description": "A phyllome that is the main photosynthetic organ"},
+    "PO:0009011": {
+        "label": "plant structure",
+        "description": "A material anatomical entity in a plant",
+    },
+    "PO:0025034": {
+        "label": "leaf",
+        "description": "A phyllome that is the main photosynthetic organ",
+    },
     "PO:0009005": {"label": "root", "description": "A plant axis that lacks leaf primordia"},
     "PO:0009047": {"label": "stem", "description": "A plant axis that bears leaves"},
     "PO:0009001": {"label": "fruit", "description": "A multi-tissue plant structure"},
@@ -301,7 +321,10 @@ GO_PLANT_SLIM = {
 
 # Environment Ontology biomes relevant to agriculture
 ENVO_AGRICULTURAL_BIOMES = {
-    "ENVO:01000245": {"label": "cropland biome", "description": "Biome dominated by cultivated crops"},
+    "ENVO:01000245": {
+        "label": "cropland biome",
+        "description": "Biome dominated by cultivated crops",
+    },
     "ENVO:01000246": {"label": "grassland biome", "description": "Biome dominated by grasses"},
     "ENVO:01000247": {"label": "shrubland biome", "description": "Biome dominated by shrubs"},
     "ENVO:01000174": {"label": "forest biome", "description": "Biome dominated by trees"},
@@ -347,8 +370,16 @@ FOODON_CATEGORIES = {
 ONTOLOGY_FORMATS = {
     "OWL": {"name": "Web Ontology Language", "extension": ".owl", "mime": "application/rdf+xml"},
     "OBO": {"name": "OBO Format", "extension": ".obo", "mime": "text/obo"},
-    "SKOS": {"name": "Simple Knowledge Organization System", "extension": ".skos", "mime": "application/rdf+xml"},
-    "RDF": {"name": "Resource Description Framework", "extension": ".rdf", "mime": "application/rdf+xml"},
+    "SKOS": {
+        "name": "Simple Knowledge Organization System",
+        "extension": ".skos",
+        "mime": "application/rdf+xml",
+    },
+    "RDF": {
+        "name": "Resource Description Framework",
+        "extension": ".rdf",
+        "mime": "application/rdf+xml",
+    },
 }
 
 # Mapping types in AgroPortal
@@ -362,7 +393,11 @@ MAPPING_TYPES = {
 
 # Common annotation match types
 ANNOTATION_MATCH_TYPES = {
-    "PREF": {"name": "Preferred Label", "description": "Match on preferred term label", "priority": 1},
+    "PREF": {
+        "name": "Preferred Label",
+        "description": "Match on preferred term label",
+        "priority": 1,
+    },
     "SYN": {"name": "Synonym", "description": "Match on term synonym", "priority": 2},
     "CUI": {"name": "UMLS CUI", "description": "Match via UMLS concept", "priority": 3},
 }
@@ -383,9 +418,11 @@ ONTOLOGY_RELATIONS = {
 # Data Classes for Results
 # =============================================================================
 
+
 @dataclass
 class Ontology:
     """Ontology metadata from AgroPortal."""
+
     acronym: str  # e.g., "PO"
     name: str  # Full name
     ontology_id: Optional[str] = None  # API ID/URI
@@ -424,6 +461,7 @@ class Ontology:
 @dataclass
 class OntologyTerm:
     """Ontology term/class from AgroPortal."""
+
     id: str  # Full URI (e.g., "http://purl.obolibrary.org/obo/PO_0009025")
     label: str  # Human-readable name
     ontology: Optional[str] = None  # Ontology acronym
@@ -483,6 +521,7 @@ class OntologyTerm:
 @dataclass
 class TermMapping:
     """Mapping between ontology terms."""
+
     id: Optional[str] = None
     source_term: Optional[str] = None  # Source term URI
     source_ontology: Optional[str] = None
@@ -508,6 +547,7 @@ class TermMapping:
 @dataclass
 class Annotation:
     """Text annotation result from AgroPortal Annotator."""
+
     annotated_text: str  # The matched text
     from_position: int  # Start position in text
     to_position: int  # End position in text
@@ -536,6 +576,7 @@ class Annotation:
 @dataclass
 class SearchResult:
     """Generic search result with pagination info."""
+
     items: List[Any]
     total_count: int
     page: int = 1
@@ -545,7 +586,7 @@ class SearchResult:
 
     def to_dict(self) -> Dict[str, Any]:
         return {
-            "items": [item.to_dict() if hasattr(item, 'to_dict') else item for item in self.items],
+            "items": [item.to_dict() if hasattr(item, "to_dict") else item for item in self.items],
             "total_count": self.total_count,
             "page": self.page,
             "page_size": self.page_size,
@@ -555,6 +596,7 @@ class SearchResult:
 @dataclass
 class OntologySummary:
     """Summary statistics for an ontology."""
+
     acronym: str
     name: str
     total_classes: int = 0
@@ -586,6 +628,7 @@ class OntologySummary:
 @dataclass
 class TermPath:
     """Path from a term to the root in an ontology."""
+
     term_id: str
     term_label: str
     path: List[Dict[str, str]]  # List of {id, label} from term to root
@@ -603,6 +646,7 @@ class TermPath:
 @dataclass
 class SemanticSimilarity:
     """Semantic similarity between two terms."""
+
     term1_id: str
     term1_label: str
     term2_id: str
@@ -628,6 +672,7 @@ class SemanticSimilarity:
 @dataclass
 class OntologyComparison:
     """Comparison between two ontologies."""
+
     ontology1: str
     ontology2: str
     shared_terms: int = 0
@@ -653,6 +698,7 @@ class OntologyComparison:
 @dataclass
 class AnnotationSummary:
     """Summary of text annotation results."""
+
     text_length: int
     total_annotations: int
     unique_terms: int
@@ -676,6 +722,7 @@ class AnnotationSummary:
 @dataclass
 class BatchResult:
     """Result of a batch operation with detailed tracking."""
+
     successful: List[Any] = field(default_factory=list)
     failed: List[Dict[str, Any]] = field(default_factory=list)
     total_requested: int = 0
@@ -692,11 +739,7 @@ class BatchResult:
 
     def add_failure(self, identifier: str, error: str, item: Optional[Any] = None):
         """Add a failed result with error details."""
-        self.failed.append({
-            "identifier": identifier,
-            "error": error,
-            "item": item
-        })
+        self.failed.append({"identifier": identifier, "error": error, "item": item})
         self.errors[identifier] = error
         self.total_failed += 1
 
@@ -726,6 +769,7 @@ class BatchResult:
 @dataclass
 class OntologyProfile:
     """Comprehensive profile for an ontology."""
+
     ontology: Ontology
     summary: Optional[OntologySummary] = None
     root_terms: List[OntologyTerm] = field(default_factory=list)
@@ -748,6 +792,7 @@ class OntologyProfile:
 @dataclass
 class TermProfile:
     """Comprehensive profile for a term."""
+
     term: OntologyTerm
     hierarchy_depth: int = 0
     child_count: int = 0
@@ -773,6 +818,7 @@ class TermProfile:
 @dataclass
 class EnrichmentResult:
     """Result of ontology term enrichment analysis."""
+
     term_id: str
     term_label: str
     ontology: str
@@ -798,6 +844,7 @@ class EnrichmentResult:
 @dataclass
 class TextAnnotationProfile:
     """Comprehensive annotation profile for a text."""
+
     text: str
     annotations: List[Annotation] = field(default_factory=list)
     summary: Optional[AnnotationSummary] = None
@@ -817,6 +864,7 @@ class TextAnnotationProfile:
 @dataclass
 class CropOntologyInfo:
     """Information about a crop-specific ontology."""
+
     code: str
     crop_name: str
     scientific_name: str
@@ -843,18 +891,22 @@ class CropOntologyInfo:
 # Exceptions
 # =============================================================================
 
+
 class AgroPortalError(Exception):
     """Base exception for AgroPortal client errors."""
+
     pass
 
 
 class AgroPortalConnectionError(AgroPortalError):
     """Connection error to AgroPortal servers."""
+
     pass
 
 
 class AgroPortalAPIError(AgroPortalError):
     """API error from AgroPortal server."""
+
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -862,22 +914,26 @@ class AgroPortalAPIError(AgroPortalError):
 
 class AgroPortalNotFoundError(AgroPortalError):
     """Resource not found error."""
+
     pass
 
 
 class AgroPortalRateLimitError(AgroPortalError):
     """Rate limit exceeded error."""
+
     pass
 
 
 class AgroPortalAuthenticationError(AgroPortalError):
     """Authentication/API key error."""
+
     pass
 
 
 # =============================================================================
 # Rate Limiter and Cache
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter for API requests."""
@@ -941,6 +997,7 @@ class ResponseCache:
 # =============================================================================
 # AgroPortal Client
 # =============================================================================
+
 
 class AgroPortalClient:
     """
@@ -1015,10 +1072,12 @@ class AgroPortalClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "Accept": "application/json",
-            "User-Agent": "AgBioData-MCP-AgroPortalClient/1.0",
-        })
+        self.session.headers.update(
+            {
+                "Accept": "application/json",
+                "User-Agent": "AgBioData-MCP-AgroPortalClient/1.0",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -1027,8 +1086,7 @@ class AgroPortalClient:
         self.cache = ResponseCache(self.config.cache_ttl) if enable_cache else None
 
         logger.info(
-            f"Initialized AgroPortal client for {server.value} "
-            f"at {self.config.api_base_url}"
+            f"Initialized AgroPortal client for {server.value} " f"at {self.config.api_base_url}"
         )
 
     def _make_request(
@@ -1102,8 +1160,7 @@ class AgroPortalClient:
             # Handle specific status codes
             if response.status_code == 401:
                 raise AgroPortalAuthenticationError(
-                    "Invalid or missing API key. "
-                    "Get one at https://agroportal.lirmm.fr/account"
+                    "Invalid or missing API key. " "Get one at https://agroportal.lirmm.fr/account"
                 )
             elif response.status_code == 404:
                 raise AgroPortalNotFoundError(f"Resource not found: {endpoint}")
@@ -1115,7 +1172,9 @@ class AgroPortalClient:
                     error_msg = error_data.get("error", error_data.get("errors", response.text))
                 except Exception:
                     error_msg = response.text
-                raise AgroPortalAPIError(f"API error: {error_msg}", status_code=response.status_code)
+                raise AgroPortalAPIError(
+                    f"API error: {error_msg}", status_code=response.status_code
+                )
 
             response.raise_for_status()
 
@@ -1136,8 +1195,7 @@ class AgroPortalClient:
         except requests.exceptions.HTTPError as e:
             logger.error(f"HTTP error for {url}: {e}")
             raise AgroPortalAPIError(
-                f"HTTP error: {e}",
-                status_code=e.response.status_code if e.response else None
+                f"HTTP error: {e}", status_code=e.response.status_code if e.response else None
             )
         except json.JSONDecodeError as e:
             logger.error(f"JSON decode error for {url}: {e}")
@@ -1203,9 +1261,11 @@ class AgroPortalClient:
 
         for ontology in all_ontologies:
             # Check name and acronym
-            if (query_lower in ontology.name.lower() or
-                query_lower in ontology.acronym.lower() or
-                (ontology.description and query_lower in ontology.description.lower())):
+            if (
+                query_lower in ontology.name.lower()
+                or query_lower in ontology.acronym.lower()
+                or (ontology.description and query_lower in ontology.description.lower())
+            ):
                 matching.append(ontology)
                 continue
 
@@ -1308,10 +1368,10 @@ class AgroPortalClient:
             documentation=submission.get("documentation"),
             publication=submission.get("publication"),
             contact=submission.get("contact"),
-            categories=[cat.get("acronym", cat.get("@id", ""))
-                        for cat in data.get("hasDomain", [])],
-            groups=[grp.get("acronym", grp.get("@id", ""))
-                    for grp in data.get("group", [])],
+            categories=[
+                cat.get("acronym", cat.get("@id", "")) for cat in data.get("hasDomain", [])
+            ],
+            groups=[grp.get("acronym", grp.get("@id", "")) for grp in data.get("group", [])],
             number_of_classes=submission.get("numberOfClasses"),
             status=submission.get("status"),
             submission_status=submission.get("submissionStatus"),
@@ -1378,7 +1438,9 @@ class AgroPortalClient:
 
         # Parse collection response
         collection = result.get("collection", result) if isinstance(result, dict) else result
-        total_count = result.get("totalCount", len(collection) if isinstance(collection, list) else 0)
+        total_count = result.get(
+            "totalCount", len(collection) if isinstance(collection, list) else 0
+        )
 
         terms = []
         for item in collection if isinstance(collection, list) else []:
@@ -1432,8 +1494,7 @@ class AgroPortalClient:
         try:
             params = {"display_context": "false"}
             result = self._make_request(
-                f"/ontologies/{ontology}/classes/{encoded_id}",
-                params=params
+                f"/ontologies/{ontology}/classes/{encoded_id}", params=params
             )
 
             term = self._parse_term(result, ontology)
@@ -1443,7 +1504,7 @@ class AgroPortalClient:
                 try:
                     ancestors_result = self._make_request(
                         f"/ontologies/{ontology}/classes/{encoded_id}/ancestors",
-                        params={"display_context": "false", "display_links": "false"}
+                        params={"display_context": "false", "display_links": "false"},
                     )
                     if isinstance(ancestors_result, list):
                         term.ancestors = [a.get("@id", a.get("id", "")) for a in ancestors_result]
@@ -1455,9 +1516,13 @@ class AgroPortalClient:
                 try:
                     children_result = self._make_request(
                         f"/ontologies/{ontology}/classes/{encoded_id}/children",
-                        params={"display_context": "false", "display_links": "false"}
+                        params={"display_context": "false", "display_links": "false"},
                     )
-                    collection = children_result.get("collection", children_result) if isinstance(children_result, dict) else children_result
+                    collection = (
+                        children_result.get("collection", children_result)
+                        if isinstance(children_result, dict)
+                        else children_result
+                    )
                     if isinstance(collection, list):
                         term.children = [c.get("@id", c.get("id", "")) for c in collection]
                 except AgroPortalError:
@@ -1490,8 +1555,7 @@ class AgroPortalClient:
         try:
             params = {"display_context": "false", "display_links": "false"}
             result = self._make_request(
-                f"/ontologies/{ontology}/classes/{encoded_id}/parents",
-                params=params
+                f"/ontologies/{ontology}/classes/{encoded_id}/parents", params=params
             )
 
             parents = []
@@ -1535,12 +1599,13 @@ class AgroPortalClient:
                 "pagesize": page_size,
             }
             result = self._make_request(
-                f"/ontologies/{ontology}/classes/{encoded_id}/children",
-                params=params
+                f"/ontologies/{ontology}/classes/{encoded_id}/children", params=params
             )
 
             collection = result.get("collection", result) if isinstance(result, dict) else result
-            total_count = result.get("totalCount", len(collection) if isinstance(collection, list) else 0)
+            total_count = result.get(
+                "totalCount", len(collection) if isinstance(collection, list) else 0
+            )
 
             children = []
             for item in collection if isinstance(collection, list) else []:
@@ -1579,8 +1644,7 @@ class AgroPortalClient:
         try:
             params = {"display_context": "false", "display_links": "false"}
             result = self._make_request(
-                f"/ontologies/{ontology}/classes/{encoded_id}/ancestors",
-                params=params
+                f"/ontologies/{ontology}/classes/{encoded_id}/ancestors", params=params
             )
 
             ancestors = []
@@ -1654,8 +1718,7 @@ class AgroPortalClient:
         try:
             params = {"display_context": "false", "display_links": "false"}
             result = self._make_request(
-                f"/ontologies/{ontology}/classes/{encoded_id}/mappings",
-                params=params
+                f"/ontologies/{ontology}/classes/{encoded_id}/mappings", params=params
             )
 
             mappings = []
@@ -1697,7 +1760,11 @@ class AgroPortalClient:
             result = self._make_request(f"/ontologies/{ontology}/mappings", params=params)
 
             collection = result if isinstance(result, list) else result.get("collection", [])
-            total_count = result.get("totalCount", len(collection)) if isinstance(result, dict) else len(collection)
+            total_count = (
+                result.get("totalCount", len(collection))
+                if isinstance(result, dict)
+                else len(collection)
+            )
 
             mappings = []
             for item in collection:
@@ -1741,7 +1808,9 @@ class AgroPortalClient:
             target_class = classes[1]
 
         target_id = target_class.get("@id", target_class.get("id", "")) if target_class else None
-        target_label = target_class.get("prefLabel", target_class.get("label", "")) if target_class else None
+        target_label = (
+            target_class.get("prefLabel", target_class.get("label", "")) if target_class else None
+        )
         if isinstance(target_label, list):
             target_label = target_label[0] if target_label else None
 
@@ -1948,7 +2017,9 @@ class AgroPortalClient:
         result = self._make_request("/property_search", params=params)
 
         collection = result.get("collection", result) if isinstance(result, dict) else result
-        total_count = result.get("totalCount", len(collection) if isinstance(collection, list) else 0)
+        total_count = result.get(
+            "totalCount", len(collection) if isinstance(collection, list) else 0
+        )
 
         return SearchResult(
             items=collection if isinstance(collection, list) else [],
@@ -2243,8 +2314,9 @@ class AgroPortalClient:
         summary = self.get_ontology_summary(acronym)
 
         # Calculate quality metrics
-        definition_ratio = (summary.defined_count / summary.total_classes
-                           if summary.total_classes > 0 else 0.0)
+        definition_ratio = (
+            summary.defined_count / summary.total_classes if summary.total_classes > 0 else 0.0
+        )
 
         return {
             "acronym": acronym,
@@ -2257,9 +2329,12 @@ class AgroPortalClient:
             "average_children": round(summary.average_children, 2),
             "external_mappings": summary.mapping_count,
             "obsolete_terms": summary.obsolete_count,
-            "quality_score": round(definition_ratio * 0.5 +
-                                   (min(summary.max_depth, 10) / 10) * 0.3 +
-                                   (min(summary.mapping_count, 1000) / 1000) * 0.2, 3),
+            "quality_score": round(
+                definition_ratio * 0.5
+                + (min(summary.max_depth, 10) / 10) * 0.3
+                + (min(summary.mapping_count, 1000) / 1000) * 0.2,
+                3,
+            ),
         }
 
     def find_related_ontologies(
@@ -2290,11 +2365,13 @@ class AgroPortalClient:
         related = []
         for target, count in sorted(target_counts.items(), key=lambda x: -x[1]):
             if count >= min_mappings and target != acronym:
-                related.append({
-                    "ontology": target,
-                    "mapping_count": count,
-                    "name": COMMON_ONTOLOGIES.get(target, target),
-                })
+                related.append(
+                    {
+                        "ontology": target,
+                        "mapping_count": count,
+                        "name": COMMON_ONTOLOGIES.get(target, target),
+                    }
+                )
 
         return related
 
@@ -2425,7 +2502,9 @@ class AgroPortalClient:
         else:
             # Get the root term's children
             root_term = GO_ASPECTS[aspect]["root_term"]
-            return self.get_child_terms("GO", f"http://purl.obolibrary.org/obo/{root_term.replace(':', '_')}")
+            return self.get_child_terms(
+                "GO", f"http://purl.obolibrary.org/obo/{root_term.replace(':', '_')}"
+            )
 
     def get_ontologies_by_category(
         self,
@@ -2478,14 +2557,16 @@ class AgroPortalClient:
         common_terms = []
         for mapping in mappings:
             if mapping.target_ontology == ontology2:
-                common_terms.append({
-                    "source_term": mapping.source_term,
-                    "source_ontology": ontology1,
-                    "target_term": mapping.target_term,
-                    "target_ontology": ontology2,
-                    "target_label": mapping.target_term_label,
-                    "mapping_type": mapping.mapping_type,
-                })
+                common_terms.append(
+                    {
+                        "source_term": mapping.source_term,
+                        "source_ontology": ontology1,
+                        "target_term": mapping.target_term,
+                        "target_ontology": ontology2,
+                        "target_label": mapping.target_term_label,
+                        "mapping_type": mapping.mapping_type,
+                    }
+                )
 
                 if len(common_terms) >= max_terms:
                     break
@@ -2513,6 +2594,7 @@ class AgroPortalClient:
         Returns:
             JSON string of hierarchy
         """
+
         def build_tree(tid: str, current_depth: int) -> Dict[str, Any]:
             node = {"id": tid, "children": []}
 
@@ -2568,8 +2650,7 @@ class AgroPortalClient:
         output = result.to_dict()
         if include_items:
             output["items"] = [
-                item.to_dict() if hasattr(item, 'to_dict') else item
-                for item in result.successful
+                item.to_dict() if hasattr(item, "to_dict") else item for item in result.successful
             ]
         return json.dumps(output, indent=2, default=str)
 
@@ -2621,10 +2702,7 @@ class AgroPortalClient:
         # Get mappings between the ontologies
         try:
             mappings_result = self.get_ontology_mappings(ontology1, page_size=1000)
-            mappings_to_other = [
-                m for m in mappings_result.items
-                if m.target_ontology == ontology2
-            ]
+            mappings_to_other = [m for m in mappings_result.items if m.target_ontology == ontology2]
             mapping_count = len(mappings_to_other)
         except AgroPortalError:
             mapping_count = 0
@@ -2803,10 +2881,12 @@ class AgroPortalClient:
         for ancestor_id in term.ancestors:
             ancestor = self.get_term(ontology, ancestor_id)
             if ancestor:
-                path.append({
-                    "id": ancestor_id,
-                    "label": ancestor.label,
-                })
+                path.append(
+                    {
+                        "id": ancestor_id,
+                        "label": ancestor.label,
+                    }
+                )
 
         return TermPath(
             term_id=term_id,
@@ -3016,20 +3096,28 @@ class AgroPortalClient:
             TSV format string
         """
         headers = [
-            "source_term", "source_ontology", "target_term",
-            "target_ontology", "target_label", "mapping_type"
+            "source_term",
+            "source_ontology",
+            "target_term",
+            "target_ontology",
+            "target_label",
+            "mapping_type",
         ]
         lines = ["\t".join(headers)]
 
         for m in mappings:
-            lines.append("\t".join([
-                m.source_term or "",
-                m.source_ontology or "",
-                m.target_term or "",
-                m.target_ontology or "",
-                m.target_term_label or "",
-                m.mapping_type or "",
-            ]))
+            lines.append(
+                "\t".join(
+                    [
+                        m.source_term or "",
+                        m.source_ontology or "",
+                        m.target_term or "",
+                        m.target_ontology or "",
+                        m.target_term_label or "",
+                        m.mapping_type or "",
+                    ]
+                )
+            )
 
         return "\n".join(lines)
 
@@ -3048,22 +3136,23 @@ class AgroPortalClient:
         Returns:
             TSV format string
         """
-        headers = [
-            "text", "start", "end", "term_id", "term_label",
-            "ontology", "match_type"
-        ]
+        headers = ["text", "start", "end", "term_id", "term_label", "ontology", "match_type"]
         lines = ["\t".join(headers)]
 
         for ann in annotations:
-            lines.append("\t".join([
-                ann.annotated_text,
-                str(ann.from_position),
-                str(ann.to_position),
-                ann.term_id or "",
-                ann.term_label or "",
-                ann.ontology or "",
-                ann.match_type or "",
-            ]))
+            lines.append(
+                "\t".join(
+                    [
+                        ann.annotated_text,
+                        str(ann.from_position),
+                        str(ann.to_position),
+                        ann.term_id or "",
+                        ann.term_label or "",
+                        ann.ontology or "",
+                        ann.match_type or "",
+                    ]
+                )
+            )
 
         return "\n".join(lines)
 
@@ -3104,6 +3193,7 @@ class AgroPortalClient:
         Returns:
             Dict representing the term tree
         """
+
         def build_tree(tid: str, current_depth: int) -> Dict[str, Any]:
             term = self.get_term(ontology, tid)
             if not term:
@@ -3211,6 +3301,7 @@ class AgroPortalClient:
 # =============================================================================
 # Convenience Functions
 # =============================================================================
+
 
 def get_agroportal_client(api_key: Optional[str] = None, **kwargs) -> AgroPortalClient:
     """
@@ -3591,6 +3682,7 @@ def find_related_ontologies(
 
 if __name__ == "__main__":
     import os
+
     logging.basicConfig(level=logging.INFO)
 
     print("=" * 70)

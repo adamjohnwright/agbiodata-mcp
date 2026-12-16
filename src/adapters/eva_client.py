@@ -43,29 +43,38 @@ Example usage:
     )
 """
 
+import hashlib
 import json
 import logging
 import time
-import hashlib
 from collections import defaultdict
-from typing import List, Dict, Optional, Any, Tuple, Union, Set
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
+from urllib.parse import urlsplit
+
 import requests
 from requests.adapters import HTTPAdapter
-from urllib.parse import urlsplit
 
 try:
     from ._http_policy import (
-        COOLDOWNS, PROJECT_URL, ResponseCache, polite_retry,
-        retry_after_seconds, timeouts,
+        COOLDOWNS,
+        PROJECT_URL,
+        ResponseCache,
+        polite_retry,
+        retry_after_seconds,
+        timeouts,
     )
 except ImportError:  # imported as a bare module via sys.path
     from _http_policy import (  # type: ignore[no-redef]
-        COOLDOWNS, PROJECT_URL, ResponseCache, polite_retry,
-        retry_after_seconds, timeouts,
+        COOLDOWNS,
+        PROJECT_URL,
+        ResponseCache,
+        polite_retry,
+        retry_after_seconds,
+        timeouts,
     )
 
 logger = logging.getLogger(__name__)
@@ -75,9 +84,11 @@ logger = logging.getLogger(__name__)
 # Configuration
 # =============================================================================
 
+
 @dataclass
 class EVAConfig:
     """Configuration for EVA client."""
+
     base_url: str = "https://www.ebi.ac.uk/eva/webservices/rest/v1"
     identifiers_url: str = "https://www.ebi.ac.uk/eva/webservices/identifiers/v1"
     rate_limit: float = 4.0  # requests per second; EBI services are overloaded
@@ -185,7 +196,10 @@ VARIANT_TYPES = {
     "INDEL": {"name": "Insertion/Deletion", "description": "Small insertions or deletions"},
     "INS": {"name": "Insertion", "description": "Sequence insertion"},
     "DEL": {"name": "Deletion", "description": "Sequence deletion"},
-    "MNV": {"name": "Multi-Nucleotide Variant", "description": "Multiple consecutive nucleotide changes"},
+    "MNV": {
+        "name": "Multi-Nucleotide Variant",
+        "description": "Multiple consecutive nucleotide changes",
+    },
     "SV": {"name": "Structural Variant", "description": "Large genomic rearrangement"},
     "CNV": {"name": "Copy Number Variant", "description": "Copy number variation"},
     "INV": {"name": "Inversion", "description": "Sequence inversion"},
@@ -196,46 +210,97 @@ VARIANT_TYPES = {
 # Consequence types (Sequence Ontology terms)
 CONSEQUENCE_TYPES = {
     # High impact
-    "transcript_ablation": {"impact": "HIGH", "description": "A variant causing the complete loss of a transcript"},
-    "splice_acceptor_variant": {"impact": "HIGH", "description": "A variant affecting the splice acceptor site"},
-    "splice_donor_variant": {"impact": "HIGH", "description": "A variant affecting the splice donor site"},
+    "transcript_ablation": {
+        "impact": "HIGH",
+        "description": "A variant causing the complete loss of a transcript",
+    },
+    "splice_acceptor_variant": {
+        "impact": "HIGH",
+        "description": "A variant affecting the splice acceptor site",
+    },
+    "splice_donor_variant": {
+        "impact": "HIGH",
+        "description": "A variant affecting the splice donor site",
+    },
     "stop_gained": {"impact": "HIGH", "description": "A variant causing a premature stop codon"},
     "frameshift_variant": {"impact": "HIGH", "description": "A variant causing a frameshift"},
     "stop_lost": {"impact": "HIGH", "description": "A variant causing loss of the stop codon"},
     "start_lost": {"impact": "HIGH", "description": "A variant causing loss of the start codon"},
-    "transcript_amplification": {"impact": "HIGH", "description": "A variant causing transcript amplification"},
-
+    "transcript_amplification": {
+        "impact": "HIGH",
+        "description": "A variant causing transcript amplification",
+    },
     # Moderate impact
-    "missense_variant": {"impact": "MODERATE", "description": "A variant causing an amino acid substitution"},
+    "missense_variant": {
+        "impact": "MODERATE",
+        "description": "A variant causing an amino acid substitution",
+    },
     "inframe_insertion": {"impact": "MODERATE", "description": "An in-frame insertion"},
     "inframe_deletion": {"impact": "MODERATE", "description": "An in-frame deletion"},
-    "protein_altering_variant": {"impact": "MODERATE", "description": "A variant affecting protein sequence"},
-
+    "protein_altering_variant": {
+        "impact": "MODERATE",
+        "description": "A variant affecting protein sequence",
+    },
     # Low impact
     "splice_region_variant": {"impact": "LOW", "description": "A variant in a splice region"},
-    "incomplete_terminal_codon_variant": {"impact": "LOW", "description": "Incomplete terminal codon"},
-    "start_retained_variant": {"impact": "LOW", "description": "A variant that preserves the start codon"},
-    "stop_retained_variant": {"impact": "LOW", "description": "A variant that preserves the stop codon"},
-    "synonymous_variant": {"impact": "LOW", "description": "A variant not changing the amino acid sequence"},
-
+    "incomplete_terminal_codon_variant": {
+        "impact": "LOW",
+        "description": "Incomplete terminal codon",
+    },
+    "start_retained_variant": {
+        "impact": "LOW",
+        "description": "A variant that preserves the start codon",
+    },
+    "stop_retained_variant": {
+        "impact": "LOW",
+        "description": "A variant that preserves the stop codon",
+    },
+    "synonymous_variant": {
+        "impact": "LOW",
+        "description": "A variant not changing the amino acid sequence",
+    },
     # Modifier impact
-    "coding_sequence_variant": {"impact": "MODIFIER", "description": "A variant in coding sequence"},
-    "mature_miRNA_variant": {"impact": "MODIFIER", "description": "A variant affecting mature miRNA"},
+    "coding_sequence_variant": {
+        "impact": "MODIFIER",
+        "description": "A variant in coding sequence",
+    },
+    "mature_miRNA_variant": {
+        "impact": "MODIFIER",
+        "description": "A variant affecting mature miRNA",
+    },
     "5_prime_UTR_variant": {"impact": "MODIFIER", "description": "A variant in the 5' UTR"},
     "3_prime_UTR_variant": {"impact": "MODIFIER", "description": "A variant in the 3' UTR"},
-    "non_coding_transcript_exon_variant": {"impact": "MODIFIER", "description": "A variant in non-coding transcript exon"},
+    "non_coding_transcript_exon_variant": {
+        "impact": "MODIFIER",
+        "description": "A variant in non-coding transcript exon",
+    },
     "intron_variant": {"impact": "MODIFIER", "description": "A variant in an intron"},
     "upstream_gene_variant": {"impact": "MODIFIER", "description": "A variant upstream of a gene"},
-    "downstream_gene_variant": {"impact": "MODIFIER", "description": "A variant downstream of a gene"},
+    "downstream_gene_variant": {
+        "impact": "MODIFIER",
+        "description": "A variant downstream of a gene",
+    },
     "intergenic_variant": {"impact": "MODIFIER", "description": "A variant between genes"},
 }
 
 # Impact categories
 IMPACT_CATEGORIES = {
-    "HIGH": {"description": "Likely to have a disruptive effect on protein function", "examples": ["frameshift", "stop_gained"]},
-    "MODERATE": {"description": "May have a non-disruptive effect on protein function", "examples": ["missense_variant"]},
-    "LOW": {"description": "Unlikely to change protein behavior", "examples": ["synonymous_variant"]},
-    "MODIFIER": {"description": "Non-coding variants or variants with no clear effect", "examples": ["intron_variant"]},
+    "HIGH": {
+        "description": "Likely to have a disruptive effect on protein function",
+        "examples": ["frameshift", "stop_gained"],
+    },
+    "MODERATE": {
+        "description": "May have a non-disruptive effect on protein function",
+        "examples": ["missense_variant"],
+    },
+    "LOW": {
+        "description": "Unlikely to change protein behavior",
+        "examples": ["synonymous_variant"],
+    },
+    "MODIFIER": {
+        "description": "Non-coding variants or variants with no clear effect",
+        "examples": ["intron_variant"],
+    },
 }
 
 # SIFT predictions
@@ -249,7 +314,10 @@ SIFT_PREDICTIONS = {
 # PolyPhen predictions
 POLYPHEN_PREDICTIONS = {
     "probably_damaging": {"description": "Likely pathogenic (score > 0.908)", "pathogenic": True},
-    "possibly_damaging": {"description": "Possibly pathogenic (0.446 < score <= 0.908)", "pathogenic": True},
+    "possibly_damaging": {
+        "description": "Possibly pathogenic (0.446 < score <= 0.908)",
+        "pathogenic": True,
+    },
     "benign": {"description": "Likely benign (score <= 0.446)", "pathogenic": False},
     "unknown": {"description": "Unknown effect", "pathogenic": None},
 }
@@ -293,9 +361,11 @@ FREQUENCY_THRESHOLDS = {
 # Data Classes
 # =============================================================================
 
+
 @dataclass
 class VariantInfo:
     """Variant information from EVA."""
+
     id: Optional[str] = None  # rs ID or variant ID
     chromosome: Optional[str] = None
     start: Optional[int] = None
@@ -348,6 +418,7 @@ class VariantInfo:
 @dataclass
 class AnnotationInfo:
     """Variant annotation information."""
+
     consequence_type: str
     gene_name: Optional[str] = None
     gene_id: Optional[str] = None
@@ -379,6 +450,7 @@ class AnnotationInfo:
 @dataclass
 class PopulationFrequency:
     """Population frequency data for a variant."""
+
     population: str
     study_id: Optional[str] = None
     ref_allele_freq: Optional[float] = None
@@ -403,6 +475,7 @@ class PopulationFrequency:
 @dataclass
 class StudyInfo:
     """Study information from EVA."""
+
     id: str
     name: Optional[str] = None
     description: Optional[str] = None
@@ -434,6 +507,7 @@ class StudyInfo:
 @dataclass
 class SpeciesInfo:
     """Species information from EVA."""
+
     taxonomy_code: str
     assembly_code: str
     taxonomy_id: Optional[int] = None
@@ -463,6 +537,7 @@ class SpeciesInfo:
 @dataclass
 class VariantAnnotationSummary:
     """Summary of variant annotations."""
+
     variant_id: str
     total_consequences: int = 0
     affected_genes: List[str] = field(default_factory=list)
@@ -492,6 +567,7 @@ class VariantAnnotationSummary:
 @dataclass
 class RegionStatistics:
     """Statistics for a genomic region."""
+
     region: str
     chromosome: str
     start: int
@@ -527,6 +603,7 @@ class RegionStatistics:
 @dataclass
 class GeneVariantProfile:
     """Variant profile for a gene."""
+
     gene_symbol: str
     gene_id: Optional[str] = None
     total_variants: int = 0
@@ -564,6 +641,7 @@ class GeneVariantProfile:
 @dataclass
 class FrequencyStatistics:
     """Statistics about variant frequencies."""
+
     variant_id: str
     populations_with_data: int = 0
     min_frequency: Optional[float] = None
@@ -595,6 +673,7 @@ class FrequencyStatistics:
 @dataclass
 class BatchVariantResult:
     """Result of a batch variant operation."""
+
     total_requested: int
     total_found: int
     found_variants: Dict[str, VariantInfo] = field(default_factory=dict)
@@ -614,6 +693,7 @@ class BatchVariantResult:
 # =============================================================================
 # Rate Limiting and Caching
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter for API requests."""
@@ -638,9 +718,11 @@ class RateLimiter:
 # Enhanced Data Classes
 # =============================================================================
 
+
 @dataclass
 class BatchResult:
     """Result of a batch operation with detailed tracking."""
+
     successful: List[Any] = field(default_factory=list)
     failed: List[Dict[str, Any]] = field(default_factory=list)
     total_requested: int = 0
@@ -657,11 +739,7 @@ class BatchResult:
 
     def add_failure(self, identifier: str, error: str, item: Optional[Any] = None):
         """Add a failed result with error details."""
-        self.failed.append({
-            "identifier": identifier,
-            "error": error,
-            "item": item
-        })
+        self.failed.append({"identifier": identifier, "error": error, "item": item})
         self.errors[identifier] = error
         self.total_failed += 1
 
@@ -691,6 +769,7 @@ class BatchResult:
 @dataclass
 class VariantProfile:
     """Comprehensive variant profile with all annotations."""
+
     variant: VariantInfo
     annotations: List[AnnotationInfo] = field(default_factory=list)
     population_frequencies: List[PopulationFrequency] = field(default_factory=list)
@@ -712,6 +791,7 @@ class VariantProfile:
 @dataclass
 class RegionSummary:
     """Summary statistics for variants in a genomic region."""
+
     chromosome: str
     start: int
     end: int
@@ -739,6 +819,7 @@ class RegionSummary:
 @dataclass
 class GeneVariantSummary:
     """Summary of variants affecting a gene."""
+
     gene_name: str
     species: str
     total_variants: int = 0
@@ -767,6 +848,7 @@ class GeneVariantSummary:
 @dataclass
 class FrequencyAnalysis:
     """Allele frequency analysis across populations."""
+
     variant_id: str
     populations: Dict[str, float] = field(default_factory=dict)
     max_frequency: float = 0.0
@@ -789,18 +871,22 @@ class FrequencyAnalysis:
 # Exceptions
 # =============================================================================
 
+
 class EVAError(Exception):
     """Base exception for EVA client errors."""
+
     pass
 
 
 class EVAConnectionError(EVAError):
     """Connection error to EVA server."""
+
     pass
 
 
 class EVAAPIError(EVAError):
     """API error from EVA server."""
+
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -808,22 +894,26 @@ class EVAAPIError(EVAError):
 
 class EVANotFoundError(EVAError):
     """Resource not found error."""
+
     pass
 
 
 class EVARateLimitError(EVAError):
     """Rate limit exceeded error."""
+
     pass
 
 
 class EVAValidationError(EVAError):
     """Input validation error."""
+
     pass
 
 
 # =============================================================================
 # EVA Client
 # =============================================================================
+
 
 class EVAClient:
     """
@@ -884,11 +974,13 @@ class EVAClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": f"agbiodata-mcp (+{PROJECT_URL})",
-        })
+        self.session.headers.update(
+            {
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": f"agbiodata-mcp (+{PROJECT_URL})",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -1004,7 +1096,7 @@ class EVAClient:
             logger.error(f"HTTP error for {url}: {e}")
             raise EVAAPIError(
                 f"HTTP error: {e}",
-                status_code=e.response.status_code if e.response is not None else None
+                status_code=e.response.status_code if e.response is not None else None,
             )
         except json.JSONDecodeError as e:
             logger.error(f"JSON decode error for {url}: {e}")
@@ -1029,15 +1121,17 @@ class EVAClient:
 
         species_list = []
         for item in result.get("response", [{}])[0].get("result", []):
-            species_list.append(SpeciesInfo(
-                taxonomy_code=item.get("taxonomyCode", ""),
-                assembly_code=item.get("assemblyCode", ""),
-                taxonomy_id=item.get("taxonomyId"),
-                scientific_name=item.get("scientificName"),
-                common_name=item.get("commonName"),
-                assembly_name=item.get("assemblyName"),
-                assembly_accession=item.get("assemblyAccession"),
-            ))
+            species_list.append(
+                SpeciesInfo(
+                    taxonomy_code=item.get("taxonomyCode", ""),
+                    assembly_code=item.get("assemblyCode", ""),
+                    taxonomy_id=item.get("taxonomyId"),
+                    scientific_name=item.get("scientificName"),
+                    common_name=item.get("commonName"),
+                    assembly_name=item.get("assemblyName"),
+                    assembly_accession=item.get("assemblyAccession"),
+                )
+            )
 
         return species_list
 
@@ -1066,15 +1160,17 @@ class EVAClient:
 
         studies = []
         for item in result.get("response", [{}])[0].get("result", []):
-            studies.append(StudyInfo(
-                id=item.get("studyId", ""),
-                name=item.get("studyName"),
-                description=item.get("description"),
-                experiment_type=item.get("experimentType"),
-                center=item.get("center"),
-                platform=item.get("platform"),
-                species=species,
-            ))
+            studies.append(
+                StudyInfo(
+                    id=item.get("studyId", ""),
+                    name=item.get("studyName"),
+                    description=item.get("description"),
+                    experiment_type=item.get("experimentType"),
+                    center=item.get("center"),
+                    platform=item.get("platform"),
+                    species=species,
+                )
+            )
 
         return studies
 
@@ -1096,16 +1192,18 @@ class EVAClient:
 
         studies = []
         for item in result.get("response", [{}])[0].get("result", []):
-            studies.append(StudyInfo(
-                id=item.get("id", item.get("studyId", "")),
-                name=item.get("name", item.get("studyName")),
-                description=item.get("description"),
-                experiment_type=item.get("experimentType"),
-                center=item.get("center"),
-                platform=item.get("platform"),
-                species=item.get("speciesScientificName"),
-                assembly=item.get("assemblyAccession"),
-            ))
+            studies.append(
+                StudyInfo(
+                    id=item.get("id", item.get("studyId", "")),
+                    name=item.get("name", item.get("studyName")),
+                    description=item.get("description"),
+                    experiment_type=item.get("experimentType"),
+                    center=item.get("center"),
+                    platform=item.get("platform"),
+                    species=item.get("speciesScientificName"),
+                    assembly=item.get("assemblyAccession"),
+                )
+            )
 
         return studies
 
@@ -1466,31 +1564,35 @@ class EVAClient:
 
         # Parse population frequencies
         for pf in annotation_data.get("populationFrequencies", []):
-            frequencies.append(PopulationFrequency(
-                population=pf.get("population", "unknown"),
-                study_id=pf.get("study"),
-                ref_allele_freq=pf.get("refAlleleFreq"),
-                alt_allele_freq=pf.get("altAlleleFreq"),
-                ref_allele_count=pf.get("refAlleleCount"),
-                alt_allele_count=pf.get("altAlleleCount"),
-                ref_homozygote_count=pf.get("refHomGenotypeCount"),
-                het_count=pf.get("hetGenotypeCount"),
-                alt_homozygote_count=pf.get("altHomGenotypeCount"),
-            ))
+            frequencies.append(
+                PopulationFrequency(
+                    population=pf.get("population", "unknown"),
+                    study_id=pf.get("study"),
+                    ref_allele_freq=pf.get("refAlleleFreq"),
+                    alt_allele_freq=pf.get("altAlleleFreq"),
+                    ref_allele_count=pf.get("refAlleleCount"),
+                    alt_allele_count=pf.get("altAlleleCount"),
+                    ref_homozygote_count=pf.get("refHomGenotypeCount"),
+                    het_count=pf.get("hetGenotypeCount"),
+                    alt_homozygote_count=pf.get("altHomGenotypeCount"),
+                )
+            )
 
         # Also check source entries for study-specific frequencies
         for source_entry in variant.source_entries:
             stats = source_entry.get("stats", {})
             for stat_key, stat_data in stats.items():
                 if isinstance(stat_data, dict):
-                    frequencies.append(PopulationFrequency(
-                        population=stat_key,
-                        study_id=source_entry.get("studyId"),
-                        ref_allele_freq=stat_data.get("refAlleleFreq"),
-                        alt_allele_freq=stat_data.get("altAlleleFreq"),
-                        ref_allele_count=stat_data.get("refAlleleCount"),
-                        alt_allele_count=stat_data.get("altAlleleCount"),
-                    ))
+                    frequencies.append(
+                        PopulationFrequency(
+                            population=stat_key,
+                            study_id=source_entry.get("studyId"),
+                            ref_allele_freq=stat_data.get("refAlleleFreq"),
+                            alt_allele_freq=stat_data.get("altAlleleFreq"),
+                            ref_allele_count=stat_data.get("refAlleleCount"),
+                            alt_allele_count=stat_data.get("altAlleleCount"),
+                        )
+                    )
 
         return frequencies
 
@@ -1777,22 +1879,26 @@ class EVAClient:
 
         # Extract clinical significance from annotation
         for trait_assoc in annotation.get("traitAssociation", []):
-            clinical_data.append({
-                "trait": trait_assoc.get("trait"),
-                "source": trait_assoc.get("source"),
-                "clinical_significance": trait_assoc.get("clinicalSignificance"),
-                "review_status": trait_assoc.get("reviewStatus"),
-            })
+            clinical_data.append(
+                {
+                    "trait": trait_assoc.get("trait"),
+                    "source": trait_assoc.get("source"),
+                    "clinical_significance": trait_assoc.get("clinicalSignificance"),
+                    "review_status": trait_assoc.get("reviewStatus"),
+                }
+            )
 
         # Check for ClinVar data
         clinvar = annotation.get("clinvar", {})
         if clinvar:
-            clinical_data.append({
-                "source": "ClinVar",
-                "clinical_significance": clinvar.get("clinicalSignificance"),
-                "review_status": clinvar.get("reviewStatus"),
-                "accession": clinvar.get("accession"),
-            })
+            clinical_data.append(
+                {
+                    "source": "ClinVar",
+                    "clinical_significance": clinvar.get("clinicalSignificance"),
+                    "review_status": clinvar.get("reviewStatus"),
+                    "accession": clinvar.get("accession"),
+                }
+            )
 
         return {
             "variant_id": variant_id,
@@ -2255,9 +2361,14 @@ class EVAClient:
         )
 
         coding_consequences = {
-            "missense_variant", "synonymous_variant", "stop_gained",
-            "stop_lost", "start_lost", "frameshift_variant",
-            "inframe_insertion", "inframe_deletion"
+            "missense_variant",
+            "synonymous_variant",
+            "stop_gained",
+            "stop_lost",
+            "start_lost",
+            "frameshift_variant",
+            "inframe_insertion",
+            "inframe_deletion",
         }
 
         for v in variants:
@@ -2334,7 +2445,11 @@ class EVAClient:
                 elif ct == "frameshift_variant":
                     profile.frameshift_count += 1
                     profile.coding_variants += 1
-                elif ct in ("splice_acceptor_variant", "splice_donor_variant", "splice_region_variant"):
+                elif ct in (
+                    "splice_acceptor_variant",
+                    "splice_donor_variant",
+                    "splice_region_variant",
+                ):
                     profile.splice_count += 1
                 elif ct in ("5_prime_UTR_variant", "3_prime_UTR_variant"):
                     profile.utr_variants += 1
@@ -2382,7 +2497,7 @@ class EVAClient:
             sorted_freqs = sorted(alt_freqs)
             mid = len(sorted_freqs) // 2
             if len(sorted_freqs) % 2 == 0:
-                stats.median_frequency = (sorted_freqs[mid-1] + sorted_freqs[mid]) / 2
+                stats.median_frequency = (sorted_freqs[mid - 1] + sorted_freqs[mid]) / 2
             else:
                 stats.median_frequency = sorted_freqs[mid]
 
@@ -2418,12 +2533,23 @@ class EVAClient:
 
         # Severity ranking for consequences
         severity_order = [
-            "stop_gained", "frameshift_variant", "splice_acceptor_variant",
-            "splice_donor_variant", "stop_lost", "start_lost",
-            "missense_variant", "inframe_insertion", "inframe_deletion",
-            "splice_region_variant", "synonymous_variant", "5_prime_UTR_variant",
-            "3_prime_UTR_variant", "intron_variant", "upstream_gene_variant",
-            "downstream_gene_variant", "intergenic_variant"
+            "stop_gained",
+            "frameshift_variant",
+            "splice_acceptor_variant",
+            "splice_donor_variant",
+            "stop_lost",
+            "start_lost",
+            "missense_variant",
+            "inframe_insertion",
+            "inframe_deletion",
+            "splice_region_variant",
+            "synonymous_variant",
+            "5_prime_UTR_variant",
+            "3_prime_UTR_variant",
+            "intron_variant",
+            "upstream_gene_variant",
+            "downstream_gene_variant",
+            "intergenic_variant",
         ]
 
         most_severe_rank = len(severity_order)
@@ -2449,11 +2575,15 @@ class EVAClient:
             # Track predictions
             if ann.sift_prediction:
                 summary.has_sift = True
-                summary.sift_predictions[ann.sift_prediction] = summary.sift_predictions.get(ann.sift_prediction, 0) + 1
+                summary.sift_predictions[ann.sift_prediction] = (
+                    summary.sift_predictions.get(ann.sift_prediction, 0) + 1
+                )
 
             if ann.polyphen_prediction:
                 summary.has_polyphen = True
-                summary.polyphen_predictions[ann.polyphen_prediction] = summary.polyphen_predictions.get(ann.polyphen_prediction, 0) + 1
+                summary.polyphen_predictions[ann.polyphen_prediction] = (
+                    summary.polyphen_predictions.get(ann.polyphen_prediction, 0) + 1
+                )
 
         return summary
 
@@ -2559,9 +2689,9 @@ class EVAClient:
         lines = [
             "##fileformat=VCFv4.2",
             f"##source=EVA-{species}",
-            "##INFO=<ID=CT,Number=.,Type=String,Description=\"Consequence types\">",
-            "##INFO=<ID=GENE,Number=.,Type=String,Description=\"Gene symbols\">",
-            "##INFO=<ID=STUDIES,Number=.,Type=String,Description=\"Study IDs\">",
+            '##INFO=<ID=CT,Number=.,Type=String,Description="Consequence types">',
+            '##INFO=<ID=GENE,Number=.,Type=String,Description="Gene symbols">',
+            '##INFO=<ID=STUDIES,Number=.,Type=String,Description="Study IDs">',
             "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO",
         ]
 
@@ -2581,16 +2711,18 @@ class EVAClient:
 
             info = ";".join(info_parts) if info_parts else "."
 
-            line = "\t".join([
-                str(v.chromosome),
-                str(v.start),
-                v.id or ".",
-                v.reference,
-                v.alternate,
-                ".",
-                "PASS",
-                info,
-            ])
+            line = "\t".join(
+                [
+                    str(v.chromosome),
+                    str(v.start),
+                    v.id or ".",
+                    v.reference,
+                    v.alternate,
+                    ".",
+                    "PASS",
+                    info,
+                ]
+            )
             lines.append(line)
 
         return "\n".join(lines)
@@ -2613,17 +2745,19 @@ class EVAClient:
         ]
 
         for v in variants:
-            line = "\t".join([
-                v.id or "",
-                v.chromosome or "",
-                str(v.start or ""),
-                v.reference or "",
-                v.alternate or "",
-                v.variant_type or "",
-                ",".join(v.consequence_types),
-                ",".join(v.genes),
-                ",".join(v.study_ids),
-            ])
+            line = "\t".join(
+                [
+                    v.id or "",
+                    v.chromosome or "",
+                    str(v.start or ""),
+                    v.reference or "",
+                    v.alternate or "",
+                    v.variant_type or "",
+                    ",".join(v.consequence_types),
+                    ",".join(v.genes),
+                    ",".join(v.study_ids),
+                ]
+            )
             lines.append(line)
 
         return "\n".join(lines)
@@ -2650,10 +2784,13 @@ class EVAClient:
                 v_dict.pop("raw_data", None)
             data.append(v_dict)
 
-        return json.dumps({
-            "total": len(data),
-            "variants": data,
-        }, indent=2)
+        return json.dumps(
+            {
+                "total": len(data),
+                "variants": data,
+            },
+            indent=2,
+        )
 
     def export_frequencies_tsv(
         self,
@@ -2670,21 +2807,21 @@ class EVAClient:
         Returns:
             TSV formatted string with population frequencies
         """
-        lines = [
-            "variant_id\tpopulation\tstudy_id\tref_allele_freq\talt_allele_freq"
-        ]
+        lines = ["variant_id\tpopulation\tstudy_id\tref_allele_freq\talt_allele_freq"]
 
         for variant_id in variant_ids:
             try:
                 freqs = self.get_population_frequencies(species, variant_id)
                 for f in freqs:
-                    line = "\t".join([
-                        variant_id,
-                        f.population,
-                        f.study_id or "",
-                        f"{f.ref_allele_freq:.6f}" if f.ref_allele_freq is not None else "",
-                        f"{f.alt_allele_freq:.6f}" if f.alt_allele_freq is not None else "",
-                    ])
+                    line = "\t".join(
+                        [
+                            variant_id,
+                            f.population,
+                            f.study_id or "",
+                            f"{f.ref_allele_freq:.6f}" if f.ref_allele_freq is not None else "",
+                            f"{f.alt_allele_freq:.6f}" if f.alt_allele_freq is not None else "",
+                        ]
+                    )
                     lines.append(line)
             except EVAError:
                 continue
@@ -2810,11 +2947,13 @@ class EVAClient:
         for gene_name in gene_names:
             try:
                 variants = self.get_variants_by_gene(species, gene_name)
-                result.add_success({
-                    "gene": gene_name,
-                    "variants": variants,
-                    "count": len(variants),
-                })
+                result.add_success(
+                    {
+                        "gene": gene_name,
+                        "variants": variants,
+                        "count": len(variants),
+                    }
+                )
             except EVANotFoundError as e:
                 result.add_failure(gene_name, f"Not found: {e}")
             except EVAError as e:
@@ -2966,8 +3105,14 @@ class EVAClient:
         summary.total_variants = len(variants)
         summary.variants = variants[:100]  # Store first 100
 
-        lof_consequences = {"stop_gained", "frameshift_variant", "splice_acceptor_variant",
-                           "splice_donor_variant", "start_lost", "stop_lost"}
+        lof_consequences = {
+            "stop_gained",
+            "frameshift_variant",
+            "splice_acceptor_variant",
+            "splice_donor_variant",
+            "start_lost",
+            "stop_lost",
+        }
 
         for variant in variants:
             for ct in variant.consequence_types:
@@ -3147,16 +3292,20 @@ class EVAClient:
 
                 info = ";".join(info_parts) if info_parts else "."
 
-                lines.append("\t".join([
-                    v.chromosome,
-                    str(v.start),
-                    v.id or ".",
-                    v.reference,
-                    v.alternate,
-                    ".",
-                    "PASS",
-                    info,
-                ]))
+                lines.append(
+                    "\t".join(
+                        [
+                            v.chromosome,
+                            str(v.start),
+                            v.id or ".",
+                            v.reference,
+                            v.alternate,
+                            ".",
+                            "PASS",
+                            info,
+                        ]
+                    )
+                )
 
         return "\n".join(lines)
 
@@ -3178,7 +3327,17 @@ class EVAClient:
         lines = []
 
         if include_header:
-            headers = ["id", "chromosome", "start", "end", "ref", "alt", "type", "consequences", "genes"]
+            headers = [
+                "id",
+                "chromosome",
+                "start",
+                "end",
+                "ref",
+                "alt",
+                "type",
+                "consequences",
+                "genes",
+            ]
             lines.append("\t".join(headers))
 
         for v in variants:
@@ -3215,8 +3374,7 @@ class EVAClient:
         output = result.to_dict()
         if include_items:
             output["items"] = [
-                item.to_dict() if hasattr(item, 'to_dict') else item
-                for item in result.successful
+                item.to_dict() if hasattr(item, "to_dict") else item for item in result.successful
             ]
         return json.dumps(output, indent=2, default=str)
 
@@ -3246,6 +3404,7 @@ class EVAClient:
 # =============================================================================
 # Convenience Functions
 # =============================================================================
+
 
 def get_eva_client(**kwargs) -> EVAClient:
     """Get a pre-configured EVA client."""
@@ -3325,9 +3484,16 @@ def get_high_impact_consequences() -> List[str]:
 
 def get_coding_consequences() -> List[str]:
     """Get list of coding consequence types."""
-    coding = ["missense_variant", "synonymous_variant", "frameshift_variant",
-              "stop_gained", "stop_lost", "start_lost", "inframe_insertion",
-              "inframe_deletion"]
+    coding = [
+        "missense_variant",
+        "synonymous_variant",
+        "frameshift_variant",
+        "stop_gained",
+        "stop_lost",
+        "start_lost",
+        "inframe_insertion",
+        "inframe_deletion",
+    ]
     return [c for c in coding if c in CONSEQUENCE_TYPES]
 
 
@@ -3486,9 +3652,7 @@ if __name__ == "__main__":
         # Test gene query
         print("\n4. Querying variants in BRCA1 gene (human)...")
         try:
-            variants = client.get_variants_by_gene(
-                "hsapiens_grch38", "BRCA1", limit=5
-            )
+            variants = client.get_variants_by_gene("hsapiens_grch38", "BRCA1", limit=5)
             print(f"   Found {len(variants)} variants:")
             for v in variants[:3]:
                 print(f"   - {v.id or v.variant_string}: {v.consequence_types[:2]}")

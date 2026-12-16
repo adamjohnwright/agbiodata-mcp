@@ -198,7 +198,11 @@ def test_eva_study_list_downloaded_once_for_repeated_searches():
         "response": [
             {
                 "result": [
-                    {"id": "PRJEB1", "name": "Maize diversity", "speciesScientificName": "Zea mays"},
+                    {
+                        "id": "PRJEB1",
+                        "name": "Maize diversity",
+                        "speciesScientificName": "Zea mays",
+                    },
                     {"id": "PRJEB2", "name": "Human", "speciesScientificName": "Homo sapiens"},
                 ]
             }

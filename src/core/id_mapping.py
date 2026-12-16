@@ -17,29 +17,30 @@ The key insight is that for PSI to work across databases, we need entities
 that represent the same biological entity to hash to the same value.
 """
 
-from dataclasses import dataclass, field
-from typing import Dict, List, Set, Optional, Tuple, Any
-from enum import Enum
-import re
 import hashlib
+import re
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 
 class IDScheme(Enum):
     """Known identifier schemes in AgBioData."""
+
     # Maize
-    MAIZEGDB_V5 = "maizegdb_v5"      # Zm00001eb...
-    MAIZEGDB_V3 = "maizegdb_v3"      # GRMZM2G...
+    MAIZEGDB_V5 = "maizegdb_v5"  # Zm00001eb...
+    MAIZEGDB_V3 = "maizegdb_v3"  # GRMZM2G...
     # Soybean
-    SOYBASE = "soybase"              # Glyma.01G...
+    SOYBASE = "soybase"  # Glyma.01G...
     # Wheat
-    IWGSC = "iwgsc"                  # TraesCS1A02G...
+    IWGSC = "iwgsc"  # TraesCS1A02G...
     # Rice
-    RAP_DB = "rap_db"                # Os01g...
-    MSU = "msu"                      # LOC_Os01g...
+    RAP_DB = "rap_db"  # Os01g...
+    MSU = "msu"  # LOC_Os01g...
     # General
-    NCBI_GENE = "ncbi_gene"          # LOC...
-    UNIPROT = "uniprot"              # P12345
-    ENSEMBL = "ensembl"              # ENSBTAG...
+    NCBI_GENE = "ncbi_gene"  # LOC...
+    UNIPROT = "uniprot"  # P12345
+    ENSEMBL = "ensembl"  # ENSBTAG...
     # Generic
     UNKNOWN = "unknown"
 
@@ -52,6 +53,7 @@ class CanonicalID:
     All equivalent IDs map to the same canonical ID, which is used for
     hashing in PSI operations.
     """
+
     canonical: str
     scheme: IDScheme
     organism: str
@@ -59,7 +61,7 @@ class CanonicalID:
 
     def get_hash(self) -> bytes:
         """Get hash for PSI operations using canonical ID."""
-        hash_input = f"canonical:{self.canonical}".encode('utf-8')
+        hash_input = f"canonical:{self.canonical}".encode("utf-8")
         return hashlib.sha256(hash_input).digest()[:16]
 
     def add_equivalent(self, identifier: str) -> None:
@@ -69,8 +71,7 @@ class CanonicalID:
     def matches(self, identifier: str) -> bool:
         """Check if an identifier matches this canonical ID."""
         normalized = identifier.upper()
-        return (normalized == self.canonical or
-                normalized in self.equivalent_ids)
+        return normalized == self.canonical or normalized in self.equivalent_ids
 
 
 class IDNormalizer:
@@ -82,11 +83,11 @@ class IDNormalizer:
 
     # Patterns for different ID schemes
     PATTERNS = {
-        IDScheme.MAIZEGDB_V5: re.compile(r'^(ZM\d{5}[A-Z]{2}\d{6})(\.\d+)?$', re.I),
-        IDScheme.MAIZEGDB_V3: re.compile(r'^(GRMZM\d[A-Z]\d{6})(\.\d+)?$', re.I),
-        IDScheme.SOYBASE: re.compile(r'^(GLYMA\.\d{2}G\d{6})(\.\d+)?$', re.I),
-        IDScheme.IWGSC: re.compile(r'^(TRAESCS\d[ABD]\d{2}G\d{6})(\.\d+)?$', re.I),
-        IDScheme.ENSEMBL: re.compile(r'^(ENS[A-Z]{3}G\d{11})(\.\d+)?$', re.I),
+        IDScheme.MAIZEGDB_V5: re.compile(r"^(ZM\d{5}[A-Z]{2}\d{6})(\.\d+)?$", re.I),
+        IDScheme.MAIZEGDB_V3: re.compile(r"^(GRMZM\d[A-Z]\d{6})(\.\d+)?$", re.I),
+        IDScheme.SOYBASE: re.compile(r"^(GLYMA\.\d{2}G\d{6})(\.\d+)?$", re.I),
+        IDScheme.IWGSC: re.compile(r"^(TRAESCS\d[ABD]\d{2}G\d{6})(\.\d+)?$", re.I),
+        IDScheme.ENSEMBL: re.compile(r"^(ENS[A-Z]{3}G\d{11})(\.\d+)?$", re.I),
     }
 
     @classmethod
@@ -94,21 +95,21 @@ class IDNormalizer:
         """Detect the ID scheme from an identifier."""
         upper = identifier.upper()
 
-        if upper.startswith('ZM') and len(upper) >= 14:
+        if upper.startswith("ZM") and len(upper) >= 14:
             return IDScheme.MAIZEGDB_V5
-        elif upper.startswith('GRMZM'):
+        elif upper.startswith("GRMZM"):
             return IDScheme.MAIZEGDB_V3
-        elif upper.startswith('GLYMA'):
+        elif upper.startswith("GLYMA"):
             return IDScheme.SOYBASE
-        elif upper.startswith('TRAES'):
+        elif upper.startswith("TRAES"):
             return IDScheme.IWGSC
-        elif upper.startswith('OS') and 'G' in upper:
+        elif upper.startswith("OS") and "G" in upper:
             return IDScheme.RAP_DB
-        elif upper.startswith('LOC_OS'):
+        elif upper.startswith("LOC_OS"):
             return IDScheme.MSU
-        elif upper.startswith('LOC'):
+        elif upper.startswith("LOC"):
             return IDScheme.NCBI_GENE
-        elif upper.startswith('ENS') and 'G' in upper:
+        elif upper.startswith("ENS") and "G" in upper:
             return IDScheme.ENSEMBL
 
         return IDScheme.UNKNOWN
@@ -125,7 +126,7 @@ class IDNormalizer:
         normalized = identifier.strip().upper()
 
         # Remove version suffix
-        normalized = re.sub(r'\.\d+$', '', normalized)
+        normalized = re.sub(r"\.\d+$", "", normalized)
 
         return normalized
 
@@ -178,10 +179,7 @@ class IDMapper:
         self._loaded_sources: List[str] = []
 
     def register_equivalence(
-        self,
-        canonical: str,
-        equivalents: List[str],
-        organism: str
+        self, canonical: str, equivalents: List[str], organism: str
     ) -> CanonicalID:
         """
         Register a set of equivalent identifiers.
@@ -282,7 +280,7 @@ class IDMapper:
 
         # No known mapping - hash the normalized ID
         normalized = IDNormalizer.normalize(identifier)
-        hash_input = f"unknown:{normalized}".encode('utf-8')
+        hash_input = f"unknown:{normalized}".encode("utf-8")
         return hashlib.sha256(hash_input).digest()[:16]
 
     # ========== External Source Loaders ==========
@@ -309,8 +307,8 @@ class IDMapper:
         current_family = None
         family_genes: List[str] = []
 
-        with open(filepath, 'r') as f:
-            reader = csv.reader(f, delimiter='\t')
+        with open(filepath, "r") as f:
+            reader = csv.reader(f, delimiter="\t")
             for row in reader:
                 if len(row) < 4:
                     continue
@@ -320,8 +318,8 @@ class IDMapper:
                 family = row[3] if len(row) > 3 else None
 
                 # Extract gene IDs from PANTHER format (e.g., "MAIZE|GRMZM2G001000")
-                gene1_id = gene1.split('|')[-1] if '|' in gene1 else gene1
-                gene2_id = gene2.split('|')[-1] if '|' in gene2 else gene2
+                gene1_id = gene1.split("|")[-1] if "|" in gene1 else gene1
+                gene2_id = gene2.split("|")[-1] if "|" in gene2 else gene2
 
                 if family and family != current_family:
                     # Save previous family
@@ -329,7 +327,7 @@ class IDMapper:
                         self.register_equivalence(
                             canonical=f"PANTHER:{current_family}",
                             equivalents=family_genes,
-                            organism="multi"
+                            organism="multi",
                         )
                         count += 1
 
@@ -348,7 +346,7 @@ class IDMapper:
                 self.register_equivalence(
                     canonical=f"PANTHER:{current_family}",
                     equivalents=family_genes,
-                    organism="multi"
+                    organism="multi",
                 )
                 count += 1
 
@@ -378,18 +376,18 @@ class IDMapper:
         count = 0
         homolog_groups: Dict[str, Set[str]] = {}
 
-        with open(filepath, 'r') as f:
-            reader = csv.DictReader(f, delimiter='\t')
+        with open(filepath, "r") as f:
+            reader = csv.DictReader(f, delimiter="\t")
             for row in reader:
-                gene1 = row.get('gene_stable_id', '')
-                gene2 = row.get('homolog_gene_stable_id', '')
-                homology_type = row.get('homology_type', '')
+                gene1 = row.get("gene_stable_id", "")
+                gene2 = row.get("homolog_gene_stable_id", "")
+                homology_type = row.get("homology_type", "")
 
                 if not gene1 or not gene2:
                     continue
 
                 # Only use 1-to-1 orthologs for reliable mappings
-                if 'ortholog_one2one' in homology_type:
+                if "ortholog_one2one" in homology_type:
                     # Create a group key from sorted IDs
                     group_key = tuple(sorted([gene1, gene2]))
                     if group_key not in homolog_groups:
@@ -402,9 +400,7 @@ class IDMapper:
             if len(genes) >= 2:
                 gene_list = list(genes)
                 self.register_equivalence(
-                    canonical=gene_list[0],
-                    equivalents=gene_list[1:],
-                    organism="multi"
+                    canonical=gene_list[0], equivalents=gene_list[1:], organism="multi"
                 )
                 count += 1
 
@@ -431,9 +427,9 @@ class IDMapper:
         count = 0
 
         if format == "tsv":
-            with open(filepath, 'r') as f:
+            with open(filepath, "r") as f:
                 for line in f:
-                    parts = line.strip().split('\t')
+                    parts = line.strip().split("\t")
                     if len(parts) >= 2:
                         canonical = parts[0]
                         equivalents = parts[1:]
@@ -441,7 +437,7 @@ class IDMapper:
                         count += 1
 
         elif format == "json":
-            with open(filepath, 'r') as f:
+            with open(filepath, "r") as f:
                 data = json_module.load(f)
                 for canonical, equivalents in data.items():
                     if equivalents:

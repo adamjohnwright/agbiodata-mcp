@@ -14,38 +14,40 @@ In production, this would integrate with:
 """
 
 import hashlib
+import logging
 import secrets
 import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Set, Optional, Any
-from enum import Enum
 from datetime import datetime, timedelta
-import logging
+from enum import Enum
+from typing import Any, Dict, List, Optional, Set
 
 logger = logging.getLogger(__name__)
 
 
 class Permission(Enum):
     """Query permissions."""
+
     # Basic queries
-    EXISTS = "exists"           # Check if entity exists
-    COUNT = "count"             # Count queries
-    CARDINALITY = "cardinality" # Intersection size
+    EXISTS = "exists"  # Check if entity exists
+    COUNT = "count"  # Count queries
+    CARDINALITY = "cardinality"  # Intersection size
 
     # More sensitive queries
-    INTERSECT = "intersect"     # Get actual intersection elements
-    AGGREGATE = "aggregate"     # Compute statistics
+    INTERSECT = "intersect"  # Get actual intersection elements
+    AGGREGATE = "aggregate"  # Compute statistics
 
     # Administrative
-    ADMIN = "admin"             # Full access
+    ADMIN = "admin"  # Full access
 
 
 class Role(Enum):
     """User roles with predefined permissions."""
-    ANONYMOUS = "anonymous"     # Very limited access
-    RESEARCHER = "researcher"   # Standard research queries
-    CURATOR = "curator"         # Can see more details
-    ADMIN = "admin"             # Full access
+
+    ANONYMOUS = "anonymous"  # Very limited access
+    RESEARCHER = "researcher"  # Standard research queries
+    CURATOR = "curator"  # Can see more details
+    ADMIN = "admin"  # Full access
 
 
 # Role -> Permissions mapping
@@ -69,6 +71,7 @@ ROLE_PERMISSIONS: Dict[Role, Set[Permission]] = {
 @dataclass
 class APIKey:
     """An API key for authentication."""
+
     key_id: str
     key_hash: str  # Store hash, not actual key
     user_id: str
@@ -97,6 +100,7 @@ class APIKey:
 @dataclass
 class RateLimitEntry:
     """Track rate limit for a key."""
+
     key_id: str
     window_start: datetime
     request_count: int = 0
@@ -210,9 +214,7 @@ class AuthManager:
         if entry is None:
             # First request
             self._rate_limits[key_id] = RateLimitEntry(
-                key_id=key_id,
-                window_start=now,
-                request_count=1
+                key_id=key_id, window_start=now, request_count=1
             )
             return True
 
@@ -251,31 +253,25 @@ class AuthManager:
         # Validate key
         key_info = self.validate_key(api_key)
         if not key_info:
-            return {
-                "authorized": False,
-                "reason": "Invalid or expired API key"
-            }
+            return {"authorized": False, "reason": "Invalid or expired API key"}
 
         # Check rate limit
         if not self.check_rate_limit(key_info.key_id, key_info.rate_limit):
             return {
                 "authorized": False,
-                "reason": f"Rate limit exceeded ({key_info.rate_limit}/min)"
+                "reason": f"Rate limit exceeded ({key_info.rate_limit}/min)",
             }
 
         # Check permission
         if not key_info.has_permission(permission):
             return {
                 "authorized": False,
-                "reason": f"Permission denied: {permission.value} requires higher role"
+                "reason": f"Permission denied: {permission.value} requires higher role",
             }
 
         # Check database access
         if database and not key_info.can_access_database(database):
-            return {
-                "authorized": False,
-                "reason": f"Access denied to database: {database}"
-            }
+            return {"authorized": False, "reason": f"Access denied to database: {database}"}
 
         return {
             "authorized": True,
@@ -297,21 +293,26 @@ class AuthManager:
         for key in self._keys.values():
             if user_id and key.user_id != user_id:
                 continue
-            keys.append({
-                "key_id": key.key_id,
-                "user_id": key.user_id,
-                "role": key.role.value,
-                "created_at": key.created_at.isoformat(),
-                "expires_at": key.expires_at.isoformat() if key.expires_at else None,
-                "is_active": key.is_active,
-                "allowed_databases": list(key.allowed_databases) if key.allowed_databases else None,
-            })
+            keys.append(
+                {
+                    "key_id": key.key_id,
+                    "user_id": key.user_id,
+                    "role": key.role.value,
+                    "created_at": key.created_at.isoformat(),
+                    "expires_at": key.expires_at.isoformat() if key.expires_at else None,
+                    "is_active": key.is_active,
+                    "allowed_databases": (
+                        list(key.allowed_databases) if key.allowed_databases else None
+                    ),
+                }
+            )
         return keys
 
 
 @dataclass
 class AuditLogEntry:
     """An entry in the audit log."""
+
     timestamp: datetime
     user_id: str
     action: str
@@ -365,7 +366,7 @@ class AuditLogger:
 
         # Trim if too many entries
         if len(self._entries) > self._max_entries:
-            self._entries = self._entries[-self._max_entries:]
+            self._entries = self._entries[-self._max_entries :]
 
         # Also log to standard logger
         log_msg = f"AUDIT: user={user_id} action={action} query={query_type} success={success}"
@@ -391,16 +392,18 @@ class AuditLogger:
             if since and entry.timestamp < since:
                 continue
 
-            results.append({
-                "timestamp": entry.timestamp.isoformat(),
-                "user_id": entry.user_id,
-                "action": entry.action,
-                "query_type": entry.query_type,
-                "parameters": entry.parameters,
-                "result_summary": entry.result_summary,
-                "success": entry.success,
-                "error": entry.error,
-            })
+            results.append(
+                {
+                    "timestamp": entry.timestamp.isoformat(),
+                    "user_id": entry.user_id,
+                    "action": entry.action,
+                    "query_type": entry.query_type,
+                    "parameters": entry.parameters,
+                    "result_summary": entry.result_summary,
+                    "success": entry.success,
+                    "error": entry.error,
+                }
+            )
 
             if len(results) >= limit:
                 break
@@ -410,7 +413,8 @@ class AuditLogger:
     def export(self, filepath: str) -> int:
         """Export audit log to file."""
         import json
+
         entries = self.get_entries(limit=len(self._entries))
-        with open(filepath, 'w') as f:
+        with open(filepath, "w") as f:
             json.dump(entries, f, indent=2)
         return len(entries)

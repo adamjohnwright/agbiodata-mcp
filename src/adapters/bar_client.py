@@ -42,18 +42,18 @@ Example usage:
     annotation = client.get_gene_annotation("AT1G01010")
 """
 
+import hashlib
 import json
 import logging
-import time
-import hashlib
 import re
+import time
 from collections import defaultdict
-from typing import List, Dict, Optional, Any, Tuple, Union, Set
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from threading import Lock
 from enum import Enum
-from urllib.parse import urlencode, quote
+from threading import Lock
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
+from urllib.parse import quote, urlencode
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -255,9 +255,11 @@ DEVELOPMENTAL_STAGES = [
 # Configuration
 # =============================================================================
 
+
 @dataclass
 class BARConfig:
     """Configuration for BAR REST API client."""
+
     base_url: str = BAR_BASE_URL
     rate_limit: float = 5.0  # requests per second (conservative for shared resource)
     cache_ttl: int = 600  # cache TTL in seconds (10 minutes)
@@ -271,9 +273,11 @@ class BARConfig:
 # Data Classes for Results
 # =============================================================================
 
+
 @dataclass
 class ExpressionValue:
     """Gene expression value from eFP."""
+
     sample_name: str
     expression_level: float
     standard_deviation: Optional[float] = None
@@ -297,6 +301,7 @@ class ExpressionValue:
 @dataclass
 class ExpressionProfile:
     """Gene expression profile from eFP."""
+
     gene_id: str
     datasource: str
     species: str = "arabidopsis"
@@ -328,6 +333,7 @@ class ExpressionProfile:
 @dataclass
 class ProteinInteraction:
     """Protein-protein interaction record."""
+
     source_gene: str
     target_gene: str
     interaction_type: str  # confirmed, predicted
@@ -353,6 +359,7 @@ class ProteinInteraction:
 @dataclass
 class SubcellularLocalization:
     """Subcellular localization data from SUBA."""
+
     gene_id: str
     localizations: Dict[str, float] = field(default_factory=dict)
     primary_localization: Optional[str] = None
@@ -378,6 +385,7 @@ class SubcellularLocalization:
 @dataclass
 class GeneAnnotation:
     """Gene annotation from BAR."""
+
     gene_id: str
     symbol: Optional[str] = None
     full_name: Optional[str] = None
@@ -405,6 +413,7 @@ class GeneAnnotation:
 @dataclass
 class InteractionNetwork:
     """Network of protein interactions."""
+
     query_genes: List[str]
     interactions: List[ProteinInteraction] = field(default_factory=list)
     nodes: List[str] = field(default_factory=list)
@@ -436,6 +445,7 @@ class BatchResult:
 
     Used for batch queries to track successes and failures.
     """
+
     successful: List[Any] = field(default_factory=list)
     failed: List[Dict[str, Any]] = field(default_factory=list)
     total_requested: int = 0
@@ -457,8 +467,7 @@ class BatchResult:
     def to_dict(self) -> Dict[str, Any]:
         return {
             "successful": [
-                item.to_dict() if hasattr(item, 'to_dict') else item
-                for item in self.successful
+                item.to_dict() if hasattr(item, "to_dict") else item for item in self.successful
             ],
             "failed": self.failed,
             "total_requested": self.total_requested,
@@ -471,6 +480,7 @@ class BatchResult:
 @dataclass
 class ExpressionComparison:
     """Comparison of expression profiles between genes or conditions."""
+
     gene1: str
     gene2: str
     datasource: str
@@ -494,6 +504,7 @@ class ExpressionComparison:
 @dataclass
 class StressResponseProfile:
     """Stress response expression profile for a gene."""
+
     gene_id: str
     stress_type: str
     control_expression: Optional[float] = None
@@ -517,6 +528,7 @@ class StressResponseProfile:
 @dataclass
 class HormoneResponseProfile:
     """Hormone response profile for a gene."""
+
     gene_id: str
     hormone: str
     control_expression: Optional[float] = None
@@ -540,6 +552,7 @@ class HormoneResponseProfile:
 @dataclass
 class DevelopmentalProfile:
     """Developmental expression profile for a gene."""
+
     gene_id: str
     stage_expression: Dict[str, float] = field(default_factory=dict)
     max_expression_stage: Optional[str] = None
@@ -561,6 +574,7 @@ class DevelopmentalProfile:
 @dataclass
 class LocalizationComparison:
     """Comparison of subcellular localization between genes."""
+
     gene1: str
     gene2: str
     shared_compartments: List[str] = field(default_factory=list)
@@ -584,6 +598,7 @@ class LocalizationComparison:
 @dataclass
 class GOEnrichmentResult:
     """GO enrichment analysis result."""
+
     go_id: str
     term_name: str
     ontology: str  # BP, MF, CC
@@ -609,6 +624,7 @@ class GOEnrichmentResult:
 @dataclass
 class GeneFamilyInfo:
     """Information about a gene family."""
+
     family_id: str
     family_name: str
     family_type: Optional[str] = None  # transcription_factor, kinase, etc.
@@ -630,6 +646,7 @@ class GeneFamilyInfo:
 @dataclass
 class CrossReference:
     """Cross-reference to external database."""
+
     database: str
     identifier: str
     url: Optional[str] = None
@@ -647,6 +664,7 @@ class CrossReference:
 @dataclass
 class GeneSetAnalysis:
     """Analysis results for a set of genes."""
+
     gene_ids: List[str]
     total_genes: int = 0
     valid_genes: int = 0
@@ -671,39 +689,47 @@ class GeneSetAnalysis:
 # Exceptions
 # =============================================================================
 
+
 class BARError(Exception):
     """Base exception for BAR client errors."""
+
     pass
 
 
 class BARConnectionError(BARError):
     """Connection error to BAR servers."""
+
     pass
 
 
 class BARQueryError(BARError):
     """Query execution error."""
+
     pass
 
 
 class BARRateLimitError(BARError):
     """Rate limit exceeded."""
+
     pass
 
 
 class BARNotFoundError(BARError):
     """Resource not found."""
+
     pass
 
 
 class BARValidationError(BARError):
     """Input validation error."""
+
     pass
 
 
 # =============================================================================
 # Rate Limiter and Cache
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter."""
@@ -768,8 +794,7 @@ class ResponseCache:
         with self.lock:
             now = datetime.now()
             expired_keys = [
-                k for k, (_, ts) in self.cache.items()
-                if now - ts >= timedelta(seconds=self.ttl)
+                k for k, (_, ts) in self.cache.items() if now - ts >= timedelta(seconds=self.ttl)
             ]
             for k in expired_keys:
                 del self.cache[k]
@@ -783,6 +808,7 @@ class ResponseCache:
 # =============================================================================
 # BAR REST API Client
 # =============================================================================
+
 
 class BARClient:
     """
@@ -842,10 +868,12 @@ class BARClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "User-Agent": "AgBioData-MCP-BARClient/1.0",
-            "Accept": "application/json",
-        })
+        self.session.headers.update(
+            {
+                "User-Agent": "AgBioData-MCP-BARClient/1.0",
+                "Accept": "application/json",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -853,9 +881,7 @@ class BARClient:
         # Cache
         self.cache = ResponseCache(self.config.cache_ttl) if enable_cache else None
 
-        logger.info(
-            f"Initialized BAR client (rate limit: {self.config.rate_limit} req/sec)"
-        )
+        logger.info(f"Initialized BAR client (rate limit: {self.config.rate_limit} req/sec)")
 
     def _validate_agi(self, gene_id: str) -> bool:
         """
@@ -870,7 +896,8 @@ class BARClient:
             True if valid AGI format
         """
         import re
-        pattern = r'^AT[1-5CM]G\d{5}$'
+
+        pattern = r"^AT[1-5CM]G\d{5}$"
         return bool(re.match(pattern, gene_id.upper()))
 
     def _normalize_agi(self, gene_id: str) -> str:
@@ -954,9 +981,7 @@ class BARClient:
                 raise BARNotFoundError(f"Resource not found: {endpoint}")
             elif response.status_code == 429:
                 retry_after = response.headers.get("Retry-After", "60")
-                raise BARRateLimitError(
-                    f"Rate limit exceeded. Retry after {retry_after} seconds."
-                )
+                raise BARRateLimitError(f"Rate limit exceeded. Retry after {retry_after} seconds.")
             elif response.status_code == 400:
                 error_msg = response.text[:500] if response.text else "Bad request"
                 raise BARQueryError(f"Bad request: {error_msg}")
@@ -1051,7 +1076,9 @@ class BARClient:
                         exp_value = ExpressionValue(
                             sample_name=sample_name,
                             expression_level=float(data.get("expression", data.get("value", 0))),
-                            standard_deviation=float(data.get("stddev", 0)) if data.get("stddev") else None,
+                            standard_deviation=(
+                                float(data.get("stddev", 0)) if data.get("stddev") else None
+                            ),
                             tissue=data.get("tissue"),
                             treatment=data.get("treatment"),
                         )
@@ -1068,7 +1095,9 @@ class BARClient:
                         exp_value = ExpressionValue(
                             sample_name=item.get("sample", item.get("name", "unknown")),
                             expression_level=float(item.get("expression", item.get("value", 0))),
-                            standard_deviation=float(item.get("stddev", 0)) if item.get("stddev") else None,
+                            standard_deviation=(
+                                float(item.get("stddev", 0)) if item.get("stddev") else None
+                            ),
                         )
                         profile.expression_values.append(exp_value)
 
@@ -1187,8 +1216,16 @@ class BARClient:
                                     source_gene=query_gene.upper(),
                                     target_gene=target.upper(),
                                     interaction_type=interaction.get("type", "unknown"),
-                                    confidence_score=float(interaction.get("score", 0)) if interaction.get("score") else None,
-                                    correlation_coefficient=float(interaction.get("correlation", 0)) if interaction.get("correlation") else None,
+                                    confidence_score=(
+                                        float(interaction.get("score", 0))
+                                        if interaction.get("score")
+                                        else None
+                                    ),
+                                    correlation_coefficient=(
+                                        float(interaction.get("correlation", 0))
+                                        if interaction.get("correlation")
+                                        else None
+                                    ),
                                     source_database=interaction.get("source"),
                                     publication_id=interaction.get("pubmed"),
                                 )
@@ -1206,8 +1243,10 @@ class BARClient:
                         # Avoid duplicates
                         existing = False
                         for existing_int in network.interactions:
-                            if (existing_int.source_gene == interaction.source_gene and
-                                existing_int.target_gene == interaction.target_gene):
+                            if (
+                                existing_int.source_gene == interaction.source_gene
+                                and existing_int.target_gene == interaction.target_gene
+                            ):
                                 existing = True
                                 break
                         if not existing:
@@ -1271,8 +1310,9 @@ class BARClient:
     def _extract_gene_from_mitab(self, field: str) -> Optional[str]:
         """Extract gene ID from MITAB identifier field."""
         import re
+
         # Look for AGI pattern
-        match = re.search(r'(AT[1-5CM]G\d{5})', field.upper())
+        match = re.search(r"(AT[1-5CM]G\d{5})", field.upper())
         if match:
             return match.group(1)
         return None
@@ -1399,7 +1439,7 @@ class BARClient:
             "data_types": {
                 "includes_predicted": loc.includes_predicted,
                 "includes_experimental": loc.includes_experimental,
-            }
+            },
         }
 
     # =========================================================================
@@ -1591,25 +1631,35 @@ class BARClient:
                     if target_gene == "wasSuccessful":
                         continue
                     if isinstance(data, dict):
-                        coexpressed.append({
-                            "gene_id": target_gene.upper(),
-                            "correlation": float(data.get("correlation", data.get("r", 0))),
-                            "p_value": float(data.get("p_value", 0)) if data.get("p_value") else None,
-                            "sample_count": data.get("samples"),
-                        })
+                        coexpressed.append(
+                            {
+                                "gene_id": target_gene.upper(),
+                                "correlation": float(data.get("correlation", data.get("r", 0))),
+                                "p_value": (
+                                    float(data.get("p_value", 0)) if data.get("p_value") else None
+                                ),
+                                "sample_count": data.get("samples"),
+                            }
+                        )
                     elif isinstance(data, (int, float)):
-                        coexpressed.append({
-                            "gene_id": target_gene.upper(),
-                            "correlation": float(data),
-                        })
+                        coexpressed.append(
+                            {
+                                "gene_id": target_gene.upper(),
+                                "correlation": float(data),
+                            }
+                        )
             elif isinstance(result, list):
                 for item in result:
                     if isinstance(item, dict):
-                        coexpressed.append({
-                            "gene_id": item.get("gene", item.get("agi", "")).upper(),
-                            "correlation": float(item.get("correlation", item.get("r", 0))),
-                            "p_value": float(item.get("p_value", 0)) if item.get("p_value") else None,
-                        })
+                        coexpressed.append(
+                            {
+                                "gene_id": item.get("gene", item.get("agi", "")).upper(),
+                                "correlation": float(item.get("correlation", item.get("r", 0))),
+                                "p_value": (
+                                    float(item.get("p_value", 0)) if item.get("p_value") else None
+                                ),
+                            }
+                        )
 
             # Sort by correlation and limit
             coexpressed.sort(key=lambda x: abs(x.get("correlation", 0)), reverse=True)
@@ -1648,11 +1698,13 @@ class BARClient:
                     target = coexp.get("gene_id", "")
                     if target:
                         nodes.add(target)
-                        edges.append({
-                            "source": normalized,
-                            "target": target,
-                            "correlation": coexp.get("correlation"),
-                        })
+                        edges.append(
+                            {
+                                "source": normalized,
+                                "target": target,
+                                "correlation": coexp.get("correlation"),
+                            }
+                        )
 
         return {
             "query_genes": gene_ids,
@@ -1704,18 +1756,22 @@ class BARClient:
                         continue
                     if isinstance(element_data, list):
                         for elem in element_data:
-                            elements.append({
-                                "type": element_type,
-                                "position": elem.get("position"),
-                                "sequence": elem.get("sequence"),
-                                "strand": elem.get("strand"),
-                                "score": elem.get("score"),
-                            })
+                            elements.append(
+                                {
+                                    "type": element_type,
+                                    "position": elem.get("position"),
+                                    "sequence": elem.get("sequence"),
+                                    "strand": elem.get("strand"),
+                                    "score": elem.get("score"),
+                                }
+                            )
                     elif isinstance(element_data, dict):
-                        elements.append({
-                            "type": element_type,
-                            **element_data,
-                        })
+                        elements.append(
+                            {
+                                "type": element_type,
+                                **element_data,
+                            }
+                        )
 
             return {
                 "gene_id": gene_id,
@@ -1787,11 +1843,7 @@ class BARClient:
             Dict with enriched GO terms
         """
         # Validate and normalize gene IDs
-        valid_ids = [
-            self._normalize_agi(gid)
-            for gid in gene_ids
-            if self._validate_agi(gid)
-        ]
+        valid_ids = [self._normalize_agi(gid) for gid in gene_ids if self._validate_agi(gid)]
 
         if not valid_ids:
             raise BARValidationError("No valid gene IDs provided")
@@ -1818,27 +1870,35 @@ class BARClient:
                     if go_id in ["wasSuccessful", "error"]:
                         continue
                     if isinstance(term_data, dict):
-                        enriched_terms.append({
-                            "go_id": go_id,
-                            "term_name": term_data.get("name", term_data.get("term", "")),
-                            "ontology": term_data.get("ontology", term_data.get("namespace")),
-                            "p_value": float(term_data.get("pvalue", 0)),
-                            "fdr": float(term_data.get("fdr", 0)) if term_data.get("fdr") else None,
-                            "gene_count": term_data.get("count", term_data.get("genes_in_term")),
-                            "genes": term_data.get("genes", []),
-                        })
+                        enriched_terms.append(
+                            {
+                                "go_id": go_id,
+                                "term_name": term_data.get("name", term_data.get("term", "")),
+                                "ontology": term_data.get("ontology", term_data.get("namespace")),
+                                "p_value": float(term_data.get("pvalue", 0)),
+                                "fdr": (
+                                    float(term_data.get("fdr", 0)) if term_data.get("fdr") else None
+                                ),
+                                "gene_count": term_data.get(
+                                    "count", term_data.get("genes_in_term")
+                                ),
+                                "genes": term_data.get("genes", []),
+                            }
+                        )
             elif isinstance(result, list):
                 for item in result:
                     if isinstance(item, dict):
-                        enriched_terms.append({
-                            "go_id": item.get("go_id", item.get("id", "")),
-                            "term_name": item.get("name", item.get("term", "")),
-                            "ontology": item.get("ontology", item.get("namespace")),
-                            "p_value": float(item.get("pvalue", item.get("p_value", 0))),
-                            "fdr": float(item.get("fdr", 0)) if item.get("fdr") else None,
-                            "gene_count": item.get("count"),
-                            "genes": item.get("genes", []),
-                        })
+                        enriched_terms.append(
+                            {
+                                "go_id": item.get("go_id", item.get("id", "")),
+                                "term_name": item.get("name", item.get("term", "")),
+                                "ontology": item.get("ontology", item.get("namespace")),
+                                "p_value": float(item.get("pvalue", item.get("p_value", 0))),
+                                "fdr": float(item.get("fdr", 0)) if item.get("fdr") else None,
+                                "gene_count": item.get("count"),
+                                "genes": item.get("genes", []),
+                            }
+                        )
 
             # Sort by p-value
             enriched_terms.sort(key=lambda x: x.get("p_value", 1))
@@ -1846,7 +1906,9 @@ class BARClient:
             return {
                 "query_genes": len(valid_ids),
                 "enriched_terms": enriched_terms,
-                "significant_count": len([t for t in enriched_terms if t["p_value"] <= p_value_threshold]),
+                "significant_count": len(
+                    [t for t in enriched_terms if t["p_value"] <= p_value_threshold]
+                ),
             }
 
         except BARError:
@@ -1883,11 +1945,15 @@ class BARClient:
         return {
             "gene_id": gene_id,
             "tissues": tissue_expression,
-            "max_expression_tissue": max(
-                tissue_expression.items(),
-                key=lambda x: x[1]["expression_level"],
-                default=(None, {})
-            )[0] if tissue_expression else None,
+            "max_expression_tissue": (
+                max(
+                    tissue_expression.items(),
+                    key=lambda x: x[1]["expression_level"],
+                    default=(None, {}),
+                )[0]
+                if tissue_expression
+                else None
+            ),
         }
 
     def get_stress_responsive_expression(
@@ -2024,11 +2090,7 @@ class BARClient:
         Returns:
             Dict with network nodes and edges
         """
-        valid_ids = [
-            self._normalize_agi(gid)
-            for gid in gene_ids
-            if self._validate_agi(gid)
-        ]
+        valid_ids = [self._normalize_agi(gid) for gid in gene_ids if self._validate_agi(gid)]
 
         if not valid_ids:
             raise BARValidationError("No valid gene IDs provided")
@@ -2047,12 +2109,14 @@ class BARClient:
                         target = coexp.get("gene_id")
                         if target:
                             nodes.add(target)
-                            edges.append({
-                                "source": gene_id,
-                                "target": target,
-                                "type": "coexpression",
-                                "weight": coexp.get("correlation"),
-                            })
+                            edges.append(
+                                {
+                                    "source": gene_id,
+                                    "target": target,
+                                    "type": "coexpression",
+                                    "weight": coexp.get("correlation"),
+                                }
+                            )
                 except BARError:
                     pass
 
@@ -2063,12 +2127,14 @@ class BARClient:
                 for interaction in network.interactions:
                     nodes.add(interaction.source_gene)
                     nodes.add(interaction.target_gene)
-                    edges.append({
-                        "source": interaction.source_gene,
-                        "target": interaction.target_gene,
-                        "type": "ppi",
-                        "weight": interaction.confidence_score,
-                    })
+                    edges.append(
+                        {
+                            "source": interaction.source_gene,
+                            "target": interaction.target_gene,
+                            "type": "ppi",
+                            "weight": interaction.confidence_score,
+                        }
+                    )
             except BARError:
                 pass
 
@@ -2155,12 +2221,14 @@ class BARClient:
             if isinstance(result, list):
                 for item in result:
                     if isinstance(item, dict):
-                        families.append({
-                            "family_id": item.get("family_id", item.get("id")),
-                            "family_name": item.get("family_name", item.get("name")),
-                            "description": item.get("description"),
-                            "member_count": item.get("member_count", item.get("count")),
-                        })
+                        families.append(
+                            {
+                                "family_id": item.get("family_id", item.get("id")),
+                                "family_name": item.get("family_name", item.get("name")),
+                                "description": item.get("description"),
+                                "member_count": item.get("member_count", item.get("count")),
+                            }
+                        )
             elif isinstance(result, dict) and "families" in result:
                 families = result["families"]
 
@@ -2348,10 +2416,12 @@ class BARClient:
                 result.successful.append(profile)
             except BARError as e:
                 if continue_on_error:
-                    result.failed.append({
-                        "gene_id": gene_id,
-                        "error": str(e),
-                    })
+                    result.failed.append(
+                        {
+                            "gene_id": gene_id,
+                            "error": str(e),
+                        }
+                    )
                     logger.warning(f"Failed to get expression for {gene_id}: {e}")
                 else:
                     raise
@@ -2381,10 +2451,12 @@ class BARClient:
                 result.successful.append(annotation)
             except BARError as e:
                 if continue_on_error:
-                    result.failed.append({
-                        "gene_id": gene_id,
-                        "error": str(e),
-                    })
+                    result.failed.append(
+                        {
+                            "gene_id": gene_id,
+                            "error": str(e),
+                        }
+                    )
                     logger.warning(f"Failed to get annotation for {gene_id}: {e}")
                 else:
                     raise
@@ -2410,16 +2482,18 @@ class BARClient:
 
         # Process in batches
         for i in range(0, len(gene_ids), batch_size):
-            batch = gene_ids[i:i + batch_size]
+            batch = gene_ids[i : i + batch_size]
             try:
                 localizations = self.get_subcellular_localization(batch)
                 result.successful.extend(localizations)
             except BARError as e:
                 for gene_id in batch:
-                    result.failed.append({
-                        "gene_id": gene_id,
-                        "error": str(e),
-                    })
+                    result.failed.append(
+                        {
+                            "gene_id": gene_id,
+                            "error": str(e),
+                        }
+                    )
                 logger.warning(f"Failed to get localizations for batch: {e}")
 
         return result
@@ -2480,8 +2554,14 @@ class BARClient:
 
         if include_header:
             headers = [
-                "gene_id", "datasource", "species", "sample_name",
-                "expression_level", "standard_deviation", "tissue", "treatment"
+                "gene_id",
+                "datasource",
+                "species",
+                "sample_name",
+                "expression_level",
+                "standard_deviation",
+                "tissue",
+                "treatment",
             ]
             lines.append("\t".join(headers))
 
@@ -2530,8 +2610,7 @@ class BARClient:
         for profile in profiles:
             # Build sample to expression mapping
             sample_expr = {
-                val.sample_name: val.expression_level
-                for val in profile.expression_values
+                val.sample_name: val.expression_level for val in profile.expression_values
             }
 
             row = [profile.gene_id]
@@ -2654,7 +2733,7 @@ class BARClient:
                     # Wrap sequence at 60 characters
                     seq = seq_data["sequence"]
                     for i in range(0, len(seq), 60):
-                        lines.append(seq[i:i+60])
+                        lines.append(seq[i : i + 60])
             except BARError:
                 continue
 
@@ -2785,17 +2864,14 @@ class BARClient:
                 for stage in DEVELOPMENTAL_STAGES:
                     if stage in sample:
                         profile.stage_expression[stage] = max(
-                            profile.stage_expression.get(stage, 0),
-                            val.expression_level
+                            profile.stage_expression.get(stage, 0), val.expression_level
                         )
                         break
 
             if profile.stage_expression:
                 # Find max and min stages
                 stages_sorted = sorted(
-                    profile.stage_expression.items(),
-                    key=lambda x: x[1],
-                    reverse=True
+                    profile.stage_expression.items(), key=lambda x: x[1], reverse=True
                 )
                 profile.max_expression_stage = stages_sorted[0][0]
                 profile.min_expression_stage = stages_sorted[-1][0]
@@ -2806,7 +2882,9 @@ class BARClient:
 
                 if mean_val > 0:
                     profile.specificity_index = max_val / mean_val
-                    profile.is_stage_specific = profile.specificity_index >= (1 + specificity_threshold)
+                    profile.is_stage_specific = profile.specificity_index >= (
+                        1 + specificity_threshold
+                    )
 
         except BARError:
             pass
@@ -2839,7 +2917,9 @@ class BARClient:
         for gene_id in gene_ids:
             profile = self.analyze_stress_response(
                 gene_id,
-                stress_type="abiotic" if stress_type in ["drought", "salt", "cold", "heat"] else "biotic",
+                stress_type=(
+                    "abiotic" if stress_type in ["drought", "salt", "cold", "heat"] else "biotic"
+                ),
                 fold_change_threshold=fold_change_threshold,
             )
             if profile.is_responsive:
@@ -2935,8 +3015,8 @@ class BARClient:
                 comparison.primary_loc1 = loc1.primary_localization
                 comparison.primary_loc2 = loc2.primary_localization
                 comparison.colocalized = (
-                    comparison.primary_loc1 is not None and
-                    comparison.primary_loc1 == comparison.primary_loc2
+                    comparison.primary_loc1 is not None
+                    and comparison.primary_loc1 == comparison.primary_loc2
                 )
 
                 # Find shared compartments
@@ -3014,15 +3094,17 @@ class BARClient:
             try:
                 enrichment = self.run_go_enrichment(valid_ids)
                 for term in enrichment.get("enriched_terms", []):
-                    analysis.go_enrichment.append(GOEnrichmentResult(
-                        go_id=term.get("go_id", ""),
-                        term_name=term.get("term_name", ""),
-                        ontology=term.get("ontology", ""),
-                        p_value=term.get("p_value", 1.0),
-                        fdr=term.get("fdr"),
-                        gene_count=term.get("gene_count", 0),
-                        genes=term.get("genes", []),
-                    ))
+                    analysis.go_enrichment.append(
+                        GOEnrichmentResult(
+                            go_id=term.get("go_id", ""),
+                            term_name=term.get("term_name", ""),
+                            ontology=term.get("ontology", ""),
+                            p_value=term.get("p_value", 1.0),
+                            fdr=term.get("fdr"),
+                            gene_count=term.get("gene_count", 0),
+                            genes=term.get("genes", []),
+                        )
+                    )
             except BARError:
                 pass
 
@@ -3072,21 +3154,25 @@ class BARClient:
             if isinstance(result, list):
                 for item in result:
                     if isinstance(item, dict):
-                        targets.append({
-                            "gene_id": item.get("target", item.get("gene_id", "")),
-                            "evidence": "protein_dna",
-                            "confidence": item.get("score", item.get("confidence")),
-                        })
+                        targets.append(
+                            {
+                                "gene_id": item.get("target", item.get("gene_id", "")),
+                                "evidence": "protein_dna",
+                                "confidence": item.get("score", item.get("confidence")),
+                            }
+                        )
         except BARError:
             pass
 
         # Add coexpressed genes as potential targets
         for coexp in coexpressed:
-            targets.append({
-                "gene_id": coexp.get("gene_id"),
-                "evidence": "coexpression",
-                "correlation": coexp.get("correlation"),
-            })
+            targets.append(
+                {
+                    "gene_id": coexp.get("gene_id"),
+                    "evidence": "coexpression",
+                    "correlation": coexp.get("correlation"),
+                }
+            )
 
         return targets
 
@@ -3154,44 +3240,54 @@ class BARClient:
         references = []
 
         # TAIR
-        references.append(CrossReference(
-            database="TAIR",
-            identifier=gene_id,
-            url=f"https://www.arabidopsis.org/servlets/TairObject?name={gene_id}&type=locus",
-            description="The Arabidopsis Information Resource",
-        ))
+        references.append(
+            CrossReference(
+                database="TAIR",
+                identifier=gene_id,
+                url=f"https://www.arabidopsis.org/servlets/TairObject?name={gene_id}&type=locus",
+                description="The Arabidopsis Information Resource",
+            )
+        )
 
         # UniProt
-        references.append(CrossReference(
-            database="UniProt",
-            identifier=gene_id,
-            url=f"https://www.uniprot.org/uniprotkb?query={gene_id}",
-            description="Universal Protein Resource",
-        ))
+        references.append(
+            CrossReference(
+                database="UniProt",
+                identifier=gene_id,
+                url=f"https://www.uniprot.org/uniprotkb?query={gene_id}",
+                description="Universal Protein Resource",
+            )
+        )
 
         # NCBI Gene
-        references.append(CrossReference(
-            database="NCBI",
-            identifier=gene_id,
-            url=f"https://www.ncbi.nlm.nih.gov/gene/?term={gene_id}",
-            description="NCBI Gene Database",
-        ))
+        references.append(
+            CrossReference(
+                database="NCBI",
+                identifier=gene_id,
+                url=f"https://www.ncbi.nlm.nih.gov/gene/?term={gene_id}",
+                description="NCBI Gene Database",
+            )
+        )
 
         # Ensembl Plants
-        references.append(CrossReference(
-            database="Ensembl Plants",
-            identifier=gene_id,
-            url=f"https://plants.ensembl.org/Arabidopsis_thaliana/Gene/Summary?g={gene_id}",
-            description="Ensembl Plants",
-        ))
+        references.append(
+            CrossReference(
+                database="Ensembl Plants",
+                identifier=gene_id,
+                url=f"https://plants.ensembl.org/Arabidopsis_thaliana/Gene/Summary?g={gene_id}",
+                description="Ensembl Plants",
+            )
+        )
 
         # PLAZA
-        references.append(CrossReference(
-            database="PLAZA",
-            identifier=gene_id,
-            url=f"https://bioinformatics.psb.ugent.be/plaza/genes/view/{gene_id}",
-            description="Plant Comparative Genomics",
-        ))
+        references.append(
+            CrossReference(
+                database="PLAZA",
+                identifier=gene_id,
+                url=f"https://bioinformatics.psb.ugent.be/plaza/genes/view/{gene_id}",
+                description="Plant Comparative Genomics",
+            )
+        )
 
         return references
 
@@ -3328,6 +3424,7 @@ class BARClient:
 # =============================================================================
 # Convenience Functions
 # =============================================================================
+
 
 def get_bar_client(**kwargs) -> BARClient:
     """
@@ -3498,7 +3595,7 @@ def export_expression_to_tsv(
         tsv_content = client.export_expression_tsv(batch_result.successful)
 
         if output_file:
-            with open(output_file, 'w') as f:
+            with open(output_file, "w") as f:
                 f.write(tsv_content)
 
         return tsv_content
@@ -3683,7 +3780,9 @@ if __name__ == "__main__":
                 print(f"   Primary localization: {loc.primary_localization}")
                 if loc.localizations:
                     print(f"   All localizations:")
-                    for compartment, score in sorted(loc.localizations.items(), key=lambda x: -x[1])[:5]:
+                    for compartment, score in sorted(
+                        loc.localizations.items(), key=lambda x: -x[1]
+                    )[:5]:
                         print(f"     - {compartment}: {score:.3f}")
         except BARError as e:
             print(f"   Error: {e}")
@@ -3694,7 +3793,9 @@ if __name__ == "__main__":
             results = client.search_genes("NAC", limit=5)
             print(f"   Found {len(results)} results:")
             for result in results[:3]:
-                print(f"   - {result.gene_id}: {result.description or result.symbol or 'No description'}")
+                print(
+                    f"   - {result.gene_id}: {result.description or result.symbol or 'No description'}"
+                )
         except BARError as e:
             print(f"   Error: {e}")
 

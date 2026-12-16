@@ -46,14 +46,15 @@ Example usage:
     analyses = client.search_analyses(species="Gallus gallus")
 """
 
+import hashlib
 import json
 import logging
 import time
-import hashlib
-from typing import List, Dict, Optional, Any, Tuple, Union
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from threading import Lock
+from typing import Any, Dict, List, Optional, Tuple, Union
+
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -65,9 +66,11 @@ logger = logging.getLogger(__name__)
 # Configuration
 # =============================================================================
 
+
 @dataclass
 class FAANGConfig:
     """Configuration for FAANG client."""
+
     base_url: str = "https://data.faang.org/api"
     rate_limit: float = 10.0  # requests per second
     cache_ttl: int = 300  # cache TTL in seconds (5 minutes)
@@ -95,16 +98,16 @@ FAANG_SPECIES = {
 
 # FAANG data types/indices
 FAANG_DATA_TYPES = [
-    "organism",      # Animals
-    "specimen",      # Specimens from animals
-    "dataset",       # Dataset collections
-    "file",          # Individual files
-    "experiment",    # Experiment metadata
-    "analysis",      # Analysis results
-    "protocol_samples",   # Sample protocols
+    "organism",  # Animals
+    "specimen",  # Specimens from animals
+    "dataset",  # Dataset collections
+    "file",  # Individual files
+    "experiment",  # Experiment metadata
+    "analysis",  # Analysis results
+    "protocol_samples",  # Sample protocols
     "protocol_analysis",  # Analysis protocols
-    "protocol_files",     # File protocols
-    "article",       # Related publications
+    "protocol_files",  # File protocols
+    "article",  # Related publications
 ]
 
 
@@ -118,7 +121,15 @@ SPECIES_INFO = {
         "common_name": "Pig",
         "genome_assembly": "Sscrofa11.1",
         "taxonomy_id": 9823,
-        "breeds": ["Large White", "Duroc", "Landrace", "Hampshire", "Pietrain", "Yorkshire", "Berkshire"],
+        "breeds": [
+            "Large White",
+            "Duroc",
+            "Landrace",
+            "Hampshire",
+            "Pietrain",
+            "Yorkshire",
+            "Berkshire",
+        ],
     },
     "Gallus gallus": {
         "common_name": "Chicken",
@@ -178,16 +189,31 @@ SPECIES_INFO = {
 
 # Common assay types in FAANG
 ASSAY_TYPES = {
-    "ATAC-seq": {"description": "Assay for Transposase-Accessible Chromatin", "data_type": "Chromatin accessibility"},
-    "ChIP-seq": {"description": "Chromatin Immunoprecipitation sequencing", "data_type": "Histone modifications"},
+    "ATAC-seq": {
+        "description": "Assay for Transposase-Accessible Chromatin",
+        "data_type": "Chromatin accessibility",
+    },
+    "ChIP-seq": {
+        "description": "Chromatin Immunoprecipitation sequencing",
+        "data_type": "Histone modifications",
+    },
     "RNA-seq": {"description": "RNA sequencing", "data_type": "Gene expression"},
     "WGBS": {"description": "Whole Genome Bisulfite Sequencing", "data_type": "DNA methylation"},
-    "RRBS": {"description": "Reduced Representation Bisulfite Sequencing", "data_type": "DNA methylation"},
+    "RRBS": {
+        "description": "Reduced Representation Bisulfite Sequencing",
+        "data_type": "DNA methylation",
+    },
     "Hi-C": {"description": "Chromosome conformation capture", "data_type": "Chromatin structure"},
     "WGS": {"description": "Whole Genome Sequencing", "data_type": "Genomic variants"},
-    "scRNA-seq": {"description": "Single-cell RNA sequencing", "data_type": "Single-cell expression"},
+    "scRNA-seq": {
+        "description": "Single-cell RNA sequencing",
+        "data_type": "Single-cell expression",
+    },
     "microRNA-seq": {"description": "MicroRNA sequencing", "data_type": "Small RNA"},
-    "DNase-seq": {"description": "DNase I hypersensitive sites sequencing", "data_type": "Chromatin accessibility"},
+    "DNase-seq": {
+        "description": "DNase I hypersensitive sites sequencing",
+        "data_type": "Chromatin accessibility",
+    },
 }
 
 # Common tissue/organ types in FAANG (UBERON ontology)
@@ -253,9 +279,11 @@ FILE_TYPES = {
 # Data Classes
 # =============================================================================
 
+
 @dataclass
 class OrganismInfo:
     """Organism (animal) information from FAANG."""
+
     biosample_id: str
     id_number: Optional[int] = None
     name: Optional[str] = None
@@ -302,6 +330,7 @@ class OrganismInfo:
 @dataclass
 class SpecimenInfo:
     """Specimen information from FAANG."""
+
     biosample_id: str
     id_number: Optional[int] = None
     name: Optional[str] = None
@@ -362,6 +391,7 @@ class SpecimenInfo:
 @dataclass
 class ExperimentInfo:
     """Experiment information from FAANG."""
+
     accession: str
     # Basic info
     assay_type: Optional[str] = None
@@ -418,6 +448,7 @@ class ExperimentInfo:
 @dataclass
 class AnalysisInfo:
     """Analysis information from FAANG."""
+
     accession: str
     # Basic info
     analysis_type: Optional[str] = None
@@ -464,6 +495,7 @@ class AnalysisInfo:
 @dataclass
 class DatasetInfo:
     """Dataset information from FAANG."""
+
     accession: str
     # Basic info
     title: Optional[str] = None
@@ -501,6 +533,7 @@ class DatasetInfo:
 @dataclass
 class FileInfo:
     """File information from FAANG."""
+
     name: str
     # File details
     url: Optional[str] = None
@@ -539,6 +572,7 @@ class FileInfo:
 @dataclass
 class ProtocolInfo:
     """Protocol information from FAANG."""
+
     name: str
     # Protocol details
     protocol_type: Optional[str] = None
@@ -562,6 +596,7 @@ class ProtocolInfo:
 @dataclass
 class SearchResult:
     """Generic search result container."""
+
     total: int
     items: List[Any]
     aggregations: Optional[Dict[str, Any]] = None
@@ -570,6 +605,7 @@ class SearchResult:
 @dataclass
 class BreedInfo:
     """Breed distribution information."""
+
     breed_name: str
     species: Optional[str] = None
     organism_count: int = 0
@@ -589,6 +625,7 @@ class BreedInfo:
 @dataclass
 class TissueInfo:
     """Tissue/organism part distribution information."""
+
     tissue_name: str
     ontology_term: Optional[str] = None
     specimen_count: int = 0
@@ -606,6 +643,7 @@ class TissueInfo:
 @dataclass
 class ProjectInfo:
     """Project information from FAANG."""
+
     project_name: str
     description: Optional[str] = None
     organism_count: int = 0
@@ -631,6 +669,7 @@ class ProjectInfo:
 @dataclass
 class OrganizationInfo:
     """Organization information from FAANG."""
+
     name: str
     url: Optional[str] = None
     country: Optional[str] = None
@@ -652,6 +691,7 @@ class OrganizationInfo:
 @dataclass
 class StandardComplianceInfo:
     """FAANG standard compliance information."""
+
     standard_type: str  # e.g., "FAANG", "FAANG Legacy"
     description: Optional[str] = None
     organism_count: int = 0
@@ -675,6 +715,7 @@ class StandardComplianceInfo:
 @dataclass
 class ArticleInfo:
     """Publication/article information from FAANG."""
+
     article_id: str
     title: Optional[str] = None
     authors: List[str] = field(default_factory=list)
@@ -703,6 +744,7 @@ class ArticleInfo:
 @dataclass
 class SampleHierarchy:
     """Hierarchical view of organism -> specimens -> experiments."""
+
     organism: OrganismInfo
     specimens: List[SpecimenInfo] = field(default_factory=list)
     experiments: List[ExperimentInfo] = field(default_factory=list)
@@ -726,6 +768,7 @@ class SampleHierarchy:
 @dataclass
 class DataSummary:
     """Comprehensive data summary across all FAANG data types."""
+
     total_organisms: int = 0
     total_specimens: int = 0
     total_experiments: int = 0
@@ -759,6 +802,7 @@ class DataSummary:
 @dataclass
 class BatchResult:
     """Result of a batch operation with detailed tracking."""
+
     successful: List[Any] = field(default_factory=list)
     failed: List[Dict[str, Any]] = field(default_factory=list)
     total_requested: int = 0
@@ -797,6 +841,7 @@ class BatchResult:
 @dataclass
 class OrganismProfile:
     """Comprehensive organism profile with linked data."""
+
     biosample_id: str
     organism: Optional[str] = None
     breed: Optional[str] = None
@@ -822,6 +867,7 @@ class OrganismProfile:
 @dataclass
 class SpeciesAnalysis:
     """Analysis of data available for a species."""
+
     species: str
     organism_count: int = 0
     specimen_count: int = 0
@@ -849,6 +895,7 @@ class SpeciesAnalysis:
 # =============================================================================
 # Rate Limiting and Caching
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter for API requests."""
@@ -913,18 +960,22 @@ class ResponseCache:
 # Exceptions
 # =============================================================================
 
+
 class FAANGError(Exception):
     """Base exception for FAANG client errors."""
+
     pass
 
 
 class FAANGConnectionError(FAANGError):
     """Connection error to FAANG server."""
+
     pass
 
 
 class FAANGAPIError(FAANGError):
     """API error from FAANG server."""
+
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -932,22 +983,26 @@ class FAANGAPIError(FAANGError):
 
 class FAANGNotFoundError(FAANGError):
     """Resource not found error."""
+
     pass
 
 
 class FAANGRateLimitError(FAANGError):
     """Rate limit exceeded error."""
+
     pass
 
 
 class FAANGValidationError(FAANGError):
     """Input validation error."""
+
     pass
 
 
 # =============================================================================
 # FAANG Client
 # =============================================================================
+
 
 class FAANGClient:
     """
@@ -1013,11 +1068,13 @@ class FAANGClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": "AgBioData-MCP-FAANGClient/1.0",
-        })
+        self.session.headers.update(
+            {
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "AgBioData-MCP-FAANGClient/1.0",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -1125,8 +1182,7 @@ class FAANGClient:
         except requests.exceptions.HTTPError as e:
             logger.error(f"HTTP error for {url}: {e}")
             raise FAANGAPIError(
-                f"HTTP error: {e}",
-                status_code=e.response.status_code if e.response else None
+                f"HTTP error: {e}", status_code=e.response.status_code if e.response else None
             )
         except json.JSONDecodeError as e:
             logger.error(f"JSON decode error for {url}: {e}")
@@ -1199,11 +1255,13 @@ class FAANGClient:
 
         # Add text search if provided
         if search_text:
-            must_clauses.append({
-                "query_string": {
-                    "query": search_text,
+            must_clauses.append(
+                {
+                    "query_string": {
+                        "query": search_text,
+                    }
                 }
-            })
+            )
 
         # Add filter clauses
         if filters:
@@ -1211,14 +1269,10 @@ class FAANGClient:
                 if value is not None:
                     if isinstance(value, list):
                         # Multiple values - use terms query
-                        must_clauses.append({
-                            "terms": {field: value}
-                        })
+                        must_clauses.append({"terms": {field: value}})
                     else:
                         # Single value - use term query
-                        must_clauses.append({
-                            "term": {field: value}
-                        })
+                        must_clauses.append({"term": {field: value}})
 
         if not must_clauses:
             return {"match_all": {}}
@@ -1226,11 +1280,7 @@ class FAANGClient:
         if len(must_clauses) == 1:
             return must_clauses[0]
 
-        return {
-            "bool": {
-                "must": must_clauses
-            }
-        }
+        return {"bool": {"must": must_clauses}}
 
     # =========================================================================
     # Organism (Animal) Endpoints
@@ -1350,18 +1400,27 @@ class FAANGClient:
             organism=source.get("organism", {}).get("text"),
             sex=source.get("sex", {}).get("text"),
             breed=source.get("breed", {}).get("text"),
-            health_status=source.get("healthStatus", [{}])[0].get("text")
-            if source.get("healthStatus") else None,
-            health_status_ontology=source.get("healthStatus", [{}])[0].get("ontologyTerms")
-            if source.get("healthStatus") else None,
+            health_status=(
+                source.get("healthStatus", [{}])[0].get("text")
+                if source.get("healthStatus")
+                else None
+            ),
+            health_status_ontology=(
+                source.get("healthStatus", [{}])[0].get("ontologyTerms")
+                if source.get("healthStatus")
+                else None
+            ),
             birth_date=source.get("birthDate", {}).get("text"),
             birth_location=source.get("birthLocation", {}).get("text"),
             birth_location_longitude=source.get("birthLocationLongitude", {}).get("value"),
             birth_location_latitude=source.get("birthLocationLatitude", {}).get("value"),
             material=source.get("material", {}).get("text"),
             project=source.get("project"),
-            organization=source.get("organization", [{}])[0].get("name")
-            if source.get("organization") else None,
+            organization=(
+                source.get("organization", [{}])[0].get("name")
+                if source.get("organization")
+                else None
+            ),
             specimens=[sp.get("biosampleId") for sp in source.get("specimens", [])],
             raw_data=source,
         )
@@ -1498,8 +1557,11 @@ class FAANGClient:
             specimen_size=source.get("specimenSize", {}).get("text"),
             specimen_weight=source.get("specimenWeight", {}).get("text"),
             specimen_picture_url=source.get("specimenPictureUrl"),
-            health_status_at_collection=source.get("healthStatusAtCollection", [{}])[0].get("text")
-            if source.get("healthStatusAtCollection") else None,
+            health_status_at_collection=(
+                source.get("healthStatusAtCollection", [{}])[0].get("text")
+                if source.get("healthStatusAtCollection")
+                else None
+            ),
             developmental_stage=source.get("developmentalStage", {}).get("text"),
             developmental_stage_ontology=source.get("developmentalStage", {}).get("ontologyTerms"),
             physiological_stage=source.get("physiologicalStage", {}).get("text"),
@@ -1507,8 +1569,11 @@ class FAANGClient:
             storage=source.get("storage", {}).get("text"),
             storage_processing=source.get("storageProcessing", {}).get("text"),
             project=source.get("project"),
-            organization=source.get("organization", [{}])[0].get("name")
-            if source.get("organization") else None,
+            organization=(
+                source.get("organization", [{}])[0].get("name")
+                if source.get("organization")
+                else None
+            ),
             raw_data=source,
         )
 
@@ -2349,11 +2414,13 @@ class FAANGClient:
         breeds = []
         buckets = result.get("aggregations", {}).get("breeds", {}).get("buckets", [])
         for bucket in buckets:
-            breeds.append(BreedInfo(
-                breed_name=bucket.get("key", ""),
-                species=species,
-                organism_count=bucket.get("doc_count", 0),
-            ))
+            breeds.append(
+                BreedInfo(
+                    breed_name=bucket.get("key", ""),
+                    species=species,
+                    organism_count=bucket.get("doc_count", 0),
+                )
+            )
 
         return breeds
 
@@ -2389,10 +2456,12 @@ class FAANGClient:
         tissues = []
         buckets = result.get("aggregations", {}).get("tissues", {}).get("buckets", [])
         for bucket in buckets:
-            tissues.append(TissueInfo(
-                tissue_name=bucket.get("key", ""),
-                specimen_count=bucket.get("doc_count", 0),
-            ))
+            tissues.append(
+                TissueInfo(
+                    tissue_name=bucket.get("key", ""),
+                    specimen_count=bucket.get("doc_count", 0),
+                )
+            )
 
         return tissues
 
@@ -2664,11 +2733,7 @@ class FAANGClient:
             List of AnalysisInfo objects
         """
         # Search for analyses that reference this experiment
-        query = {
-            "term": {
-                "experimentAccessions": experiment_accession
-            }
-        }
+        query = {"term": {"experimentAccessions": experiment_accession}}
 
         result = self._search("analysis", query=query, size=1000)
 
@@ -2726,18 +2791,20 @@ class FAANGClient:
         ]
 
         for sp in specimens:
-            line = "\t".join([
-                sp.biosample_id,
-                sp.name or "",
-                sp.organism or "",
-                sp.derived_from or "",
-                sp.organism_part or "",
-                sp.cell_type or "",
-                sp.developmental_stage or "",
-                sp.physiological_stage or "",
-                sp.collection_date or "",
-                sp.project or "",
-            ])
+            line = "\t".join(
+                [
+                    sp.biosample_id,
+                    sp.name or "",
+                    sp.organism or "",
+                    sp.derived_from or "",
+                    sp.organism_part or "",
+                    sp.cell_type or "",
+                    sp.developmental_stage or "",
+                    sp.physiological_stage or "",
+                    sp.collection_date or "",
+                    sp.project or "",
+                ]
+            )
             lines.append(line)
 
         return "\n".join(lines)
@@ -2787,18 +2854,20 @@ class FAANGClient:
         ]
 
         for exp in experiments:
-            line = "\t".join([
-                exp.accession,
-                exp.sample_accession or "",
-                exp.organism or "",
-                exp.breed or "",
-                exp.tissue or "",
-                exp.assay_type or "",
-                exp.experiment_target or "",
-                exp.library_strategy or "",
-                exp.instrument_platform or "",
-                exp.standard_met or "",
-            ])
+            line = "\t".join(
+                [
+                    exp.accession,
+                    exp.sample_accession or "",
+                    exp.organism or "",
+                    exp.breed or "",
+                    exp.tissue or "",
+                    exp.assay_type or "",
+                    exp.experiment_target or "",
+                    exp.library_strategy or "",
+                    exp.instrument_platform or "",
+                    exp.standard_met or "",
+                ]
+            )
             lines.append(line)
 
         return "\n".join(lines)
@@ -2838,10 +2907,13 @@ class FAANGClient:
 
         organisms = organisms[:max_results]
 
-        return json.dumps({
-            "total": len(organisms),
-            "organisms": organisms,
-        }, indent=2)
+        return json.dumps(
+            {
+                "total": len(organisms),
+                "organisms": organisms,
+            },
+            indent=2,
+        )
 
     def export_data_summary_json(self) -> str:
         """
@@ -2883,7 +2955,7 @@ class FAANGClient:
                     "developmentalStage.ontologyTerms",
                     "physiologicalStage.ontologyTerms",
                     "healthStatus.ontologyTerms",
-                ]
+                ],
             }
         }
 
@@ -2931,18 +3003,20 @@ class FAANGClient:
         hits = result.get("hits", {})
         for hit in hits.get("hits", []):
             source = hit.get("_source", {})
-            articles.append(ArticleInfo(
-                article_id=source.get("articleId") or hit.get("_id") or "",
-                title=source.get("title"),
-                authors=source.get("authors", []),
-                journal=source.get("journal"),
-                year=source.get("year"),
-                doi=source.get("doi"),
-                pmid=source.get("pmid"),
-                abstract=source.get("abstract"),
-                related_datasets=source.get("relatedDatasets", []),
-                raw_data=source,
-            ))
+            articles.append(
+                ArticleInfo(
+                    article_id=source.get("articleId") or hit.get("_id") or "",
+                    title=source.get("title"),
+                    authors=source.get("authors", []),
+                    journal=source.get("journal"),
+                    year=source.get("year"),
+                    doi=source.get("doi"),
+                    pmid=source.get("pmid"),
+                    abstract=source.get("abstract"),
+                    related_datasets=source.get("relatedDatasets", []),
+                    raw_data=source,
+                )
+            )
 
         total = hits.get("total", {})
         total_count = total.get("value", 0) if isinstance(total, dict) else total
@@ -2967,6 +3041,7 @@ class FAANGClient:
             BatchResult with successful organisms and error tracking
         """
         import time as time_module
+
         start_time = time_module.time()
         result = BatchResult(total_requested=len(biosample_ids))
 
@@ -2998,6 +3073,7 @@ class FAANGClient:
             BatchResult with successful specimens and error tracking
         """
         import time as time_module
+
         start_time = time_module.time()
         result = BatchResult(total_requested=len(biosample_ids))
 
@@ -3029,6 +3105,7 @@ class FAANGClient:
             BatchResult with successful experiments and error tracking
         """
         import time as time_module
+
         start_time = time_module.time()
         result = BatchResult(total_requested=len(accessions))
 
@@ -3060,6 +3137,7 @@ class FAANGClient:
             BatchResult with OrganismProfile objects
         """
         import time as time_module
+
         start_time = time_module.time()
         result = BatchResult(total_requested=len(biosample_ids))
 
@@ -3195,6 +3273,7 @@ class FAANGClient:
             Dictionary with tissue distribution statistics
         """
         from collections import defaultdict
+
         tissue_counts = defaultdict(int)
         tissue_by_species = defaultdict(lambda: defaultdict(int))
 
@@ -3231,6 +3310,7 @@ class FAANGClient:
             Dictionary with assay distribution statistics
         """
         from collections import defaultdict
+
         assay_counts = defaultdict(int)
         assay_by_species = defaultdict(lambda: defaultdict(int))
         assay_by_tissue = defaultdict(lambda: defaultdict(int))
@@ -3271,6 +3351,7 @@ class FAANGClient:
             Dictionary with breed distribution statistics
         """
         from collections import defaultdict
+
         species_name = normalize_species_name(species)
 
         breed_counts = defaultdict(int)
@@ -3370,8 +3451,13 @@ class FAANGClient:
             TSV formatted string
         """
         headers = [
-            "biosample_id", "organism", "breed", "sex",
-            "health_status", "project", "organization"
+            "biosample_id",
+            "organism",
+            "breed",
+            "sex",
+            "health_status",
+            "project",
+            "organization",
         ]
         lines = ["\t".join(headers)]
 
@@ -3403,8 +3489,14 @@ class FAANGClient:
             TSV formatted string
         """
         headers = [
-            "biosample_id", "organism", "derived_from", "organism_part",
-            "cell_type", "developmental_stage", "collection_date", "project"
+            "biosample_id",
+            "organism",
+            "derived_from",
+            "organism_part",
+            "cell_type",
+            "developmental_stage",
+            "collection_date",
+            "project",
         ]
         lines = ["\t".join(headers)]
 
@@ -3437,8 +3529,13 @@ class FAANGClient:
             TSV formatted string
         """
         headers = [
-            "accession", "assay_type", "organism", "tissue",
-            "library_strategy", "instrument_platform", "study_accession"
+            "accession",
+            "assay_type",
+            "organism",
+            "tissue",
+            "library_strategy",
+            "instrument_platform",
+            "study_accession",
         ]
         lines = ["\t".join(headers)]
 
@@ -3472,11 +3569,11 @@ class FAANGClient:
             JSON formatted string
         """
         import json
+
         data = result.to_dict()
         if include_items:
             data["successful_items"] = [
-                item.to_dict() if hasattr(item, "to_dict") else item
-                for item in result.successful
+                item.to_dict() if hasattr(item, "to_dict") else item for item in result.successful
             ]
             data["failed_items"] = result.failed
         return json.dumps(data, indent=2, default=str)
@@ -3507,6 +3604,7 @@ class FAANGClient:
 # =============================================================================
 # Convenience Functions
 # =============================================================================
+
 
 def get_faang_client(**kwargs) -> FAANGClient:
     """Get a pre-configured FAANG client."""
@@ -3567,7 +3665,9 @@ if __name__ == "__main__":
             result = client.search_organisms(species="Sus scrofa", size=3)
             print(f"   Found {result.total:,} organisms, showing first 3:")
             for org in result.items:
-                print(f"   - {org.biosample_id}: {org.breed or 'Unknown breed'}, {org.sex or 'Unknown sex'}")
+                print(
+                    f"   - {org.biosample_id}: {org.breed or 'Unknown breed'}, {org.sex or 'Unknown sex'}"
+                )
         except FAANGError as e:
             print(f"   Error: {e}")
 
@@ -3587,7 +3687,9 @@ if __name__ == "__main__":
             result = client.search_experiments(assay_type="ATAC-seq", size=3)
             print(f"   Found {result.total:,} experiments, showing first 3:")
             for exp in result.items:
-                print(f"   - {exp.accession}: {exp.organism or 'Unknown species'}, {exp.tissue or 'Unknown tissue'}")
+                print(
+                    f"   - {exp.accession}: {exp.organism or 'Unknown species'}, {exp.tissue or 'Unknown tissue'}"
+                )
         except FAANGError as e:
             print(f"   Error: {e}")
 

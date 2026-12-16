@@ -49,16 +49,17 @@ Example usage:
     organisms = client.list_organisms()
 """
 
+import hashlib
 import json
 import logging
 import time
-import hashlib
 from collections import defaultdict
-from typing import List, Dict, Optional, Any, Tuple, Union, Set
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
+
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -68,6 +69,7 @@ logger = logging.getLogger(__name__)
 
 class I5KServer(Enum):
     """Supported i5K and related server instances."""
+
     I5K_WORKSPACE = "i5k_workspace"
     HYMENOPTERA_GDB = "hymenoptera_gdb"
     IBEETLE_BASE = "ibeetle_base"
@@ -77,6 +79,7 @@ class I5KServer(Enum):
 @dataclass
 class I5KConfig:
     """Configuration for i5K client."""
+
     server: I5KServer
     base_url: str
     name: str
@@ -132,12 +135,21 @@ SERVER_CONFIGS = {
 
 # Major arthropod orders
 ARTHROPOD_ORDERS = {
-    "Hymenoptera": {"description": "Ants, bees, wasps", "common_names": ["honey bee", "ant", "wasp"]},
+    "Hymenoptera": {
+        "description": "Ants, bees, wasps",
+        "common_names": ["honey bee", "ant", "wasp"],
+    },
     "Diptera": {"description": "Flies, mosquitoes", "common_names": ["fruit fly", "mosquito"]},
     "Coleoptera": {"description": "Beetles", "common_names": ["beetle", "weevil"]},
-    "Lepidoptera": {"description": "Butterflies, moths", "common_names": ["butterfly", "moth", "silkworm"]},
+    "Lepidoptera": {
+        "description": "Butterflies, moths",
+        "common_names": ["butterfly", "moth", "silkworm"],
+    },
     "Hemiptera": {"description": "True bugs", "common_names": ["aphid", "bug", "cicada"]},
-    "Orthoptera": {"description": "Grasshoppers, crickets", "common_names": ["grasshopper", "locust"]},
+    "Orthoptera": {
+        "description": "Grasshoppers, crickets",
+        "common_names": ["grasshopper", "locust"],
+    },
     "Acari": {"description": "Mites, ticks", "common_names": ["mite", "tick"]},
     "Araneae": {"description": "Spiders", "common_names": ["spider"]},
     "Isoptera": {"description": "Termites", "common_names": ["termite"]},
@@ -172,9 +184,11 @@ SEQUENCE_TYPES = {
 # Enhanced Data Classes
 # =============================================================================
 
+
 @dataclass
 class BatchResult:
     """Result of a batch operation with detailed tracking."""
+
     successful: List[Any] = field(default_factory=list)
     failed: List[Dict[str, Any]] = field(default_factory=list)
     total_requested: int = 0
@@ -214,6 +228,7 @@ class BatchResult:
 @dataclass
 class OrganismProfile:
     """Comprehensive organism profile."""
+
     organism_id: str
     common_name: str
     scientific_name: str
@@ -238,6 +253,7 @@ class OrganismProfile:
 @dataclass
 class GeneAnnotationSummary:
     """Summary of gene annotations."""
+
     organism: str
     total_genes: int = 0
     protein_coding: int = 0
@@ -260,6 +276,7 @@ class GeneAnnotationSummary:
 # Data Classes for i5K Responses
 # =============================================================================
 
+
 @dataclass
 class Feature:
     """
@@ -267,6 +284,7 @@ class Feature:
 
     Based on Apollo/GFF3 feature structure.
     """
+
     feature_id: str
     uniquename: str
     name: Optional[str] = None
@@ -289,7 +307,7 @@ class Feature:
     dbxrefs: List[Dict[str, str]] = field(default_factory=list)
     properties: Dict[str, Any] = field(default_factory=dict)
     synonyms: List[str] = field(default_factory=list)
-    children: List['Feature'] = field(default_factory=list)
+    children: List["Feature"] = field(default_factory=list)
     parent_id: Optional[str] = None
     # Timestamps
     date_created: Optional[str] = None
@@ -345,6 +363,7 @@ class Feature:
 @dataclass
 class Organism:
     """Organism information from i5K/Apollo."""
+
     organism_id: str
     common_name: str
     genus: Optional[str] = None
@@ -395,6 +414,7 @@ class Organism:
 @dataclass
 class Sequence:
     """Sequence information from i5K/Apollo."""
+
     sequence_id: str
     name: str
     organism: Optional[str] = None
@@ -424,6 +444,7 @@ class Sequence:
 @dataclass
 class GOAnnotation:
     """Gene Ontology annotation for a feature."""
+
     go_id: str
     go_term: str
     namespace: Optional[str] = None  # biological_process, molecular_function, cellular_component
@@ -447,6 +468,7 @@ class GOAnnotation:
 @dataclass
 class SearchResult:
     """Search result from feature search."""
+
     feature_id: str
     name: str
     feature_type: str
@@ -470,6 +492,7 @@ class SearchResult:
 @dataclass
 class JBrowseTrack:
     """JBrowse track configuration."""
+
     track_id: str
     label: str
     track_type: str  # CanvasFeatures, HTMLFeatures, Sequence, etc.
@@ -495,6 +518,7 @@ class JBrowseTrack:
 @dataclass
 class BlastHit:
     """BLAST search hit result."""
+
     hit_id: str
     hit_description: Optional[str] = None
     organism: Optional[str] = None
@@ -527,6 +551,7 @@ class BlastHit:
 @dataclass
 class OrganismSummary:
     """Summary statistics for an organism."""
+
     organism_id: str
     common_name: str
     scientific_name: str
@@ -554,6 +579,7 @@ class OrganismSummary:
 @dataclass
 class FeatureStats:
     """Statistics for features in an organism or region."""
+
     total_features: int = 0
     gene_count: int = 0
     mrna_count: int = 0
@@ -581,6 +607,7 @@ class FeatureStats:
 @dataclass
 class Ortholog:
     """Ortholog relationship between genes."""
+
     source_gene_id: str
     target_gene_id: str
     source_organism: str
@@ -604,6 +631,7 @@ class Ortholog:
 # =============================================================================
 # Rate Limiter and Cache
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter for API requests."""
@@ -668,38 +696,46 @@ class ResponseCache:
 # Exception Classes
 # =============================================================================
 
+
 class I5KError(Exception):
     """Base exception for i5K client errors."""
+
     pass
 
 
 class I5KConnectionError(I5KError):
     """Connection error to i5K server."""
+
     pass
 
 
 class I5KAuthenticationError(I5KError):
     """Authentication error with i5K server."""
+
     pass
 
 
 class I5KNotFoundError(I5KError):
     """Resource not found error."""
+
     pass
 
 
 class I5KValidationError(I5KError):
     """Request validation error."""
+
     pass
 
 
 class I5KRateLimitError(I5KError):
     """Rate limit exceeded error."""
+
     pass
 
 
 class I5KServerError(I5KError):
     """Server-side error."""
+
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -708,6 +744,7 @@ class I5KServerError(I5KError):
 # =============================================================================
 # i5K Client
 # =============================================================================
+
 
 class I5KClient:
     """
@@ -810,17 +847,21 @@ class I5KClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-            "User-Agent": "AgBioData-MCP-I5KClient/1.0",
-        })
+        self.session.headers.update(
+            {
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "User-Agent": "AgBioData-MCP-I5KClient/1.0",
+            }
+        )
 
         # Add API key if provided
         if self.config.api_key:
-            self.session.headers.update({
-                "Authorization": f"Bearer {self.config.api_key}",
-            })
+            self.session.headers.update(
+                {
+                    "Authorization": f"Bearer {self.config.api_key}",
+                }
+            )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -929,13 +970,13 @@ class I5KClient:
                 raise I5KNotFoundError(f"Resource not found: {endpoint}")
             elif response.status_code == 429:
                 retry_after = response.headers.get("Retry-After", "60")
-                raise I5KRateLimitError(
-                    f"Rate limit exceeded. Retry after {retry_after} seconds."
-                )
+                raise I5KRateLimitError(f"Rate limit exceeded. Retry after {retry_after} seconds.")
             elif response.status_code == 400:
                 try:
                     error_data = response.json()
-                    error_msg = error_data.get("error", error_data.get("message", str(response.text)))
+                    error_msg = error_data.get(
+                        "error", error_data.get("message", str(response.text))
+                    )
                 except Exception:
                     error_msg = response.text
                 raise I5KValidationError(f"Validation error: {error_msg}")
@@ -1120,9 +1161,7 @@ class I5KClient:
             if common_name and org.common_name.lower() == common_name.lower():
                 return org
 
-        raise I5KNotFoundError(
-            f"Organism not found: {organism_id or common_name}"
-        )
+        raise I5KNotFoundError(f"Organism not found: {organism_id or common_name}")
 
     def get_organism_sequences(
         self,
@@ -1149,7 +1188,8 @@ class I5KClient:
 
             if sequence_type:
                 sequences = [
-                    s for s in sequences
+                    s
+                    for s in sequences
                     if s.sequence_type and s.sequence_type.lower() == sequence_type.lower()
                 ]
 
@@ -1382,9 +1422,7 @@ class I5KClient:
         if features:
             return features[0]
 
-        raise I5KNotFoundError(
-            f"Feature not found: {feature_id or uniquename}"
-        )
+        raise I5KNotFoundError(f"Feature not found: {feature_id or uniquename}")
 
     def get_gene(
         self,
@@ -1521,13 +1559,37 @@ class I5KClient:
             feature_id=str(data.get("uniquename", data.get("id", data.get("feature_id", "")))),
             uniquename=data.get("uniquename", data.get("name", "")),
             name=data.get("name", data.get("Name")),
-            feature_type=data.get("type", {}).get("name") if isinstance(data.get("type"), dict) else data.get("type"),
-            organism=data.get("organism", {}).get("commonName") if isinstance(data.get("organism"), dict) else data.get("organism"),
-            organism_id=data.get("organism", {}).get("id") if isinstance(data.get("organism"), dict) else data.get("organism_id"),
+            feature_type=(
+                data.get("type", {}).get("name")
+                if isinstance(data.get("type"), dict)
+                else data.get("type")
+            ),
+            organism=(
+                data.get("organism", {}).get("commonName")
+                if isinstance(data.get("organism"), dict)
+                else data.get("organism")
+            ),
+            organism_id=(
+                data.get("organism", {}).get("id")
+                if isinstance(data.get("organism"), dict)
+                else data.get("organism_id")
+            ),
             seq_id=data.get("sequence", data.get("seq_id", data.get("seqid"))),
-            start=data.get("location", {}).get("fmin") if isinstance(data.get("location"), dict) else data.get("start", data.get("fmin")),
-            end=data.get("location", {}).get("fmax") if isinstance(data.get("location"), dict) else data.get("end", data.get("fmax")),
-            strand=data.get("location", {}).get("strand") if isinstance(data.get("location"), dict) else data.get("strand"),
+            start=(
+                data.get("location", {}).get("fmin")
+                if isinstance(data.get("location"), dict)
+                else data.get("start", data.get("fmin"))
+            ),
+            end=(
+                data.get("location", {}).get("fmax")
+                if isinstance(data.get("location"), dict)
+                else data.get("end", data.get("fmax"))
+            ),
+            strand=(
+                data.get("location", {}).get("strand")
+                if isinstance(data.get("location"), dict)
+                else data.get("strand")
+            ),
             phase=data.get("phase"),
             score=data.get("score"),
             sequence=data.get("sequence") if isinstance(data.get("sequence"), str) else None,
@@ -1759,12 +1821,14 @@ class I5KClient:
                 accession = xref.get("accession", xref.get("id", ""))
                 if db == "GO" or accession.startswith("GO:"):
                     go_id = accession if accession.startswith("GO:") else f"GO:{accession}"
-                    go_annotations.append(GOAnnotation(
-                        go_id=go_id,
-                        go_term=xref.get("description", xref.get("name", "")),
-                        namespace=xref.get("namespace"),
-                        evidence_code=xref.get("evidence"),
-                    ))
+                    go_annotations.append(
+                        GOAnnotation(
+                            go_id=go_id,
+                            go_term=xref.get("description", xref.get("name", "")),
+                            namespace=xref.get("namespace"),
+                            evidence_code=xref.get("evidence"),
+                        )
+                    )
 
         # Check properties for GO terms
         for key, value in feature.properties.items():
@@ -1772,17 +1836,21 @@ class I5KClient:
                 if isinstance(value, list):
                     for item in value:
                         if isinstance(item, str) and item.startswith("GO:"):
-                            go_annotations.append(GOAnnotation(
-                                go_id=item,
-                                go_term="",
-                            ))
+                            go_annotations.append(
+                                GOAnnotation(
+                                    go_id=item,
+                                    go_term="",
+                                )
+                            )
                         elif isinstance(item, dict):
-                            go_annotations.append(GOAnnotation(
-                                go_id=item.get("go_id", item.get("id", "")),
-                                go_term=item.get("go_term", item.get("name", "")),
-                                namespace=item.get("namespace"),
-                                evidence_code=item.get("evidence"),
-                            ))
+                            go_annotations.append(
+                                GOAnnotation(
+                                    go_id=item.get("go_id", item.get("id", "")),
+                                    go_term=item.get("go_term", item.get("name", "")),
+                                    namespace=item.get("namespace"),
+                                    evidence_code=item.get("evidence"),
+                                )
+                            )
 
         return go_annotations
 
@@ -1890,16 +1958,18 @@ class I5KClient:
 
             tracks = []
             for track_data in response.get("tracks", []):
-                tracks.append(JBrowseTrack(
-                    track_id=track_data.get("label", ""),
-                    label=track_data.get("label", ""),
-                    track_type=track_data.get("type", ""),
-                    store_class=track_data.get("storeClass"),
-                    url_template=track_data.get("urlTemplate"),
-                    category=track_data.get("category"),
-                    key=track_data.get("key"),
-                    metadata=track_data.get("metadata", {}),
-                ))
+                tracks.append(
+                    JBrowseTrack(
+                        track_id=track_data.get("label", ""),
+                        label=track_data.get("label", ""),
+                        track_type=track_data.get("type", ""),
+                        store_class=track_data.get("storeClass"),
+                        url_template=track_data.get("urlTemplate"),
+                        category=track_data.get("category"),
+                        key=track_data.get("key"),
+                        metadata=track_data.get("metadata", {}),
+                    )
+                )
             return tracks
 
         except I5KError:
@@ -1985,17 +2055,21 @@ class I5KClient:
 
             attr_str = ";".join(attrs)
 
-            lines.append("\t".join([
-                feature.seq_id,
-                source,
-                feature.feature_type or "gene",
-                str(feature.start),
-                str(feature.end),
-                score,
-                strand,
-                phase,
-                attr_str,
-            ]))
+            lines.append(
+                "\t".join(
+                    [
+                        feature.seq_id,
+                        source,
+                        feature.feature_type or "gene",
+                        str(feature.start),
+                        str(feature.end),
+                        score,
+                        strand,
+                        phase,
+                        attr_str,
+                    ]
+                )
+            )
 
             # Export child features
             for child in feature.children:
@@ -2006,17 +2080,21 @@ class I5KClient:
                 if child.name:
                     child_attrs.append(f"Name={child.name}")
 
-                lines.append("\t".join([
-                    child.seq_id or feature.seq_id,
-                    source,
-                    child.feature_type or "exon",
-                    str(child.start) if child.start else str(feature.start),
-                    str(child.end) if child.end else str(feature.end),
-                    ".",
-                    child_strand,
-                    child_phase,
-                    ";".join(child_attrs),
-                ]))
+                lines.append(
+                    "\t".join(
+                        [
+                            child.seq_id or feature.seq_id,
+                            source,
+                            child.feature_type or "exon",
+                            str(child.start) if child.start else str(feature.start),
+                            str(child.end) if child.end else str(feature.end),
+                            ".",
+                            child_strand,
+                            child_phase,
+                            ";".join(child_attrs),
+                        ]
+                    )
+                )
 
         return "\n".join(lines)
 
@@ -2043,14 +2121,18 @@ class I5KClient:
             name = feature.name or feature.feature_id
 
             # BED format: chrom, chromStart (0-based), chromEnd, name, score, strand
-            lines.append("\t".join([
-                feature.seq_id,
-                str(feature.start - 1),  # Convert to 0-based
-                str(feature.end),
-                name,
-                str(int(feature.score or 0)),
-                strand,
-            ]))
+            lines.append(
+                "\t".join(
+                    [
+                        feature.seq_id,
+                        str(feature.start - 1),  # Convert to 0-based
+                        str(feature.end),
+                        name,
+                        str(int(feature.score or 0)),
+                        strand,
+                    ]
+                )
+            )
 
         return "\n".join(lines)
 
@@ -2083,7 +2165,7 @@ class I5KClient:
 
                 # Wrap sequence at 60 characters
                 for i in range(0, len(seq), 60):
-                    lines.append(seq[i:i+60])
+                    lines.append(seq[i : i + 60])
 
         return "\n".join(lines)
 
@@ -2117,25 +2199,27 @@ class I5KClient:
                     aspect = ann.aspect or "P"
                     evidence = ann.evidence_code or "IEA"
 
-                    line = "\t".join([
-                        "i5K",  # DB
-                        feature_id,  # DB_Object_ID
-                        feature.symbol or feature.name or feature_id,  # DB_Object_Symbol
-                        "",  # Qualifier
-                        ann.go_id,  # GO_ID
-                        ann.reference or "i5K:ref",  # DB:Reference
-                        evidence,  # Evidence_Code
-                        ann.with_or_from or "",  # With/From
-                        aspect,  # Aspect
-                        "",  # DB_Object_Name
-                        "",  # DB_Object_Synonym
-                        "protein",  # DB_Object_Type
-                        "",  # Taxon
-                        datetime.now().strftime("%Y%m%d"),  # Date
-                        "i5K",  # Assigned_By
-                        "",  # Annotation_Extension
-                        "",  # Gene_Product_Form_ID
-                    ])
+                    line = "\t".join(
+                        [
+                            "i5K",  # DB
+                            feature_id,  # DB_Object_ID
+                            feature.symbol or feature.name or feature_id,  # DB_Object_Symbol
+                            "",  # Qualifier
+                            ann.go_id,  # GO_ID
+                            ann.reference or "i5K:ref",  # DB:Reference
+                            evidence,  # Evidence_Code
+                            ann.with_or_from or "",  # With/From
+                            aspect,  # Aspect
+                            "",  # DB_Object_Name
+                            "",  # DB_Object_Synonym
+                            "protein",  # DB_Object_Type
+                            "",  # Taxon
+                            datetime.now().strftime("%Y%m%d"),  # Date
+                            "i5K",  # Assigned_By
+                            "",  # Annotation_Extension
+                            "",  # Gene_Product_Form_ID
+                        ]
+                    )
                     lines.append(line)
             except I5KError:
                 continue
@@ -2159,21 +2243,30 @@ class I5KClient:
             organisms = self.list_organisms()
 
         headers = [
-            "organism_id", "common_name", "genus", "species",
-            "gene_count", "transcript_count", "sequence_count"
+            "organism_id",
+            "common_name",
+            "genus",
+            "species",
+            "gene_count",
+            "transcript_count",
+            "sequence_count",
         ]
         lines = ["\t".join(headers)]
 
         for org in organisms:
-            lines.append("\t".join([
-                org.organism_id,
-                org.common_name,
-                org.genus or "",
-                org.species or "",
-                str(org.gene_count or ""),
-                str(org.transcript_count or ""),
-                str(org.sequence_count or ""),
-            ]))
+            lines.append(
+                "\t".join(
+                    [
+                        org.organism_id,
+                        org.common_name,
+                        org.genus or "",
+                        org.species or "",
+                        str(org.gene_count or ""),
+                        str(org.transcript_count or ""),
+                        str(org.sequence_count or ""),
+                    ]
+                )
+            )
 
         return "\n".join(lines)
 
@@ -2524,7 +2617,7 @@ class I5KClient:
 
     def export_features_to_gff3(
         self,
-        features: List['Feature'],
+        features: List["Feature"],
     ) -> str:
         """Export features to GFF3 format."""
         lines = [
@@ -2539,17 +2632,21 @@ class I5KClient:
                 if f.name:
                     attrs += f";Name={f.name}"
 
-                lines.append("\t".join([
-                    f.seq_id,
-                    "i5K",
-                    f.feature_type or "feature",
-                    str(f.start),
-                    str(f.end),
-                    str(f.score) if f.score else ".",
-                    strand,
-                    str(f.phase) if f.phase is not None else ".",
-                    attrs,
-                ]))
+                lines.append(
+                    "\t".join(
+                        [
+                            f.seq_id,
+                            "i5K",
+                            f.feature_type or "feature",
+                            str(f.start),
+                            str(f.end),
+                            str(f.score) if f.score else ".",
+                            strand,
+                            str(f.phase) if f.phase is not None else ".",
+                            attrs,
+                        ]
+                    )
+                )
 
         return "\n".join(lines)
 
@@ -2560,8 +2657,7 @@ class I5KClient:
         """Export batch result to JSON."""
         output = result.to_dict()
         output["items"] = [
-            item.to_dict() if hasattr(item, 'to_dict') else item
-            for item in result.successful
+            item.to_dict() if hasattr(item, "to_dict") else item for item in result.successful
         ]
         return json.dumps(output, indent=2, default=str)
 
@@ -2598,6 +2694,7 @@ class I5KClient:
 # Convenience Functions
 # =============================================================================
 
+
 def get_i5k_workspace_client(**kwargs) -> I5KClient:
     """Get a pre-configured i5K Workspace client."""
     return I5KClient(I5KServer.I5K_WORKSPACE, **kwargs)
@@ -2618,7 +2715,7 @@ def create_custom_i5k_client(
     name: str = "Custom i5K Server",
     apollo_path: str = "/apollo",
     jbrowse_path: str = "/jbrowse",
-    **kwargs
+    **kwargs,
 ) -> I5KClient:
     """
     Create a client for a custom i5K/Apollo server.

@@ -50,16 +50,17 @@ Example usage:
     markers = client.search_markers(chromosome="Lcu.2RBY.Chr1")
 """
 
+import hashlib
 import json
 import logging
 import time
-import hashlib
 from collections import defaultdict
-from typing import List, Dict, Optional, Any, Tuple, Union, Set
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
+
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -71,9 +72,11 @@ logger = logging.getLogger(__name__)
 # Configuration
 # =============================================================================
 
+
 @dataclass
 class KnowPulseConfig:
     """Configuration for KnowPulse client."""
+
     base_url: str = "https://knowpulse.usask.ca"
     brapi_path: str = "/brapi/v2"
     web_services_path: str = "/web-services"
@@ -356,6 +359,7 @@ PULSE_BREEDING_INSTITUTIONS = {
 # Data Classes for KnowPulse Responses
 # =============================================================================
 
+
 @dataclass
 class Germplasm:
     """
@@ -363,6 +367,7 @@ class Germplasm:
 
     Represents cultivars, breeding lines, landraces, and other genetic stocks.
     """
+
     germplasmDbId: str
     germplasmName: Optional[str] = None
     accessionNumber: Optional[str] = None
@@ -433,7 +438,12 @@ class Germplasm:
     @property
     def display_name(self) -> str:
         """Return best available display name."""
-        return self.defaultDisplayName or self.germplasmName or self.accessionNumber or self.germplasmDbId
+        return (
+            self.defaultDisplayName
+            or self.germplasmName
+            or self.accessionNumber
+            or self.germplasmDbId
+        )
 
 
 @dataclass
@@ -443,6 +453,7 @@ class GenotypeCall:
 
     Represents a single genotype observation for a marker/variant.
     """
+
     callSetDbId: str
     callSetName: Optional[str] = None
     variantDbId: Optional[str] = None
@@ -481,6 +492,7 @@ class Variant:
 
     Represents SNP, indel, or other variant types.
     """
+
     variantDbId: str
     variantNames: List[str] = field(default_factory=list)
     variantType: Optional[str] = None  # SNP, MNP, INDEL, etc.
@@ -545,6 +557,7 @@ class Phenotype:
 
     Represents a single phenotypic measurement.
     """
+
     observationDbId: str
     observationUnitDbId: Optional[str] = None
     observationUnitName: Optional[str] = None
@@ -597,6 +610,7 @@ class Trait:
 
     Represents an observation variable (trait) with measurement method and scale.
     """
+
     observationVariableDbId: str
     observationVariableName: Optional[str] = None
     observationVariablePUI: Optional[str] = None
@@ -637,6 +651,7 @@ class QTL:
 
     Represents QTL records associated with pulse crop traits.
     """
+
     qtl_id: str
     name: str
     trait: Optional[str] = None
@@ -708,6 +723,7 @@ class Marker:
 
     Represents SSR, SNP, and other marker types used in pulse breeding.
     """
+
     markerDbId: str
     markerName: Optional[str] = None
     synonyms: List[str] = field(default_factory=list)
@@ -766,6 +782,7 @@ class Study:
 
     Represents a phenotyping experiment or breeding trial.
     """
+
     studyDbId: str
     studyName: Optional[str] = None
     studyCode: Optional[str] = None
@@ -817,6 +834,7 @@ class GeneticMap:
 
     Represents published genetic linkage maps for pulse crops.
     """
+
     mapDbId: str
     mapName: Optional[str] = None
     species: Optional[str] = None
@@ -854,6 +872,7 @@ class GeneticMap:
 @dataclass
 class BatchResult:
     """Result of a batch operation with detailed tracking."""
+
     successful: List[Any]
     failed: List[Dict[str, Any]]
     total_requested: int
@@ -863,7 +882,9 @@ class BatchResult:
 
     def to_dict(self) -> Dict[str, Any]:
         return {
-            "successful": [item.to_dict() if hasattr(item, 'to_dict') else item for item in self.successful],
+            "successful": [
+                item.to_dict() if hasattr(item, "to_dict") else item for item in self.successful
+            ],
             "failed": self.failed,
             "total_requested": self.total_requested,
             "total_successful": self.total_successful,
@@ -882,6 +903,7 @@ class BatchResult:
 @dataclass
 class GermplasmProfile:
     """Comprehensive profile of a germplasm accession."""
+
     germplasm: Germplasm
     phenotypes: List[Phenotype]
     genotype_summary: Dict[str, Any]
@@ -903,6 +925,7 @@ class GermplasmProfile:
 @dataclass
 class StudyAnalysis:
     """Analysis results for a study."""
+
     study: Study
     germplasm_count: int
     trait_count: int
@@ -928,6 +951,7 @@ class StudyAnalysis:
 @dataclass
 class TraitCorrelation:
     """Correlation between two traits."""
+
     trait1_id: str
     trait1_name: str
     trait2_id: str
@@ -953,6 +977,7 @@ class TraitCorrelation:
 @dataclass
 class QTLCluster:
     """Cluster of related QTLs."""
+
     cluster_id: str
     chromosome: str
     position_start: float
@@ -976,6 +1001,7 @@ class QTLCluster:
 @dataclass
 class MarkerDensityReport:
     """Marker density analysis for a genetic map."""
+
     map_id: str
     map_name: str
     total_markers: int
@@ -999,6 +1025,7 @@ class MarkerDensityReport:
 @dataclass
 class CrossReference:
     """Cross-reference to external database."""
+
     source_id: str
     source_db: str
     target_id: str
@@ -1020,6 +1047,7 @@ class CrossReference:
 # =============================================================================
 # Rate Limiter and Cache
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter for API requests."""
@@ -1084,38 +1112,46 @@ class ResponseCache:
 # Exception Classes
 # =============================================================================
 
+
 class KnowPulseError(Exception):
     """Base exception for KnowPulse client errors."""
+
     pass
 
 
 class KnowPulseConnectionError(KnowPulseError):
     """Connection error to KnowPulse server."""
+
     pass
 
 
 class KnowPulseAuthenticationError(KnowPulseError):
     """Authentication error with KnowPulse server."""
+
     pass
 
 
 class KnowPulseNotFoundError(KnowPulseError):
     """Resource not found error."""
+
     pass
 
 
 class KnowPulseValidationError(KnowPulseError):
     """Request validation error."""
+
     pass
 
 
 class KnowPulseRateLimitError(KnowPulseError):
     """Rate limit exceeded error."""
+
     pass
 
 
 class KnowPulseServerError(KnowPulseError):
     """Server-side error."""
+
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -1123,12 +1159,14 @@ class KnowPulseServerError(KnowPulseError):
 
 class KnowPulseUnavailableError(KnowPulseError):
     """KnowPulse service is currently unavailable."""
+
     pass
 
 
 # =============================================================================
 # KnowPulse Client
 # =============================================================================
+
 
 class KnowPulseClient:
     """
@@ -1206,11 +1244,13 @@ class KnowPulseClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": "AgBioData-MCP-KnowPulseClient/1.0",
-        })
+        self.session.headers.update(
+            {
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "AgBioData-MCP-KnowPulseClient/1.0",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -1218,7 +1258,9 @@ class KnowPulseClient:
         # Cache
         self.cache = ResponseCache(self.config.cache_ttl) if enable_cache else None
 
-        logger.info(f"Initialized KnowPulse client for {self.config.name} at {self.config.base_url}")
+        logger.info(
+            f"Initialized KnowPulse client for {self.config.name} at {self.config.base_url}"
+        )
 
     def _build_brapi_url(self, endpoint: str) -> str:
         """Build full URL for BrAPI endpoint."""
@@ -1335,7 +1377,9 @@ class KnowPulseClient:
                     error_data = response.json()
                     metadata = error_data.get("metadata", {})
                     status = metadata.get("status", [])
-                    error_msg = "; ".join([s.get("message", "") for s in status if s.get("messageType") == "ERROR"])
+                    error_msg = "; ".join(
+                        [s.get("message", "") for s in status if s.get("messageType") == "ERROR"]
+                    )
                     if not error_msg:
                         error_msg = str(response.text)
                 except Exception:
@@ -2755,11 +2799,13 @@ class KnowPulseClient:
                     **query_params,
                     pageSize=max_per_query,
                 )
-                successful.append({
-                    "query": query_params,
-                    "count": len(results),
-                    "results": results,
-                })
+                successful.append(
+                    {
+                        "query": query_params,
+                        "count": len(results),
+                        "results": results,
+                    }
+                )
             except KnowPulseError as e:
                 failed.append({"query": query_params, "reason": str(e)})
                 errors[query_id] = str(e)
@@ -2798,11 +2844,13 @@ class KnowPulseClient:
                     germplasmDbId=germ_id,
                     pageSize=max_per_germplasm,
                 )
-                successful.append({
-                    "germplasmDbId": germ_id,
-                    "phenotype_count": len(phenotypes),
-                    "phenotypes": phenotypes,
-                })
+                successful.append(
+                    {
+                        "germplasmDbId": germ_id,
+                        "phenotype_count": len(phenotypes),
+                        "phenotypes": phenotypes,
+                    }
+                )
             except KnowPulseError as e:
                 failed.append({"id": germ_id, "reason": str(e)})
                 errors[germ_id] = str(e)
@@ -2836,9 +2884,18 @@ class KnowPulseClient:
             TSV formatted string
         """
         headers = [
-            "GermplasmDbId", "GermplasmName", "AccessionNumber", "Pedigree",
-            "Genus", "Species", "CommonCropName", "InstituteCode",
-            "CountryOfOrigin", "MarketClass", "SeedColor", "GrowthHabit"
+            "GermplasmDbId",
+            "GermplasmName",
+            "AccessionNumber",
+            "Pedigree",
+            "Genus",
+            "Species",
+            "CommonCropName",
+            "InstituteCode",
+            "CountryOfOrigin",
+            "MarketClass",
+            "SeedColor",
+            "GrowthHabit",
         ]
 
         lines = []
@@ -2908,9 +2965,17 @@ class KnowPulseClient:
             TSV formatted string
         """
         headers = [
-            "ObservationDbId", "GermplasmDbId", "GermplasmName", "StudyDbId",
-            "StudyName", "TraitDbId", "TraitName", "Value", "Timestamp",
-            "Season", "Replicate"
+            "ObservationDbId",
+            "GermplasmDbId",
+            "GermplasmName",
+            "StudyDbId",
+            "StudyName",
+            "TraitDbId",
+            "TraitName",
+            "Value",
+            "Timestamp",
+            "Season",
+            "Replicate",
         ]
 
         lines = []
@@ -2993,9 +3058,17 @@ class KnowPulseClient:
             TSV formatted string
         """
         headers = [
-            "MarkerDbId", "MarkerName", "MarkerType", "Species",
-            "Chromosome", "Position", "LinkageGroup", "GeneticPosition",
-            "MapName", "PrimerForward", "PrimerReverse"
+            "MarkerDbId",
+            "MarkerName",
+            "MarkerType",
+            "Species",
+            "Chromosome",
+            "Position",
+            "LinkageGroup",
+            "GeneticPosition",
+            "MapName",
+            "PrimerForward",
+            "PrimerReverse",
         ]
 
         lines = []
@@ -3036,10 +3109,22 @@ class KnowPulseClient:
             TSV formatted string
         """
         headers = [
-            "QTL_ID", "Name", "Trait", "TraitCategory", "Species",
-            "Chromosome", "MapName", "PositionStart", "PositionEnd",
-            "PositionPeak", "LOD", "R_Squared", "MarkerLeft", "MarkerRight",
-            "Population", "PopulationType"
+            "QTL_ID",
+            "Name",
+            "Trait",
+            "TraitCategory",
+            "Species",
+            "Chromosome",
+            "MapName",
+            "PositionStart",
+            "PositionEnd",
+            "PositionPeak",
+            "LOD",
+            "R_Squared",
+            "MarkerLeft",
+            "MarkerRight",
+            "Population",
+            "PopulationType",
         ]
 
         lines = []
@@ -3143,10 +3228,12 @@ class KnowPulseClient:
             phenotypes = []
 
         # Build trait summary
-        trait_summary: Dict[str, Dict[str, Any]] = defaultdict(lambda: {
-            "values": [],
-            "count": 0,
-        })
+        trait_summary: Dict[str, Dict[str, Any]] = defaultdict(
+            lambda: {
+                "values": [],
+                "count": 0,
+            }
+        )
 
         for p in phenotypes:
             if p.observationVariableName and p.value:
@@ -3207,10 +3294,12 @@ class KnowPulseClient:
         # Analyze phenotypes
         germplasm_set: Set[str] = set()
         trait_set: Set[str] = set()
-        phenotype_summary: Dict[str, Dict[str, Any]] = defaultdict(lambda: {
-            "values": [],
-            "germplasm_count": 0,
-        })
+        phenotype_summary: Dict[str, Dict[str, Any]] = defaultdict(
+            lambda: {
+                "values": [],
+                "germplasm_count": 0,
+            }
+        )
 
         for p in phenotypes:
             if p.germplasmDbId:
@@ -3267,10 +3356,7 @@ class KnowPulseClient:
 
         for chromosome, chr_qtls in by_chromosome.items():
             # Sort by position
-            sorted_qtls = sorted(
-                chr_qtls,
-                key=lambda q: q.position_start or q.position_peak or 0
-            )
+            sorted_qtls = sorted(chr_qtls, key=lambda q: q.position_start or q.position_peak or 0)
 
             current_cluster = []
             current_end = 0.0
@@ -3288,12 +3374,9 @@ class KnowPulseClient:
                     if current_cluster:
                         cluster_id += 1
                         cluster_start = min(
-                            q.position_start or q.position_peak or 0
-                            for q in current_cluster
+                            q.position_start or q.position_peak or 0 for q in current_cluster
                         )
-                        cluster_traits = list(set(
-                            q.trait for q in current_cluster if q.trait
-                        ))
+                        cluster_traits = list(set(q.trait for q in current_cluster if q.trait))
                         cluster_markers = []
                         for q in current_cluster:
                             if q.marker_left:
@@ -3301,15 +3384,17 @@ class KnowPulseClient:
                             if q.marker_right:
                                 cluster_markers.append(q.marker_right)
 
-                        clusters.append(QTLCluster(
-                            cluster_id=f"cluster_{cluster_id}",
-                            chromosome=chromosome,
-                            position_start=cluster_start,
-                            position_end=current_end,
-                            qtls=current_cluster,
-                            traits=cluster_traits,
-                            overlapping_markers=list(set(cluster_markers)),
-                        ))
+                        clusters.append(
+                            QTLCluster(
+                                cluster_id=f"cluster_{cluster_id}",
+                                chromosome=chromosome,
+                                position_start=cluster_start,
+                                position_end=current_end,
+                                qtls=current_cluster,
+                                traits=cluster_traits,
+                                overlapping_markers=list(set(cluster_markers)),
+                            )
+                        )
 
                     # Start new cluster
                     current_cluster = [qtl]
@@ -3319,12 +3404,9 @@ class KnowPulseClient:
             if current_cluster:
                 cluster_id += 1
                 cluster_start = min(
-                    q.position_start or q.position_peak or 0
-                    for q in current_cluster
+                    q.position_start or q.position_peak or 0 for q in current_cluster
                 )
-                cluster_traits = list(set(
-                    q.trait for q in current_cluster if q.trait
-                ))
+                cluster_traits = list(set(q.trait for q in current_cluster if q.trait))
                 cluster_markers = []
                 for q in current_cluster:
                     if q.marker_left:
@@ -3332,15 +3414,17 @@ class KnowPulseClient:
                     if q.marker_right:
                         cluster_markers.append(q.marker_right)
 
-                clusters.append(QTLCluster(
-                    cluster_id=f"cluster_{cluster_id}",
-                    chromosome=chromosome,
-                    position_start=cluster_start,
-                    position_end=current_end,
-                    qtls=current_cluster,
-                    traits=cluster_traits,
-                    overlapping_markers=list(set(cluster_markers)),
-                ))
+                clusters.append(
+                    QTLCluster(
+                        cluster_id=f"cluster_{cluster_id}",
+                        chromosome=chromosome,
+                        position_start=cluster_start,
+                        position_end=current_end,
+                        qtls=current_cluster,
+                        traits=cluster_traits,
+                        overlapping_markers=list(set(cluster_markers)),
+                    )
+                )
 
         return clusters
 
@@ -3399,7 +3483,9 @@ class KnowPulseClient:
                         "germplasm1_mean": mean1,
                         "germplasm2_mean": mean2,
                         "difference": mean2 - mean1,
-                        "percent_difference": ((mean2 - mean1) / mean1 * 100) if mean1 != 0 else None,
+                        "percent_difference": (
+                            ((mean2 - mean1) / mean1 * 100) if mean1 != 0 else None
+                        ),
                     }
             except (ValueError, TypeError):
                 trait_comparison[trait] = {
@@ -3442,7 +3528,10 @@ class KnowPulseClient:
             traits = self.get_traits(pageSize=1000)
             trait_id = None
             for t in traits:
-                if t.observationVariableName and trait_name.lower() in t.observationVariableName.lower():
+                if (
+                    t.observationVariableName
+                    and trait_name.lower() in t.observationVariableName.lower()
+                ):
                     trait_id = t.observationVariableDbId
                     break
         except KnowPulseError:
@@ -3604,6 +3693,7 @@ class KnowPulseClient:
 # Convenience Functions
 # =============================================================================
 
+
 def get_knowpulse_client(**kwargs) -> KnowPulseClient:
     """
     Get a pre-configured KnowPulse client.
@@ -3618,9 +3708,7 @@ def get_knowpulse_client(**kwargs) -> KnowPulseClient:
 
 
 def create_custom_knowpulse_client(
-    base_url: str,
-    name: str = "Custom KnowPulse",
-    **kwargs
+    base_url: str, name: str = "Custom KnowPulse", **kwargs
 ) -> KnowPulseClient:
     """
     Create a client for a custom KnowPulse-like server.
@@ -3652,11 +3740,7 @@ def search_lentil_germplasm(query: str, **kwargs) -> List[Germplasm]:
         List of Germplasm objects
     """
     with get_knowpulse_client() as client:
-        return client.search_germplasm(
-            germplasmName=query,
-            commonCropName="lentil",
-            **kwargs
-        )
+        return client.search_germplasm(germplasmName=query, commonCropName="lentil", **kwargs)
 
 
 def search_chickpea_germplasm(query: str, **kwargs) -> List[Germplasm]:
@@ -3671,11 +3755,7 @@ def search_chickpea_germplasm(query: str, **kwargs) -> List[Germplasm]:
         List of Germplasm objects
     """
     with get_knowpulse_client() as client:
-        return client.search_germplasm(
-            germplasmName=query,
-            commonCropName="chickpea",
-            **kwargs
-        )
+        return client.search_germplasm(germplasmName=query, commonCropName="chickpea", **kwargs)
 
 
 def search_pea_germplasm(query: str, **kwargs) -> List[Germplasm]:
@@ -3690,11 +3770,7 @@ def search_pea_germplasm(query: str, **kwargs) -> List[Germplasm]:
         List of Germplasm objects
     """
     with get_knowpulse_client() as client:
-        return client.search_germplasm(
-            germplasmName=query,
-            commonCropName="pea",
-            **kwargs
-        )
+        return client.search_germplasm(germplasmName=query, commonCropName="pea", **kwargs)
 
 
 def get_germplasm_details(germplasm_id: str) -> Germplasm:
@@ -3800,7 +3876,7 @@ def export_germplasm_tsv(
         tsv = client.export_germplasm_to_tsv(germplasm_list)
 
         if output_file:
-            with open(output_file, 'w') as f:
+            with open(output_file, "w") as f:
                 f.write(tsv)
 
         return tsv

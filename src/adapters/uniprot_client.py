@@ -32,15 +32,15 @@ Common Plant Taxonomy IDs:
 - Solanum tuberosum (potato): 4113
 """
 
+import hashlib
 import json
 import logging
 import time
-import hashlib
 from collections import defaultdict
-from typing import List, Dict, Optional, Any, Tuple, Union, Set
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from threading import Lock
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
 from urllib.parse import urlencode
 
 import requests
@@ -121,16 +121,31 @@ EXTENDED_FIELDS = DEFAULT_FIELDS + [
 PLANT_UNIPROT_KEYWORDS = {
     # Stress response
     "Stress response": {"category": "biological_process", "description": "General stress response"},
-    "Drought response": {"category": "biological_process", "description": "Response to water deficit"},
-    "Heat shock": {"category": "biological_process", "description": "Response to elevated temperature"},
+    "Drought response": {
+        "category": "biological_process",
+        "description": "Response to water deficit",
+    },
+    "Heat shock": {
+        "category": "biological_process",
+        "description": "Response to elevated temperature",
+    },
     "Cold shock": {"category": "biological_process", "description": "Response to low temperature"},
     "Salt stress": {"category": "biological_process", "description": "Response to high salinity"},
     "Oxidative stress": {"category": "biological_process", "description": "Response to ROS"},
     # Photosynthesis
-    "Photosynthesis": {"category": "biological_process", "description": "Light-dependent reactions"},
+    "Photosynthesis": {
+        "category": "biological_process",
+        "description": "Light-dependent reactions",
+    },
     "Calvin cycle": {"category": "biological_process", "description": "Carbon fixation"},
-    "Chlorophyll biosynthesis": {"category": "biological_process", "description": "Pigment synthesis"},
-    "Carotenoid biosynthesis": {"category": "biological_process", "description": "Accessory pigment synthesis"},
+    "Chlorophyll biosynthesis": {
+        "category": "biological_process",
+        "description": "Pigment synthesis",
+    },
+    "Carotenoid biosynthesis": {
+        "category": "biological_process",
+        "description": "Accessory pigment synthesis",
+    },
     # Development
     "Seed germination": {"category": "biological_process", "description": "Germination process"},
     "Flowering": {"category": "biological_process", "description": "Floral transition"},
@@ -144,8 +159,14 @@ PLANT_UNIPROT_KEYWORDS = {
     # Hormones
     "Auxin biosynthesis": {"category": "biological_process", "description": "Auxin synthesis"},
     "Gibberellin biosynthesis": {"category": "biological_process", "description": "GA synthesis"},
-    "Ethylene biosynthesis": {"category": "biological_process", "description": "Ethylene synthesis"},
-    "Abscisic acid biosynthesis": {"category": "biological_process", "description": "ABA synthesis"},
+    "Ethylene biosynthesis": {
+        "category": "biological_process",
+        "description": "Ethylene synthesis",
+    },
+    "Abscisic acid biosynthesis": {
+        "category": "biological_process",
+        "description": "ABA synthesis",
+    },
     "Jasmonic acid biosynthesis": {"category": "biological_process", "description": "JA synthesis"},
     # Localization
     "Chloroplast": {"category": "cellular_component", "description": "Located in chloroplast"},
@@ -153,45 +174,132 @@ PLANT_UNIPROT_KEYWORDS = {
     "Nucleus": {"category": "cellular_component", "description": "Located in nucleus"},
     "Cell wall": {"category": "cellular_component", "description": "Located in cell wall"},
     "Vacuole": {"category": "cellular_component", "description": "Located in vacuole"},
-    "Plasma membrane": {"category": "cellular_component", "description": "Located in plasma membrane"},
+    "Plasma membrane": {
+        "category": "cellular_component",
+        "description": "Located in plasma membrane",
+    },
 }
 
 # Important plant protein families
 PLANT_PROTEIN_FAMILIES = {
     # Transcription factors
-    "MYB": {"type": "transcription_factor", "description": "MYB transcription factor family", "domains": ["Myb_DNA-binding"]},
-    "bHLH": {"type": "transcription_factor", "description": "Basic helix-loop-helix family", "domains": ["HLH"]},
-    "WRKY": {"type": "transcription_factor", "description": "WRKY transcription factor family", "domains": ["WRKY"]},
+    "MYB": {
+        "type": "transcription_factor",
+        "description": "MYB transcription factor family",
+        "domains": ["Myb_DNA-binding"],
+    },
+    "bHLH": {
+        "type": "transcription_factor",
+        "description": "Basic helix-loop-helix family",
+        "domains": ["HLH"],
+    },
+    "WRKY": {
+        "type": "transcription_factor",
+        "description": "WRKY transcription factor family",
+        "domains": ["WRKY"],
+    },
     "NAC": {"type": "transcription_factor", "description": "NAC domain family", "domains": ["NAM"]},
-    "AP2/ERF": {"type": "transcription_factor", "description": "AP2/ERF family", "domains": ["AP2"]},
-    "bZIP": {"type": "transcription_factor", "description": "Basic leucine zipper family", "domains": ["bZIP_1", "bZIP_2"]},
-    "MADS-box": {"type": "transcription_factor", "description": "MADS-box family", "domains": ["SRF-TF", "K-box"]},
-    "HD-Zip": {"type": "transcription_factor", "description": "Homeodomain-leucine zipper", "domains": ["Homeobox", "Leucine zipper"]},
+    "AP2/ERF": {
+        "type": "transcription_factor",
+        "description": "AP2/ERF family",
+        "domains": ["AP2"],
+    },
+    "bZIP": {
+        "type": "transcription_factor",
+        "description": "Basic leucine zipper family",
+        "domains": ["bZIP_1", "bZIP_2"],
+    },
+    "MADS-box": {
+        "type": "transcription_factor",
+        "description": "MADS-box family",
+        "domains": ["SRF-TF", "K-box"],
+    },
+    "HD-Zip": {
+        "type": "transcription_factor",
+        "description": "Homeodomain-leucine zipper",
+        "domains": ["Homeobox", "Leucine zipper"],
+    },
     "TCP": {"type": "transcription_factor", "description": "TCP family", "domains": ["TCP"]},
     "GRAS": {"type": "transcription_factor", "description": "GRAS family", "domains": ["GRAS"]},
     # Kinases
     "RLK": {"type": "kinase", "description": "Receptor-like kinase", "domains": ["Pkinase", "LRR"]},
-    "MAPK": {"type": "kinase", "description": "Mitogen-activated protein kinase", "domains": ["Pkinase"]},
-    "CDPK": {"type": "kinase", "description": "Calcium-dependent protein kinase", "domains": ["Pkinase", "EF-hand"]},
+    "MAPK": {
+        "type": "kinase",
+        "description": "Mitogen-activated protein kinase",
+        "domains": ["Pkinase"],
+    },
+    "CDPK": {
+        "type": "kinase",
+        "description": "Calcium-dependent protein kinase",
+        "domains": ["Pkinase", "EF-hand"],
+    },
     "SnRK": {"type": "kinase", "description": "SNF1-related kinase", "domains": ["Pkinase", "KA1"]},
     # Resistance
-    "NBS-LRR": {"type": "resistance", "description": "NBS-LRR resistance proteins", "domains": ["NB-ARC", "LRR"]},
-    "TIR-NBS-LRR": {"type": "resistance", "description": "TIR-NBS-LRR proteins", "domains": ["TIR", "NB-ARC", "LRR"]},
-    "CC-NBS-LRR": {"type": "resistance", "description": "CC-NBS-LRR proteins", "domains": ["Rx_N", "NB-ARC", "LRR"]},
+    "NBS-LRR": {
+        "type": "resistance",
+        "description": "NBS-LRR resistance proteins",
+        "domains": ["NB-ARC", "LRR"],
+    },
+    "TIR-NBS-LRR": {
+        "type": "resistance",
+        "description": "TIR-NBS-LRR proteins",
+        "domains": ["TIR", "NB-ARC", "LRR"],
+    },
+    "CC-NBS-LRR": {
+        "type": "resistance",
+        "description": "CC-NBS-LRR proteins",
+        "domains": ["Rx_N", "NB-ARC", "LRR"],
+    },
     # Stress proteins
-    "HSP70": {"type": "chaperone", "description": "Heat shock protein 70 family", "domains": ["HSP70"]},
-    "HSP90": {"type": "chaperone", "description": "Heat shock protein 90 family", "domains": ["HATPase_c", "HSP90"]},
-    "LEA": {"type": "stress", "description": "Late embryogenesis abundant proteins", "domains": ["LEA"]},
+    "HSP70": {
+        "type": "chaperone",
+        "description": "Heat shock protein 70 family",
+        "domains": ["HSP70"],
+    },
+    "HSP90": {
+        "type": "chaperone",
+        "description": "Heat shock protein 90 family",
+        "domains": ["HATPase_c", "HSP90"],
+    },
+    "LEA": {
+        "type": "stress",
+        "description": "Late embryogenesis abundant proteins",
+        "domains": ["LEA"],
+    },
     "Dehydrin": {"type": "stress", "description": "Dehydrin family", "domains": ["Dehydrin"]},
     # Transporters
-    "ABC": {"type": "transporter", "description": "ABC transporter family", "domains": ["ABC_tran", "ABC_membrane"]},
-    "MFS": {"type": "transporter", "description": "Major facilitator superfamily", "domains": ["MFS_1"]},
-    "MATE": {"type": "transporter", "description": "MATE family efflux transporter", "domains": ["MatE"]},
-    "NRT": {"type": "transporter", "description": "Nitrate transporter", "domains": ["MFS_1", "NNP"]},
+    "ABC": {
+        "type": "transporter",
+        "description": "ABC transporter family",
+        "domains": ["ABC_tran", "ABC_membrane"],
+    },
+    "MFS": {
+        "type": "transporter",
+        "description": "Major facilitator superfamily",
+        "domains": ["MFS_1"],
+    },
+    "MATE": {
+        "type": "transporter",
+        "description": "MATE family efflux transporter",
+        "domains": ["MatE"],
+    },
+    "NRT": {
+        "type": "transporter",
+        "description": "Nitrate transporter",
+        "domains": ["MFS_1", "NNP"],
+    },
     # Enzymes
     "P450": {"type": "enzyme", "description": "Cytochrome P450 family", "domains": ["p450"]},
-    "GT": {"type": "enzyme", "description": "Glycosyltransferase family", "domains": ["Glycos_transf"]},
-    "GST": {"type": "enzyme", "description": "Glutathione S-transferase", "domains": ["GST_N", "GST_C"]},
+    "GT": {
+        "type": "enzyme",
+        "description": "Glycosyltransferase family",
+        "domains": ["Glycos_transf"],
+    },
+    "GST": {
+        "type": "enzyme",
+        "description": "Glutathione S-transferase",
+        "domains": ["GST_N", "GST_C"],
+    },
     "POD": {"type": "enzyme", "description": "Peroxidase family", "domains": ["Peroxidase"]},
 }
 
@@ -212,7 +320,10 @@ PLANT_GO_TERMS = {
     "GO:0045087": {"name": "innate immune response", "namespace": "biological_process"},
     "GO:0006952": {"name": "defense response", "namespace": "biological_process"},
     # Molecular functions
-    "GO:0003700": {"name": "DNA-binding transcription factor activity", "namespace": "molecular_function"},
+    "GO:0003700": {
+        "name": "DNA-binding transcription factor activity",
+        "namespace": "molecular_function",
+    },
     "GO:0004672": {"name": "protein kinase activity", "namespace": "molecular_function"},
     "GO:0016491": {"name": "oxidoreductase activity", "namespace": "molecular_function"},
     "GO:0016740": {"name": "transferase activity", "namespace": "molecular_function"},
@@ -289,7 +400,10 @@ GO_EVIDENCE_CODES = {
     "HTP": {"name": "Inferred from High Throughput Experiment", "category": "experimental"},
     "HDA": {"name": "Inferred from High Throughput Direct Assay", "category": "experimental"},
     "HMP": {"name": "Inferred from High Throughput Mutant Phenotype", "category": "experimental"},
-    "HGI": {"name": "Inferred from High Throughput Genetic Interaction", "category": "experimental"},
+    "HGI": {
+        "name": "Inferred from High Throughput Genetic Interaction",
+        "category": "experimental",
+    },
     "HEP": {"name": "Inferred from High Throughput Expression Pattern", "category": "experimental"},
     "ISS": {"name": "Inferred from Sequence or structural Similarity", "category": "computational"},
     "ISO": {"name": "Inferred from Sequence Orthology", "category": "computational"},
@@ -313,9 +427,11 @@ GO_EVIDENCE_CODES = {
 # Configuration
 # =============================================================================
 
+
 @dataclass
 class UniProtConfig:
     """Configuration for UniProt REST API client."""
+
     base_url: str = UNIPROT_BASE_URL
     rate_limit: float = 10.0  # requests per second
     cache_ttl: int = 300  # cache TTL in seconds (5 minutes)
@@ -330,9 +446,11 @@ class UniProtConfig:
 # Data Classes for Results
 # =============================================================================
 
+
 @dataclass
 class GOTerm:
     """Gene Ontology term associated with a protein."""
+
     go_id: str
     term: str
     aspect: Optional[str] = None  # P=Process, F=Function, C=Component
@@ -359,6 +477,7 @@ class GOTerm:
 @dataclass
 class PathwayInfo:
     """Pathway information from cross-references."""
+
     database: str  # Reactome, KEGG, etc.
     pathway_id: str
     pathway_name: Optional[str] = None
@@ -374,6 +493,7 @@ class PathwayInfo:
 @dataclass
 class ProteinInfo:
     """Protein information from UniProt."""
+
     accession: str
     entry_name: Optional[str] = None
     protein_name: Optional[str] = None
@@ -416,6 +536,7 @@ class ProteinInfo:
 @dataclass
 class SearchResult:
     """Search result summary from UniProt."""
+
     accession: str
     entry_name: Optional[str] = None
     protein_name: Optional[str] = None
@@ -441,6 +562,7 @@ class SearchResult:
 @dataclass
 class ProteinFeature:
     """Protein sequence feature annotation."""
+
     feature_type: str  # DOMAIN, BINDING, ACTIVE_SITE, PTM, etc.
     feature_id: Optional[str] = None
     description: Optional[str] = None
@@ -466,6 +588,7 @@ class ProteinFeature:
 @dataclass
 class CrossReference:
     """External database cross-reference."""
+
     database: str
     identifier: str
     properties: Dict[str, Any] = field(default_factory=dict)
@@ -483,6 +606,7 @@ class CrossReference:
 @dataclass
 class StructureInfo:
     """3D structure information."""
+
     database: str  # PDB, AlphaFoldDB, etc.
     structure_id: str
     method: Optional[str] = None  # X-ray, NMR, etc.
@@ -506,6 +630,7 @@ class StructureInfo:
 @dataclass
 class DiseaseAssociation:
     """Disease association information."""
+
     disease_id: Optional[str] = None
     disease_name: Optional[str] = None
     description: Optional[str] = None
@@ -523,6 +648,7 @@ class DiseaseAssociation:
 @dataclass
 class ProteinVariant:
     """Protein sequence variant."""
+
     variant_id: Optional[str] = None
     position: Optional[int] = None
     original: Optional[str] = None
@@ -546,6 +672,7 @@ class ProteinVariant:
 @dataclass
 class PublicationRef:
     """Publication reference."""
+
     pubmed_id: Optional[str] = None
     doi: Optional[str] = None
     title: Optional[str] = None
@@ -567,6 +694,7 @@ class PublicationRef:
 @dataclass
 class IsoformInfo:
     """Protein isoform information."""
+
     isoform_id: str
     name: Optional[str] = None
     sequence_status: Optional[str] = None
@@ -586,6 +714,7 @@ class IsoformInfo:
 @dataclass
 class TaxonomyInfo:
     """Taxonomy information."""
+
     taxon_id: int
     scientific_name: str
     common_name: Optional[str] = None
@@ -605,6 +734,7 @@ class TaxonomyInfo:
 @dataclass
 class ProteomeInfo:
     """Proteome information."""
+
     proteome_id: str
     organism_name: str
     taxonomy_id: int
@@ -626,6 +756,7 @@ class ProteomeInfo:
 @dataclass
 class BatchResult:
     """Result from a batch query operation with detailed tracking."""
+
     successful: List[Any] = field(default_factory=list)
     failed: List[Dict[str, Any]] = field(default_factory=list)
     total_requested: int = 0
@@ -654,6 +785,7 @@ class BatchResult:
 @dataclass
 class ProteinFamilyAnalysis:
     """Analysis of protein family membership."""
+
     accession: str
     protein_name: Optional[str] = None
     families: List[str] = field(default_factory=list)
@@ -677,6 +809,7 @@ class ProteinFamilyAnalysis:
 @dataclass
 class FunctionalEnrichment:
     """Functional enrichment analysis results."""
+
     term_id: str
     term_name: str
     namespace: str  # GO, KEGG, Reactome
@@ -702,6 +835,7 @@ class FunctionalEnrichment:
 @dataclass
 class OrthologGroup:
     """Ortholog group across species."""
+
     reference_accession: str
     reference_organism: Optional[str] = None
     orthologs: List[Dict[str, Any]] = field(default_factory=list)
@@ -721,6 +855,7 @@ class OrthologGroup:
 @dataclass
 class ProteinComparison:
     """Comparison between two proteins."""
+
     protein1_accession: str
     protein2_accession: str
     protein1_name: Optional[str] = None
@@ -754,6 +889,7 @@ class ProteinComparison:
 @dataclass
 class SubcellularProfile:
     """Subcellular localization profile."""
+
     accession: str
     protein_name: Optional[str] = None
     primary_location: Optional[str] = None
@@ -780,34 +916,41 @@ class SubcellularProfile:
 # Exceptions
 # =============================================================================
 
+
 class UniProtError(Exception):
     """Base exception for UniProt client errors."""
+
     pass
 
 
 class UniProtConnectionError(UniProtError):
     """Connection error to UniProt servers."""
+
     pass
 
 
 class UniProtQueryError(UniProtError):
     """Query execution error."""
+
     pass
 
 
 class UniProtRateLimitError(UniProtError):
     """Rate limit exceeded."""
+
     pass
 
 
 class UniProtNotFoundError(UniProtError):
     """Resource not found."""
+
     pass
 
 
 # =============================================================================
 # Rate Limiter and Cache
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter."""
@@ -872,8 +1015,7 @@ class ResponseCache:
         with self.lock:
             now = datetime.now()
             expired_keys = [
-                k for k, (_, ts) in self.cache.items()
-                if now - ts >= timedelta(seconds=self.ttl)
+                k for k, (_, ts) in self.cache.items() if now - ts >= timedelta(seconds=self.ttl)
             ]
             for k in expired_keys:
                 del self.cache[k]
@@ -887,6 +1029,7 @@ class ResponseCache:
 # =============================================================================
 # UniProt REST API Client
 # =============================================================================
+
 
 class UniProtClient:
     """
@@ -950,10 +1093,12 @@ class UniProtClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "User-Agent": "AgBioData-MCP-UniProtClient/1.0",
-            "Accept": "application/json",
-        })
+        self.session.headers.update(
+            {
+                "User-Agent": "AgBioData-MCP-UniProtClient/1.0",
+                "Accept": "application/json",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -961,9 +1106,7 @@ class UniProtClient:
         # Cache
         self.cache = ResponseCache(self.config.cache_ttl) if enable_cache else None
 
-        logger.info(
-            f"Initialized UniProt client (rate limit: {self.config.rate_limit} req/sec)"
-        )
+        logger.info(f"Initialized UniProt client (rate limit: {self.config.rate_limit} req/sec)")
 
     def _make_request(
         self,
@@ -1210,11 +1353,13 @@ class UniProtClient:
                         pass  # Could extract evidence code
 
                 if go_id:
-                    go_terms.append(GOTerm(
-                        go_id=go_id,
-                        term=term,
-                        aspect=aspect,
-                    ))
+                    go_terms.append(
+                        GOTerm(
+                            go_id=go_id,
+                            term=term,
+                            aspect=aspect,
+                        )
+                    )
 
         # Extract pathways (Reactome, KEGG)
         pathways = []
@@ -1229,11 +1374,13 @@ class UniProtClient:
                         pathway_name = prop.get("value")
 
                 if pathway_id:
-                    pathways.append(PathwayInfo(
-                        database=db,
-                        pathway_id=pathway_id,
-                        pathway_name=pathway_name,
-                    ))
+                    pathways.append(
+                        PathwayInfo(
+                            database=db,
+                            pathway_id=pathway_id,
+                            pathway_name=pathway_name,
+                        )
+                    )
 
         # Extract keywords
         keywords = []
@@ -1668,16 +1815,26 @@ class UniProtClient:
             start = location.get("start", {}).get("value")
             end = location.get("end", {}).get("value")
 
-            features.append(ProteinFeature(
-                feature_type=feat_type,
-                feature_id=feat.get("featureId"),
-                description=feat.get("description"),
-                start=start,
-                end=end,
-                original_sequence=feat.get("alternativeSequence", {}).get("originalSequence"),
-                variant_sequence=feat.get("alternativeSequence", {}).get("alternativeSequences", [None])[0] if feat.get("alternativeSequence") else None,
-                evidence=feat.get("evidences", [{}])[0].get("code") if feat.get("evidences") else None,
-            ))
+            features.append(
+                ProteinFeature(
+                    feature_type=feat_type,
+                    feature_id=feat.get("featureId"),
+                    description=feat.get("description"),
+                    start=start,
+                    end=end,
+                    original_sequence=feat.get("alternativeSequence", {}).get("originalSequence"),
+                    variant_sequence=(
+                        feat.get("alternativeSequence", {}).get("alternativeSequences", [None])[0]
+                        if feat.get("alternativeSequence")
+                        else None
+                    ),
+                    evidence=(
+                        feat.get("evidences", [{}])[0].get("code")
+                        if feat.get("evidences")
+                        else None
+                    ),
+                )
+            )
 
         return features
 
@@ -1715,10 +1872,10 @@ class UniProtClient:
         Returns:
             List of PTM ProteinFeature objects
         """
-        return self.get_protein_features(accession, [
-            "MOD_RES", "LIPID", "CARBOHYD", "DISULFID",
-            "CROSSLNK", "SIGNAL", "TRANSIT", "PROPEP"
-        ])
+        return self.get_protein_features(
+            accession,
+            ["MOD_RES", "LIPID", "CARBOHYD", "DISULFID", "CROSSLNK", "SIGNAL", "TRANSIT", "PROPEP"],
+        )
 
     def get_secondary_structure(self, accession: str) -> List[ProteinFeature]:
         """
@@ -1765,12 +1922,14 @@ class UniProtClient:
             for prop in xref.get("properties", []):
                 properties[prop.get("key", "")] = prop.get("value", "")
 
-            xrefs.append(CrossReference(
-                database=db,
-                identifier=xref.get("id", ""),
-                properties=properties,
-                isoform_id=xref.get("isoformId"),
-            ))
+            xrefs.append(
+                CrossReference(
+                    database=db,
+                    identifier=xref.get("id", ""),
+                    properties=properties,
+                    isoform_id=xref.get("isoformId"),
+                )
+            )
 
         return xrefs
 
@@ -1863,15 +2022,17 @@ class UniProtClient:
                     except (ValueError, IndexError):
                         pass
 
-                structures.append(StructureInfo(
-                    database=xref.database,
-                    structure_id=xref.identifier,
-                    method=method,
-                    resolution=resolution,
-                    chains=chains,
-                    start=start,
-                    end=end,
-                ))
+                structures.append(
+                    StructureInfo(
+                        database=xref.database,
+                        structure_id=xref.identifier,
+                        method=method,
+                        resolution=resolution,
+                        chains=chains,
+                        start=start,
+                        end=end,
+                    )
+                )
 
         return structures
 
@@ -1912,13 +2073,15 @@ class UniProtClient:
 
         variants = []
         for feat in features:
-            variants.append(ProteinVariant(
-                variant_id=feat.feature_id,
-                position=feat.start,
-                original=feat.original_sequence,
-                variation=feat.variant_sequence,
-                description=feat.description,
-            ))
+            variants.append(
+                ProteinVariant(
+                    variant_id=feat.feature_id,
+                    position=feat.start,
+                    original=feat.original_sequence,
+                    variation=feat.variant_sequence,
+                    description=feat.description,
+                )
+            )
 
         return variants
 
@@ -1938,12 +2101,18 @@ class UniProtClient:
         for comment in result.get("comments", []):
             if comment.get("commentType") == "DISEASE":
                 disease = comment.get("disease", {})
-                diseases.append(DiseaseAssociation(
-                    disease_id=disease.get("diseaseId"),
-                    disease_name=disease.get("description"),
-                    description=comment.get("note"),
-                    evidence=disease.get("evidences", [{}])[0].get("code") if disease.get("evidences") else None,
-                ))
+                diseases.append(
+                    DiseaseAssociation(
+                        disease_id=disease.get("diseaseId"),
+                        disease_name=disease.get("description"),
+                        description=comment.get("note"),
+                        evidence=(
+                            disease.get("evidences", [{}])[0].get("code")
+                            if disease.get("evidences")
+                            else None
+                        ),
+                    )
+                )
 
         return diseases
 
@@ -1981,14 +2150,16 @@ class UniProtClient:
             for author in citation.get("authors", []):
                 authors.append(author)
 
-            publications.append(PublicationRef(
-                pubmed_id=pubmed_id,
-                doi=doi,
-                title=citation.get("title"),
-                authors=authors,
-                journal=citation.get("journal"),
-                year=citation.get("publicationDate"),
-            ))
+            publications.append(
+                PublicationRef(
+                    pubmed_id=pubmed_id,
+                    doi=doi,
+                    title=citation.get("title"),
+                    authors=authors,
+                    journal=citation.get("journal"),
+                    year=citation.get("publicationDate"),
+                )
+            )
 
         return publications
 
@@ -2012,13 +2183,15 @@ class UniProtClient:
         for comment in result.get("comments", []):
             if comment.get("commentType") == "ALTERNATIVE PRODUCTS":
                 for event in comment.get("isoforms", []):
-                    isoforms.append(IsoformInfo(
-                        isoform_id=event.get("isoformIds", [""])[0],
-                        name=event.get("name", {}).get("value"),
-                        sequence_status=event.get("isoformSequenceStatus"),
-                        is_canonical=event.get("isoformSequenceStatus") == "Displayed",
-                        note=event.get("note", {}).get("value") if event.get("note") else None,
-                    ))
+                    isoforms.append(
+                        IsoformInfo(
+                            isoform_id=event.get("isoformIds", [""])[0],
+                            name=event.get("name", {}).get("value"),
+                            sequence_status=event.get("isoformSequenceStatus"),
+                            is_canonical=event.get("isoformSequenceStatus") == "Displayed",
+                            note=event.get("note", {}).get("value") if event.get("note") else None,
+                        )
+                    )
 
         return isoforms
 
@@ -2095,12 +2268,14 @@ class UniProtClient:
 
         taxa = []
         for entry in result.get("results", []):
-            taxa.append(TaxonomyInfo(
-                taxon_id=entry.get("taxonId", 0),
-                scientific_name=entry.get("scientificName", ""),
-                common_name=entry.get("commonName"),
-                rank=entry.get("rank"),
-            ))
+            taxa.append(
+                TaxonomyInfo(
+                    taxon_id=entry.get("taxonId", 0),
+                    scientific_name=entry.get("scientificName", ""),
+                    common_name=entry.get("commonName"),
+                    rank=entry.get("rank"),
+                )
+            )
 
         return taxa
 
@@ -2166,13 +2341,15 @@ class UniProtClient:
 
         proteomes = []
         for entry in result.get("results", []):
-            proteomes.append(ProteomeInfo(
-                proteome_id=entry.get("id", ""),
-                organism_name=entry.get("taxonomy", {}).get("scientificName", ""),
-                taxonomy_id=entry.get("taxonomy", {}).get("taxonId", 0),
-                protein_count=entry.get("proteinCount"),
-                is_reference=entry.get("isReferenceProteome", False),
-            ))
+            proteomes.append(
+                ProteomeInfo(
+                    proteome_id=entry.get("id", ""),
+                    organism_name=entry.get("taxonomy", {}).get("scientificName", ""),
+                    taxonomy_id=entry.get("taxonomy", {}).get("taxonId", 0),
+                    protein_count=entry.get("proteinCount"),
+                    is_reference=entry.get("isReferenceProteome", False),
+                )
+            )
 
         return proteomes
 
@@ -2516,25 +2693,19 @@ class UniProtClient:
                 protein = self.get_protein(acc)
                 result.successful.append(protein.to_dict())
             except UniProtNotFoundError:
-                result.failed.append({
-                    "accession": acc,
-                    "error": "Protein not found",
-                    "error_type": "NotFoundError"
-                })
+                result.failed.append(
+                    {"accession": acc, "error": "Protein not found", "error_type": "NotFoundError"}
+                )
                 errors_by_type["NotFoundError"] += 1
             except UniProtError as e:
-                result.failed.append({
-                    "accession": acc,
-                    "error": str(e),
-                    "error_type": type(e).__name__
-                })
+                result.failed.append(
+                    {"accession": acc, "error": str(e), "error_type": type(e).__name__}
+                )
                 errors_by_type[type(e).__name__] += 1
             except Exception as e:
-                result.failed.append({
-                    "accession": acc,
-                    "error": str(e),
-                    "error_type": type(e).__name__
-                })
+                result.failed.append(
+                    {"accession": acc, "error": str(e), "error_type": type(e).__name__}
+                )
                 errors_by_type[type(e).__name__] += 1
 
         result.errors_by_type = dict(errors_by_type)
@@ -2576,7 +2747,7 @@ class UniProtClient:
                 # Wrap sequence at 60 characters
                 seq = protein.sequence
                 for i in range(0, len(seq), 60):
-                    lines.append(seq[i:i+60])
+                    lines.append(seq[i : i + 60])
 
         return "\n".join(lines)
 
@@ -2599,9 +2770,17 @@ class UniProtClient:
 
         if include_header:
             headers = [
-                "accession", "entry_name", "protein_name", "gene_names",
-                "organism_name", "organism_id", "length", "reviewed",
-                "function", "subcellular_location", "keywords"
+                "accession",
+                "entry_name",
+                "protein_name",
+                "gene_names",
+                "organism_name",
+                "organism_id",
+                "length",
+                "reviewed",
+                "function",
+                "subcellular_location",
+                "keywords",
             ]
             lines.append("\t".join(headers))
 
@@ -2677,7 +2856,9 @@ class UniProtClient:
                 # GAF 2.2 columns
                 db = "UniProtKB"
                 db_object_id = protein.accession
-                db_object_symbol = protein.gene_names[0] if protein.gene_names else protein.accession
+                db_object_symbol = (
+                    protein.gene_names[0] if protein.gene_names else protein.accession
+                )
                 qualifier = ""
                 go_id = go.go_id
                 db_ref = f"UniProtKB:{protein.accession}"
@@ -2685,18 +2866,35 @@ class UniProtClient:
                 with_from = ""
                 aspect = go.aspect or ""
                 db_object_name = protein.protein_name or ""
-                db_object_synonym = "|".join(protein.gene_names[1:]) if len(protein.gene_names) > 1 else ""
+                db_object_synonym = (
+                    "|".join(protein.gene_names[1:]) if len(protein.gene_names) > 1 else ""
+                )
                 db_object_type = "protein"
                 taxon = f"taxon:{protein.organism_id}" if protein.organism_id else ""
                 date = datetime.now().strftime("%Y%m%d")
                 assigned_by = "UniProtKB"
 
-                gaf_line = "\t".join([
-                    db, db_object_id, db_object_symbol, qualifier, go_id,
-                    db_ref, evidence_code, with_from, aspect, db_object_name,
-                    db_object_synonym, db_object_type, taxon, date, assigned_by,
-                    "", ""  # Annotation extension and gene product form ID
-                ])
+                gaf_line = "\t".join(
+                    [
+                        db,
+                        db_object_id,
+                        db_object_symbol,
+                        qualifier,
+                        go_id,
+                        db_ref,
+                        evidence_code,
+                        with_from,
+                        aspect,
+                        db_object_name,
+                        db_object_synonym,
+                        db_object_type,
+                        taxon,
+                        date,
+                        assigned_by,
+                        "",
+                        "",  # Annotation extension and gene product form ID
+                    ]
+                )
                 lines.append(gaf_line)
 
         return "\n".join(lines)
@@ -2718,7 +2916,9 @@ class UniProtClient:
         """
         lines = []
         lines.append("##gff-version 3")
-        lines.append(f"##sequence-region {accession} 1 {max(f.end or 0 for f in features) if features else 1}")
+        lines.append(
+            f"##sequence-region {accession} 1 {max(f.end or 0 for f in features) if features else 1}"
+        )
 
         for i, feat in enumerate(features):
             if feat.start and feat.end:
@@ -2729,17 +2929,19 @@ class UniProtClient:
                     desc_clean = feat.description.replace(";", ",").replace("=", "-")
                     attributes.append(f"description={desc_clean}")
 
-                line = "\t".join([
-                    accession,
-                    "UniProtKB",
-                    feat.feature_type,
-                    str(feat.start),
-                    str(feat.end),
-                    ".",
-                    ".",
-                    ".",
-                    ";".join(attributes)
-                ])
+                line = "\t".join(
+                    [
+                        accession,
+                        "UniProtKB",
+                        feat.feature_type,
+                        str(feat.start),
+                        str(feat.end),
+                        ".",
+                        ".",
+                        ".",
+                        ";".join(attributes),
+                    ]
+                )
                 lines.append(line)
 
         return "\n".join(lines)
@@ -2856,12 +3058,9 @@ class UniProtClient:
             List of FunctionalEnrichment results sorted by count
         """
         # Count term occurrences
-        term_counts: Dict[str, Dict[str, Any]] = defaultdict(lambda: {
-            "name": "",
-            "namespace": namespace,
-            "count": 0,
-            "proteins": []
-        })
+        term_counts: Dict[str, Dict[str, Any]] = defaultdict(
+            lambda: {"name": "", "namespace": namespace, "count": 0, "proteins": []}
+        )
 
         for acc in accessions:
             try:
@@ -2889,14 +3088,16 @@ class UniProtClient:
         enrichments = []
 
         for term_id, data in term_counts.items():
-            enrichments.append(FunctionalEnrichment(
-                term_id=term_id,
-                term_name=data["name"],
-                namespace=data["namespace"],
-                count=data["count"],
-                percentage=(data["count"] / total_proteins * 100) if total_proteins > 0 else 0,
-                proteins=data["proteins"],
-            ))
+            enrichments.append(
+                FunctionalEnrichment(
+                    term_id=term_id,
+                    term_name=data["name"],
+                    namespace=data["namespace"],
+                    count=data["count"],
+                    percentage=(data["count"] / total_proteins * 100) if total_proteins > 0 else 0,
+                    proteins=data["proteins"],
+                )
+            )
 
         # Sort by count
         enrichments.sort(key=lambda x: x.count, reverse=True)
@@ -3072,8 +3273,9 @@ class UniProtClient:
             Dictionary of keywords
         """
         if category:
-            return {k: v for k, v in PLANT_UNIPROT_KEYWORDS.items()
-                    if v.get("category") == category}
+            return {
+                k: v for k, v in PLANT_UNIPROT_KEYWORDS.items() if v.get("category") == category
+            }
         return PLANT_UNIPROT_KEYWORDS
 
     def get_plant_go_terms(self, namespace: Optional[str] = None) -> Dict[str, Dict[str, str]]:
@@ -3087,8 +3289,7 @@ class UniProtClient:
             Dictionary of GO terms
         """
         if namespace:
-            return {k: v for k, v in PLANT_GO_TERMS.items()
-                    if v.get("namespace") == namespace}
+            return {k: v for k, v in PLANT_GO_TERMS.items() if v.get("namespace") == namespace}
         return PLANT_GO_TERMS
 
     def get_protein_families(self, family_type: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
@@ -3102,8 +3303,7 @@ class UniProtClient:
             Dictionary of protein families
         """
         if family_type:
-            return {k: v for k, v in PLANT_PROTEIN_FAMILIES.items()
-                    if v.get("type") == family_type}
+            return {k: v for k, v in PLANT_PROTEIN_FAMILIES.items() if v.get("type") == family_type}
         return PLANT_PROTEIN_FAMILIES
 
     # =========================================================================
@@ -3154,6 +3354,7 @@ class UniProtClient:
 # =============================================================================
 # Convenience Functions
 # =============================================================================
+
 
 def get_uniprot_client(**kwargs) -> UniProtClient:
     """

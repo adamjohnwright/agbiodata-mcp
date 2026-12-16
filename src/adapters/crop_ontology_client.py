@@ -59,15 +59,15 @@ Example usage:
     ontologies = client.get_ontology_list()
 """
 
+import hashlib
 import json
 import logging
 import time
-import hashlib
-from typing import List, Dict, Optional, Any, Tuple
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
+from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -80,9 +80,11 @@ logger = logging.getLogger(__name__)
 # Configuration
 # =============================================================================
 
+
 @dataclass
 class CropOntologyConfig:
     """Configuration for Crop Ontology client."""
+
     base_url: str = "https://cropontology.org"
     brapi_path: str = "/brapi/v1"
     rate_limit: float = 5.0  # requests per second (conservative for public API)
@@ -137,9 +139,11 @@ CROP_ONTOLOGIES = {
 # Data Classes for Results
 # =============================================================================
 
+
 @dataclass
 class Scale:
     """Scale definition for measuring a trait variable."""
+
     scale_id: Optional[str] = None
     name: Optional[str] = None
     data_type: Optional[str] = None  # e.g., "Numerical", "Nominal", "Ordinal", "Date", "Text"
@@ -165,6 +169,7 @@ class Scale:
 @dataclass
 class Method:
     """Method definition for measuring a trait."""
+
     method_id: Optional[str] = None
     name: Optional[str] = None
     class_name: Optional[str] = None  # e.g., "Measurement", "Counting", "Estimation", "Computation"
@@ -186,6 +191,7 @@ class Method:
 @dataclass
 class Trait:
     """Trait definition from Crop Ontology."""
+
     trait_id: str  # e.g., "CO_321:0000017"
     name: str  # Human-readable name
     description: Optional[str] = None
@@ -194,7 +200,9 @@ class Trait:
     alternate_abbreviations: List[str] = field(default_factory=list)
     entity: Optional[str] = None  # The entity being observed (e.g., "Plant", "Grain")
     attribute: Optional[str] = None  # The attribute being measured (e.g., "Height", "Color")
-    class_name: Optional[str] = None  # Trait class (e.g., "Agronomic", "Morphological", "Physiological")
+    class_name: Optional[str] = (
+        None  # Trait class (e.g., "Agronomic", "Morphological", "Physiological")
+    )
     status: Optional[str] = None  # e.g., "recommended", "deprecated"
     xref: List[str] = field(default_factory=list)  # Cross-references to other ontologies
     ontology_id: Optional[str] = None  # Parent ontology ID (e.g., "CO_321")
@@ -221,6 +229,7 @@ class Trait:
 @dataclass
 class Variable:
     """Observation variable combining trait, method, and scale."""
+
     variable_id: str  # e.g., "CO_321:0001199"
     name: str  # Human-readable name
     description: Optional[str] = None
@@ -284,6 +293,7 @@ class Variable:
 @dataclass
 class OntologyInfo:
     """Information about a crop ontology."""
+
     ontology_id: str  # e.g., "CO_321"
     name: str  # e.g., "Wheat Trait Ontology"
     description: Optional[str] = None
@@ -315,6 +325,7 @@ class OntologyInfo:
 @dataclass
 class SearchResult:
     """Generic search result with pagination info."""
+
     items: List[Any]
     total_count: int
     page: int = 0
@@ -323,7 +334,7 @@ class SearchResult:
 
     def to_dict(self) -> Dict[str, Any]:
         return {
-            "items": [item.to_dict() if hasattr(item, 'to_dict') else item for item in self.items],
+            "items": [item.to_dict() if hasattr(item, "to_dict") else item for item in self.items],
             "total_count": self.total_count,
             "page": self.page,
             "page_size": self.page_size,
@@ -334,6 +345,7 @@ class SearchResult:
 @dataclass
 class TraitClass:
     """Classification category for traits."""
+
     class_name: str  # e.g., "Agronomic", "Morphological", "Physiological", "Phenological"
     description: Optional[str] = None
     trait_count: int = 0
@@ -355,6 +367,7 @@ class TraitClass:
 @dataclass
 class MethodClass:
     """Classification category for measurement methods."""
+
     class_name: str  # e.g., "Measurement", "Counting", "Estimation", "Computation"
     description: Optional[str] = None
     method_count: int = 0
@@ -372,6 +385,7 @@ class MethodClass:
 @dataclass
 class CrossReference:
     """Cross-reference to external ontology or database."""
+
     source_id: str  # Crop Ontology term ID
     target_id: str  # External ID (e.g., "TO:0000207", "PO:0009001")
     target_ontology: str  # Target ontology name/prefix
@@ -391,6 +405,7 @@ class CrossReference:
 @dataclass
 class TraitComparison:
     """Comparison between traits from different ontologies."""
+
     trait1_id: str
     trait1_name: str
     trait1_ontology: str
@@ -420,6 +435,7 @@ class TraitComparison:
 @dataclass
 class OntologyMapping:
     """Mapping between two crop ontologies."""
+
     source_ontology: str
     target_ontology: str
     mapping_count: int = 0
@@ -445,6 +461,7 @@ class OntologyMapping:
 @dataclass
 class TraitHierarchy:
     """Hierarchical structure of traits within an ontology."""
+
     trait_id: str
     trait_name: str
     level: int = 0
@@ -468,6 +485,7 @@ class TraitHierarchy:
 @dataclass
 class OntologySummary:
     """Comprehensive summary of an ontology."""
+
     ontology_id: str
     ontology_name: str
     trait_count: int = 0
@@ -501,6 +519,7 @@ class OntologySummary:
 @dataclass
 class VariableCoverage:
     """Coverage analysis of observation variables for a trait."""
+
     trait_id: str
     trait_name: str
     variable_count: int = 0
@@ -528,6 +547,7 @@ class VariableCoverage:
 @dataclass
 class ValidationResult:
     """Result of validating an ontology term or ID."""
+
     term_id: str
     is_valid: bool
     term_type: Optional[str] = None  # "trait", "variable", "method", "scale"
@@ -549,6 +569,7 @@ class ValidationResult:
 @dataclass
 class CropInfo:
     """Information about a crop and its ontology."""
+
     crop_name: str
     common_names: List[str] = field(default_factory=list)
     scientific_name: Optional[str] = None
@@ -577,18 +598,22 @@ class CropInfo:
 # Exceptions
 # =============================================================================
 
+
 class CropOntologyError(Exception):
     """Base exception for Crop Ontology client errors."""
+
     pass
 
 
 class CropOntologyConnectionError(CropOntologyError):
     """Connection error to Crop Ontology servers."""
+
     pass
 
 
 class CropOntologyAPIError(CropOntologyError):
     """API error from Crop Ontology server."""
+
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -596,22 +621,26 @@ class CropOntologyAPIError(CropOntologyError):
 
 class CropOntologyNotFoundError(CropOntologyError):
     """Resource not found error."""
+
     pass
 
 
 class CropOntologyRateLimitError(CropOntologyError):
     """Rate limit exceeded error."""
+
     pass
 
 
 class CropOntologyValidationError(CropOntologyError):
     """Validation error for input parameters."""
+
     pass
 
 
 # =============================================================================
 # Rate Limiter and Cache
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter for API requests."""
@@ -675,6 +704,7 @@ class ResponseCache:
 # =============================================================================
 # Crop Ontology Client
 # =============================================================================
+
 
 class CropOntologyClient:
     """
@@ -744,10 +774,12 @@ class CropOntologyClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "Accept": "application/json",
-            "User-Agent": "AgBioData-MCP-CropOntologyClient/1.0",
-        })
+        self.session.headers.update(
+            {
+                "Accept": "application/json",
+                "User-Agent": "AgBioData-MCP-CropOntologyClient/1.0",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -832,8 +864,7 @@ class CropOntologyClient:
         except requests.exceptions.HTTPError as e:
             logger.error(f"HTTP error for {url}: {e}")
             raise CropOntologyAPIError(
-                f"HTTP error: {e}",
-                status_code=e.response.status_code if e.response else None
+                f"HTTP error: {e}", status_code=e.response.status_code if e.response else None
             )
         except json.JSONDecodeError as e:
             logger.error(f"JSON decode error for {url}: {e}")
@@ -895,22 +926,28 @@ class CropOntologyClient:
             if isinstance(result, list):
                 for item in result:
                     ontology_id = item.get("ontologyId") or item.get("id", "")
-                    ontologies.append(OntologyInfo(
-                        ontology_id=ontology_id,
-                        name=item.get("ontologyName") or item.get("name") or CROP_ONTOLOGIES.get(ontology_id, ""),
-                        trait_count=item.get("traitCount", 0),
-                        variable_count=item.get("variableCount", 0),
-                        crops=item.get("crops", []),
-                        url=f"{self.config.base_url}/ontology/{ontology_id}",
-                    ))
+                    ontologies.append(
+                        OntologyInfo(
+                            ontology_id=ontology_id,
+                            name=item.get("ontologyName")
+                            or item.get("name")
+                            or CROP_ONTOLOGIES.get(ontology_id, ""),
+                            trait_count=item.get("traitCount", 0),
+                            variable_count=item.get("variableCount", 0),
+                            crops=item.get("crops", []),
+                            url=f"{self.config.base_url}/ontology/{ontology_id}",
+                        )
+                    )
             else:
                 # Fall back to static list if API doesn't return expected format
                 for ont_id, ont_name in CROP_ONTOLOGIES.items():
-                    ontologies.append(OntologyInfo(
-                        ontology_id=ont_id,
-                        name=ont_name,
-                        url=f"{self.config.base_url}/ontology/{ont_id}",
-                    ))
+                    ontologies.append(
+                        OntologyInfo(
+                            ontology_id=ont_id,
+                            name=ont_name,
+                            url=f"{self.config.base_url}/ontology/{ont_id}",
+                        )
+                    )
 
             return ontologies
 
@@ -918,11 +955,13 @@ class CropOntologyClient:
             # Return static list on error
             ontologies = []
             for ont_id, ont_name in CROP_ONTOLOGIES.items():
-                ontologies.append(OntologyInfo(
-                    ontology_id=ont_id,
-                    name=ont_name,
-                    url=f"{self.config.base_url}/ontology/{ont_id}",
-                ))
+                ontologies.append(
+                    OntologyInfo(
+                        ontology_id=ont_id,
+                        name=ont_name,
+                        url=f"{self.config.base_url}/ontology/{ont_id}",
+                    )
+                )
             return ontologies
 
     def get_ontology_metadata(self, ontology_id: str) -> Optional[OntologyInfo]:
@@ -1009,12 +1048,14 @@ class CropOntologyClient:
                 for item in result:
                     stats["total_traits"] += item.get("traitCount", 0)
                     stats["total_variables"] += item.get("variableCount", 0)
-                    stats["ontologies"].append({
-                        "id": item.get("ontologyId") or item.get("id"),
-                        "name": item.get("ontologyName") or item.get("name"),
-                        "traits": item.get("traitCount", 0),
-                        "variables": item.get("variableCount", 0),
-                    })
+                    stats["ontologies"].append(
+                        {
+                            "id": item.get("ontologyId") or item.get("id"),
+                            "name": item.get("ontologyName") or item.get("name"),
+                            "traits": item.get("traitCount", 0),
+                            "variables": item.get("variableCount", 0),
+                        }
+                    )
 
             return stats
 
@@ -1161,19 +1202,14 @@ class CropOntologyClient:
         """Parse API response into a Trait object."""
         # Handle various field name conventions
         trait_id = (
-            data.get("traitDbId") or
-            data.get("traitId") or
-            data.get("id") or
-            data.get("observationVariableDbId") or
-            ""
+            data.get("traitDbId")
+            or data.get("traitId")
+            or data.get("id")
+            or data.get("observationVariableDbId")
+            or ""
         )
 
-        name = (
-            data.get("traitName") or
-            data.get("name") or
-            data.get("label") or
-            ""
-        )
+        name = data.get("traitName") or data.get("name") or data.get("label") or ""
 
         return Trait(
             trait_id=trait_id,
@@ -1330,18 +1366,10 @@ class CropOntologyClient:
         """Parse API response into a Variable object."""
         # Handle various field name conventions
         variable_id = (
-            data.get("observationVariableDbId") or
-            data.get("variableId") or
-            data.get("id") or
-            ""
+            data.get("observationVariableDbId") or data.get("variableId") or data.get("id") or ""
         )
 
-        name = (
-            data.get("observationVariableName") or
-            data.get("name") or
-            data.get("label") or
-            ""
-        )
+        name = data.get("observationVariableName") or data.get("name") or data.get("label") or ""
 
         # Parse trait info
         trait_data = data.get("trait", {})
@@ -1415,18 +1443,9 @@ class CropOntologyClient:
 
     def _parse_method(self, data: Dict[str, Any]) -> Method:
         """Parse API response into a Method object."""
-        method_id = (
-            data.get("methodDbId") or
-            data.get("methodId") or
-            data.get("id") or
-            ""
-        )
+        method_id = data.get("methodDbId") or data.get("methodId") or data.get("id") or ""
 
-        name = (
-            data.get("methodName") or
-            data.get("name") or
-            ""
-        )
+        name = data.get("methodName") or data.get("name") or ""
 
         return Method(
             method_id=method_id,
@@ -1439,18 +1458,9 @@ class CropOntologyClient:
 
     def _parse_scale(self, data: Dict[str, Any]) -> Scale:
         """Parse API response into a Scale object."""
-        scale_id = (
-            data.get("scaleDbId") or
-            data.get("scaleId") or
-            data.get("id") or
-            ""
-        )
+        scale_id = data.get("scaleDbId") or data.get("scaleId") or data.get("id") or ""
 
-        name = (
-            data.get("scaleName") or
-            data.get("name") or
-            ""
-        )
+        name = data.get("scaleName") or data.get("name") or ""
 
         # Parse valid values
         valid_values = data.get("validValues", {})
@@ -1540,17 +1550,17 @@ class CropOntologyClient:
     def _matches_query(self, item: Any, query_lower: str) -> bool:
         """Check if an item matches the search query."""
         # Check name
-        if hasattr(item, 'name') and item.name:
+        if hasattr(item, "name") and item.name:
             if query_lower in item.name.lower():
                 return True
 
         # Check description
-        if hasattr(item, 'description') and item.description:
+        if hasattr(item, "description") and item.description:
             if query_lower in item.description.lower():
                 return True
 
         # Check synonyms
-        if hasattr(item, 'synonyms') and item.synonyms:
+        if hasattr(item, "synonyms") and item.synonyms:
             for syn in item.synonyms:
                 if syn and query_lower in syn.lower():
                     return True
@@ -1764,9 +1774,7 @@ class CropOntologyClient:
             except CropOntologyError as e:
                 logger.warning(f"Error searching for '{query}': {e}")
                 results[query] = SearchResult(
-                    items=[],
-                    total_count=0,
-                    metadata={"query": query, "error": str(e)}
+                    items=[], total_count=0, metadata={"query": query, "error": str(e)}
                 )
 
         return results
@@ -1951,9 +1959,17 @@ class CropOntologyClient:
         common_attrs = []
         if trait1.entity and trait2.entity and trait1.entity.lower() == trait2.entity.lower():
             common_attrs.append(f"entity:{trait1.entity}")
-        if trait1.attribute and trait2.attribute and trait1.attribute.lower() == trait2.attribute.lower():
+        if (
+            trait1.attribute
+            and trait2.attribute
+            and trait1.attribute.lower() == trait2.attribute.lower()
+        ):
             common_attrs.append(f"attribute:{trait1.attribute}")
-        if trait1.class_name and trait2.class_name and trait1.class_name.lower() == trait2.class_name.lower():
+        if (
+            trait1.class_name
+            and trait2.class_name
+            and trait1.class_name.lower() == trait2.class_name.lower()
+        ):
             common_attrs.append(f"class:{trait1.class_name}")
 
         # Find matching synonyms
@@ -1987,8 +2003,7 @@ class CropOntologyClient:
         # Name similarity (Jaccard on words)
         if trait1.name and trait2.name:
             name_sim = self._jaccard_similarity(
-                trait1.name.lower().split(),
-                trait2.name.lower().split()
+                trait1.name.lower().split(), trait2.name.lower().split()
             )
             scores.append(name_sim * 2)  # Weight name heavily
 
@@ -2077,16 +2092,18 @@ class CropOntologyClient:
                     similarity = self._calculate_trait_similarity(source_trait, target_trait)
 
                     if similarity >= min_similarity:
-                        comparisons.append(TraitComparison(
-                            trait1_id=source_trait.trait_id,
-                            trait1_name=source_trait.name,
-                            trait1_ontology=source_ont or "",
-                            trait2_id=target_trait.trait_id,
-                            trait2_name=target_trait.name,
-                            trait2_ontology=target_ont,
-                            similarity_score=similarity,
-                            match_type=self._similarity_to_match_type(similarity),
-                        ))
+                        comparisons.append(
+                            TraitComparison(
+                                trait1_id=source_trait.trait_id,
+                                trait1_name=source_trait.name,
+                                trait1_ontology=source_ont or "",
+                                trait2_id=target_trait.trait_id,
+                                trait2_name=target_trait.name,
+                                trait2_ontology=target_ont,
+                                similarity_score=similarity,
+                                match_type=self._similarity_to_match_type(similarity),
+                            )
+                        )
 
             except CropOntologyError as e:
                 logger.warning(f"Error searching ontology {target_ont}: {e}")
@@ -2162,20 +2179,24 @@ class CropOntologyClient:
                 else:
                     partial_count += 1
 
-                mappings.append(TraitComparison(
-                    trait1_id=source_trait.trait_id,
-                    trait1_name=source_trait.name,
-                    trait1_ontology=source_ont,
-                    trait2_id=best_match.trait_id,
-                    trait2_name=best_match.name,
-                    trait2_ontology=target_ont,
-                    similarity_score=best_similarity,
-                    match_type=match_type,
-                ))
+                mappings.append(
+                    TraitComparison(
+                        trait1_id=source_trait.trait_id,
+                        trait1_name=source_trait.name,
+                        trait1_ontology=source_ont,
+                        trait2_id=best_match.trait_id,
+                        trait2_name=best_match.name,
+                        trait2_ontology=target_ont,
+                        similarity_score=best_similarity,
+                        match_type=match_type,
+                    )
+                )
 
         # Calculate coverage
         coverage_source = len(mappings) / len(source_traits) if source_traits else 0.0
-        coverage_target = len(set(m.trait2_id for m in mappings)) / len(target_traits) if target_traits else 0.0
+        coverage_target = (
+            len(set(m.trait2_id for m in mappings)) / len(target_traits) if target_traits else 0.0
+        )
 
         return OntologyMapping(
             source_ontology=source_ont,
@@ -2218,23 +2239,27 @@ class CropOntologyClient:
             for xref_str in trait.xref:
                 if xref_str:
                     target_ont = xref_str.split(":")[0] if ":" in xref_str else "unknown"
-                    xrefs.append(CrossReference(
-                        source_id=trait.trait_id,
-                        target_id=xref_str,
-                        target_ontology=target_ont,
-                        relationship="related",
-                    ))
+                    xrefs.append(
+                        CrossReference(
+                            source_id=trait.trait_id,
+                            target_id=xref_str,
+                            target_ontology=target_ont,
+                            relationship="related",
+                        )
+                    )
 
         for var in variables:
             for xref_str in var.xref:
                 if xref_str:
                     target_ont = xref_str.split(":")[0] if ":" in xref_str else "unknown"
-                    xrefs.append(CrossReference(
-                        source_id=var.variable_id,
-                        target_id=xref_str,
-                        target_ontology=target_ont,
-                        relationship="related",
-                    ))
+                    xrefs.append(
+                        CrossReference(
+                            source_id=var.variable_id,
+                            target_id=xref_str,
+                            target_ontology=target_ont,
+                            relationship="related",
+                        )
+                    )
 
         return xrefs
 
@@ -2528,15 +2553,13 @@ class CropOntologyClient:
         for trait in traits:
             trait_vars = by_trait.get(trait.trait_id, [])
 
-            method_types = list(set(
-                v.method.class_name for v in trait_vars
-                if v.method and v.method.class_name
-            ))
+            method_types = list(
+                set(v.method.class_name for v in trait_vars if v.method and v.method.class_name)
+            )
 
-            scale_types = list(set(
-                v.scale.data_type for v in trait_vars
-                if v.scale and v.scale.data_type
-            ))
+            scale_types = list(
+                set(v.scale.data_type for v in trait_vars if v.scale and v.scale.data_type)
+            )
 
             has_measurement = "Measurement" in method_types
             has_computation = "Computation" in method_types
@@ -2553,17 +2576,19 @@ class CropOntologyClient:
             if len(scale_types) > 1:
                 completeness += 0.2
 
-            coverage_list.append(VariableCoverage(
-                trait_id=trait.trait_id,
-                trait_name=trait.name,
-                variable_count=len(trait_vars),
-                method_types=method_types,
-                scale_types=scale_types,
-                has_measurement=has_measurement,
-                has_computation=has_computation,
-                has_estimation=has_estimation,
-                completeness=completeness,
-            ))
+            coverage_list.append(
+                VariableCoverage(
+                    trait_id=trait.trait_id,
+                    trait_name=trait.name,
+                    variable_count=len(trait_vars),
+                    method_types=method_types,
+                    scale_types=scale_types,
+                    has_measurement=has_measurement,
+                    has_computation=has_computation,
+                    has_estimation=has_estimation,
+                    completeness=completeness,
+                )
+            )
 
         return coverage_list
 
@@ -2644,8 +2669,7 @@ class CropOntologyClient:
 
         # Check if ontology exists
         if ontology_id not in CROP_ONTOLOGIES:
-            suggestions = [ont for ont in CROP_ONTOLOGIES.keys()
-                          if ont.startswith(ontology_id[:4])]
+            suggestions = [ont for ont in CROP_ONTOLOGIES.keys() if ont.startswith(ontology_id[:4])]
             return ValidationResult(
                 term_id=term_id,
                 is_valid=False,
@@ -2704,8 +2728,11 @@ class CropOntologyClient:
             )
 
         # Suggest similar ontology IDs
-        suggestions = [ont for ont in CROP_ONTOLOGIES.keys()
-                      if ont.startswith(normalized[:4]) or normalized in ont]
+        suggestions = [
+            ont
+            for ont in CROP_ONTOLOGIES.keys()
+            if ont.startswith(normalized[:4]) or normalized in ont
+        ]
 
         return ValidationResult(
             term_id=ontology_id,
@@ -2803,24 +2830,24 @@ class CropOntologyClient:
 
         traits = self.get_traits_by_ontology(ontology_id)
 
-        lines = [
-            "trait_id\ttrait_name\tdescription\tclass\tentity\tattribute\tsynonyms\txrefs"
-        ]
+        lines = ["trait_id\ttrait_name\tdescription\tclass\tentity\tattribute\tsynonyms\txrefs"]
 
         for trait in traits:
             synonyms = "|".join(trait.synonyms) if trait.synonyms else ""
             xrefs = "|".join(trait.xref) if trait.xref else ""
 
-            line = "\t".join([
-                trait.trait_id,
-                trait.name,
-                trait.description or "",
-                trait.class_name or "",
-                trait.entity or "",
-                trait.attribute or "",
-                synonyms,
-                xrefs,
-            ])
+            line = "\t".join(
+                [
+                    trait.trait_id,
+                    trait.name,
+                    trait.description or "",
+                    trait.class_name or "",
+                    trait.entity or "",
+                    trait.attribute or "",
+                    synonyms,
+                    xrefs,
+                ]
+            )
             lines.append(line)
 
         if include_variables:
@@ -2828,7 +2855,9 @@ class CropOntologyClient:
 
             lines.append("")
             lines.append("# Variables")
-            lines.append("variable_id\tvariable_name\ttrait_id\ttrait_name\tmethod_name\tmethod_class\tscale_name\tscale_type")
+            lines.append(
+                "variable_id\tvariable_name\ttrait_id\ttrait_name\tmethod_name\tmethod_class\tscale_name\tscale_type"
+            )
 
             for var in variables:
                 method_name = var.method.name if var.method else (var.method_name or "")
@@ -2836,16 +2865,18 @@ class CropOntologyClient:
                 scale_name = var.scale.name if var.scale else (var.scale_name or "")
                 scale_type = var.scale.data_type if var.scale else ""
 
-                line = "\t".join([
-                    var.variable_id,
-                    var.name,
-                    var.trait_id or "",
-                    var.trait_name or "",
-                    method_name,
-                    method_class,
-                    scale_name,
-                    scale_type,
-                ])
+                line = "\t".join(
+                    [
+                        var.variable_id,
+                        var.name,
+                        var.trait_id or "",
+                        var.trait_name or "",
+                        method_name,
+                        method_class,
+                        scale_name,
+                        scale_type,
+                    ]
+                )
                 lines.append(line)
 
         return "\n".join(lines)
@@ -2919,8 +2950,16 @@ class CropOntologyClient:
             method_class = var.method.class_name if var.method else ""
             scale_name = var.scale.name if var.scale else (var.scale_name or "")
             scale_type = var.scale.data_type if var.scale else ""
-            valid_min = str(var.scale.valid_values_min) if var.scale and var.scale.valid_values_min is not None else ""
-            valid_max = str(var.scale.valid_values_max) if var.scale and var.scale.valid_values_max is not None else ""
+            valid_min = (
+                str(var.scale.valid_values_min)
+                if var.scale and var.scale.valid_values_min is not None
+                else ""
+            )
+            valid_max = (
+                str(var.scale.valid_values_max)
+                if var.scale and var.scale.valid_values_max is not None
+                else ""
+            )
 
             categories = ""
             if var.scale and var.scale.categories:
@@ -2938,19 +2977,21 @@ class CropOntologyClient:
                     return '"' + s.replace('"', '""') + '"'
                 return s
 
-            line = ",".join([
-                escape_csv(var.variable_id),
-                escape_csv(var.name),
-                escape_csv(var.trait_id or ""),
-                escape_csv(var.trait_name or ""),
-                escape_csv(method_name),
-                escape_csv(method_class),
-                escape_csv(scale_name),
-                escape_csv(scale_type),
-                valid_min,
-                valid_max,
-                escape_csv(categories),
-            ])
+            line = ",".join(
+                [
+                    escape_csv(var.variable_id),
+                    escape_csv(var.name),
+                    escape_csv(var.trait_id or ""),
+                    escape_csv(var.trait_name or ""),
+                    escape_csv(method_name),
+                    escape_csv(method_class),
+                    escape_csv(scale_name),
+                    escape_csv(scale_type),
+                    valid_min,
+                    valid_max,
+                    escape_csv(categories),
+                ]
+            )
             lines.append(line)
 
         return "\n".join(lines)
@@ -3024,9 +3065,26 @@ class CropOntologyClient:
         # Define crop categories
         crop_categories = {
             "Cereals": ["wheat", "rice", "maize", "barley", "oat", "sorghum", "pearl millet"],
-            "Legumes": ["soybean", "chickpea", "cowpea", "pigeon pea", "lentil", "groundnut", "common bean"],
+            "Legumes": [
+                "soybean",
+                "chickpea",
+                "cowpea",
+                "pigeon pea",
+                "lentil",
+                "groundnut",
+                "common bean",
+            ],
             "Root/Tuber": ["cassava", "potato", "sweet potato", "yam"],
-            "Fruits": ["banana", "apple", "grape", "citrus", "blueberry", "strawberry", "tomato", "olive"],
+            "Fruits": [
+                "banana",
+                "apple",
+                "grape",
+                "citrus",
+                "blueberry",
+                "strawberry",
+                "tomato",
+                "olive",
+            ],
             "Vegetables": ["pepper"],
             "Oil Crops": ["sunflower", "canola", "castor"],
             "Other": ["cotton", "coconut", "eucalyptus", "beet", "brachiaria"],
@@ -3073,10 +3131,7 @@ class CropOntologyClient:
         ontology_id = self._normalize_ontology_id(ontology_id)
         logger.debug(f"Fetching RDF for ontology: {ontology_id}")
 
-        return self._make_request(
-            f"/ontology/{ontology_id}/rdf",
-            accept="application/rdf+xml"
-        )
+        return self._make_request(f"/ontology/{ontology_id}/rdf", accept="application/rdf+xml")
 
     def get_term_rdf(self, term_id: str) -> str:
         """
@@ -3094,10 +3149,7 @@ class CropOntologyClient:
         term_id = self._normalize_term_id(term_id)
         logger.debug(f"Fetching RDF for term: {term_id}")
 
-        return self._make_request(
-            f"/rdf/{term_id}",
-            accept="application/rdf+xml"
-        )
+        return self._make_request(f"/rdf/{term_id}", accept="application/rdf+xml")
 
     # =========================================================================
     # BrAPI Calls Information
@@ -3200,6 +3252,7 @@ class CropOntologyClient:
 # =============================================================================
 # Convenience Functions
 # =============================================================================
+
 
 def get_crop_ontology_client(**kwargs) -> CropOntologyClient:
     """
@@ -3331,10 +3384,45 @@ def get_crop_category(crop_name: str) -> Optional[str]:
     crop_lower = crop_name.lower()
 
     categories = {
-        "cereals": ["wheat", "rice", "maize", "corn", "barley", "oat", "sorghum", "pearl millet", "millet"],
-        "legumes": ["soybean", "soy", "chickpea", "cowpea", "pigeon pea", "pigeonpea", "lentil", "groundnut", "peanut", "common bean", "bean"],
+        "cereals": [
+            "wheat",
+            "rice",
+            "maize",
+            "corn",
+            "barley",
+            "oat",
+            "sorghum",
+            "pearl millet",
+            "millet",
+        ],
+        "legumes": [
+            "soybean",
+            "soy",
+            "chickpea",
+            "cowpea",
+            "pigeon pea",
+            "pigeonpea",
+            "lentil",
+            "groundnut",
+            "peanut",
+            "common bean",
+            "bean",
+        ],
         "root_tuber": ["cassava", "potato", "sweet potato", "sweetpotato", "yam"],
-        "fruits": ["banana", "musa", "apple", "grape", "vitis", "citrus", "orange", "lemon", "blueberry", "strawberry", "tomato", "olive"],
+        "fruits": [
+            "banana",
+            "musa",
+            "apple",
+            "grape",
+            "vitis",
+            "citrus",
+            "orange",
+            "lemon",
+            "blueberry",
+            "strawberry",
+            "tomato",
+            "olive",
+        ],
         "vegetables": ["pepper", "capsicum"],
         "oil_crops": ["sunflower", "canola", "rapeseed", "castor", "castor bean"],
         "industrial": ["cotton", "eucalyptus", "sugarbeet", "beet"],
@@ -3370,9 +3458,26 @@ def get_related_crops(crop_name: str) -> List[str]:
 
     categories = {
         "Cereals": ["wheat", "rice", "maize", "barley", "oat", "sorghum", "pearl millet"],
-        "Legumes": ["soybean", "chickpea", "cowpea", "pigeon pea", "lentil", "groundnut", "common bean"],
+        "Legumes": [
+            "soybean",
+            "chickpea",
+            "cowpea",
+            "pigeon pea",
+            "lentil",
+            "groundnut",
+            "common bean",
+        ],
         "Root Tuber": ["cassava", "potato", "sweet potato", "yam"],
-        "Fruits": ["banana", "apple", "grape", "citrus", "blueberry", "strawberry", "tomato", "olive"],
+        "Fruits": [
+            "banana",
+            "apple",
+            "grape",
+            "citrus",
+            "blueberry",
+            "strawberry",
+            "tomato",
+            "olive",
+        ],
         "Vegetables": ["pepper"],
         "Oil Crops": ["sunflower", "canola", "castor"],
         "Industrial": ["cotton", "eucalyptus", "beet"],
@@ -3439,23 +3544,27 @@ def compare_crop_ontology_sizes() -> List[Dict[str, Any]]:
             traits = client.get_traits_by_ontology(ont_id)
             variables = client.get_variables_by_ontology(ont_id)
 
-            sizes.append({
-                "ontology_id": ont_id,
-                "ontology_name": ont_name,
-                "trait_count": len(traits),
-                "variable_count": len(variables),
-                "total_terms": len(traits) + len(variables),
-            })
+            sizes.append(
+                {
+                    "ontology_id": ont_id,
+                    "ontology_name": ont_name,
+                    "trait_count": len(traits),
+                    "variable_count": len(variables),
+                    "total_terms": len(traits) + len(variables),
+                }
+            )
 
         except CropOntologyError:
-            sizes.append({
-                "ontology_id": ont_id,
-                "ontology_name": ont_name,
-                "trait_count": 0,
-                "variable_count": 0,
-                "total_terms": 0,
-                "error": True,
-            })
+            sizes.append(
+                {
+                    "ontology_id": ont_id,
+                    "ontology_name": ont_name,
+                    "trait_count": 0,
+                    "variable_count": 0,
+                    "total_terms": 0,
+                    "error": True,
+                }
+            )
 
     # Sort by total terms descending
     sizes.sort(key=lambda x: x["total_terms"], reverse=True)
@@ -3515,12 +3624,14 @@ def find_common_traits_across_crops(
         group = {
             "representative_name": ref_trait.name,
             "representative_class": ref_trait.class_name,
-            "traits": [{
-                "crop": ref_crop,
-                "ontology_id": ref_ont_id,
-                "trait_id": ref_trait.trait_id,
-                "trait_name": ref_trait.name,
-            }],
+            "traits": [
+                {
+                    "crop": ref_crop,
+                    "ontology_id": ref_ont_id,
+                    "trait_id": ref_trait.trait_id,
+                    "trait_name": ref_trait.name,
+                }
+            ],
         }
 
         has_matches = True
@@ -3537,13 +3648,15 @@ def find_common_traits_across_crops(
                     best_match = other_trait
 
             if best_match:
-                group["traits"].append({
-                    "crop": other_crop,
-                    "ontology_id": other_ont_id,
-                    "trait_id": best_match.trait_id,
-                    "trait_name": best_match.name,
-                    "similarity": best_similarity,
-                })
+                group["traits"].append(
+                    {
+                        "crop": other_crop,
+                        "ontology_id": other_ont_id,
+                        "trait_id": best_match.trait_id,
+                        "trait_name": best_match.name,
+                        "similarity": best_similarity,
+                    }
+                )
             else:
                 has_matches = False
                 break
@@ -3644,12 +3757,14 @@ def get_crops_by_family(family: str) -> List[Dict[str, str]]:
     results = []
     for ont_id, (common_name, scientific_name, crop_family) in CROP_SCIENTIFIC_NAMES.items():
         if crop_family.lower() == family_lower:
-            results.append({
-                "ontology_id": ont_id,
-                "common_name": common_name,
-                "scientific_name": scientific_name,
-                "family": crop_family,
-            })
+            results.append(
+                {
+                    "ontology_id": ont_id,
+                    "common_name": common_name,
+                    "scientific_name": scientific_name,
+                    "family": crop_family,
+                }
+            )
 
     return results
 
@@ -3705,7 +3820,9 @@ if __name__ == "__main__":
             if trait:
                 print(f"   ID: {trait.trait_id}")
                 print(f"   Name: {trait.name}")
-                print(f"   Description: {trait.description[:100] if trait.description else 'N/A'}...")
+                print(
+                    f"   Description: {trait.description[:100] if trait.description else 'N/A'}..."
+                )
             else:
                 print("   Trait not found")
         except Exception as e:
@@ -3743,7 +3860,7 @@ if __name__ == "__main__":
             results = client.search_terms("grain yield", ontology_id="CO_321")
             print(f"   Found {results.total_count} matches:")
             for item in results.items[:5]:
-                item_id = getattr(item, 'trait_id', None) or getattr(item, 'variable_id', 'unknown')
+                item_id = getattr(item, "trait_id", None) or getattr(item, "variable_id", "unknown")
                 print(f"   - {item_id}: {item.name}")
         except Exception as e:
             print(f"   Error: {e}")
@@ -3775,10 +3892,14 @@ if __name__ == "__main__":
         print("\n11. Validating term IDs...")
         try:
             valid_result = client.validate_term_id("CO_321:0000017")
-            print(f"   CO_321:0000017: valid={valid_result.is_valid}, type={valid_result.term_type}")
+            print(
+                f"   CO_321:0000017: valid={valid_result.is_valid}, type={valid_result.term_type}"
+            )
 
             invalid_result = client.validate_term_id("CO_999:0000001")
-            print(f"   CO_999:0000001: valid={invalid_result.is_valid}, error={invalid_result.error_message}")
+            print(
+                f"   CO_999:0000001: valid={invalid_result.is_valid}, error={invalid_result.error_message}"
+            )
         except Exception as e:
             print(f"   Error: {e}")
 
@@ -3848,7 +3969,7 @@ if __name__ == "__main__":
                 "CO_321:0000017",  # Assuming this is a wheat trait
                 target_ontology_ids=["CO_335"],  # Maize
                 min_similarity=0.3,
-                max_results=3
+                max_results=3,
             )
             print(f"   Found {len(similar)} similar traits in maize:")
             for comp in similar:

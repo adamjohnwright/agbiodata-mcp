@@ -6,10 +6,10 @@ across multiple upstream databases via their real APIs and aggregate the
 results.
 """
 
-from .registry import ToolRegistry, Tool, ToolCategory
 from .blast import FederatedBLAST
 from .enrichment import FederatedEnrichment
 from .expression import FederatedExpression
+from .registry import Tool, ToolCategory, ToolRegistry
 
 __all__ = [
     "ToolRegistry",

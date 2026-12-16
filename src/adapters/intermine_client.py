@@ -17,17 +17,18 @@ Features:
 - Proper error handling with retries
 """
 
+import hashlib
 import json
 import logging
 import time
-import hashlib
 from collections import defaultdict
-from typing import List, Dict, Optional, Any, Tuple, Set, Union
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from functools import wraps
 from threading import Lock
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
+
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -37,6 +38,7 @@ logger = logging.getLogger(__name__)
 
 class InterMineDatabase(Enum):
     """Supported InterMine database instances."""
+
     MAIZEGDB = "maizegdb"
     SOYBASE = "soybase"
 
@@ -44,6 +46,7 @@ class InterMineDatabase(Enum):
 @dataclass
 class InterMineConfig:
     """Configuration for InterMine client."""
+
     database: InterMineDatabase
     base_url: str
     rate_limit: float = 2.0  # requests per second
@@ -133,6 +136,7 @@ QUERY_TEMPLATES = {
 @dataclass
 class GOAnnotation:
     """Gene Ontology annotation."""
+
     go_id: str
     term_name: str
     namespace: Optional[str] = None  # biological_process, molecular_function, cellular_component
@@ -150,6 +154,7 @@ class GOAnnotation:
 @dataclass
 class PathwayAnnotation:
     """Pathway annotation."""
+
     pathway_id: str
     pathway_name: str
     source: Optional[str] = None  # e.g., "KEGG", "Reactome", "PlantCyc"
@@ -165,6 +170,7 @@ class PathwayAnnotation:
 @dataclass
 class GeneResult:
     """Gene query result with annotations."""
+
     primary_id: str
     symbol: Optional[str] = None
     name: Optional[str] = None
@@ -198,6 +204,7 @@ class GeneResult:
 @dataclass
 class SearchResult:
     """Search result item."""
+
     id: int
     type: str
     primary_id: str
@@ -221,6 +228,7 @@ class SearchResult:
 @dataclass
 class TranscriptResult:
     """Transcript query result."""
+
     primary_id: str
     gene_id: Optional[str] = None
     symbol: Optional[str] = None
@@ -248,6 +256,7 @@ class TranscriptResult:
 @dataclass
 class ProteinResult:
     """Protein query result."""
+
     primary_id: str
     gene_id: Optional[str] = None
     symbol: Optional[str] = None
@@ -269,6 +278,7 @@ class ProteinResult:
 @dataclass
 class SequenceResult:
     """Sequence retrieval result."""
+
     primary_id: str
     sequence_type: str  # genomic, CDS, protein
     sequence: str
@@ -294,6 +304,7 @@ class SequenceResult:
 @dataclass
 class HomologResult:
     """Homolog query result."""
+
     source_gene_id: str
     target_gene_id: str
     target_symbol: Optional[str] = None
@@ -319,6 +330,7 @@ class HomologResult:
 @dataclass
 class DomainAnnotation:
     """Protein domain annotation."""
+
     domain_id: str
     domain_name: str
     database: Optional[str] = None  # InterPro, Pfam, etc.
@@ -342,6 +354,7 @@ class DomainAnnotation:
 @dataclass
 class ExpressionResult:
     """Gene expression result."""
+
     gene_id: str
     experiment_id: Optional[str] = None
     tissue: Optional[str] = None
@@ -365,6 +378,7 @@ class ExpressionResult:
 @dataclass
 class PublicationResult:
     """Publication/literature result."""
+
     pubmed_id: Optional[str] = None
     title: Optional[str] = None
     authors: Optional[str] = None
@@ -386,6 +400,7 @@ class PublicationResult:
 @dataclass
 class ChromosomeInfo:
     """Chromosome information."""
+
     primary_id: str
     name: Optional[str] = None
     length: Optional[int] = None
@@ -403,6 +418,7 @@ class ChromosomeInfo:
 @dataclass
 class QTLResult:
     """QTL query result."""
+
     primary_id: str
     name: Optional[str] = None
     trait: Optional[str] = None
@@ -483,9 +499,11 @@ class ResponseCache:
 # Enhanced Data Classes
 # =============================================================================
 
+
 @dataclass
 class BatchResult:
     """Result of a batch operation with detailed tracking."""
+
     successful: List[Any] = field(default_factory=list)
     failed: List[Dict[str, Any]] = field(default_factory=list)
     total_requested: int = 0
@@ -528,6 +546,7 @@ class BatchResult:
 @dataclass
 class GeneProfile:
     """Comprehensive gene profile with all annotations."""
+
     gene: GeneResult
     homologs: List[str] = field(default_factory=list)
     expression_data: Dict[str, Any] = field(default_factory=dict)
@@ -547,6 +566,7 @@ class GeneProfile:
 @dataclass
 class GOEnrichmentResult:
     """GO enrichment analysis result."""
+
     go_id: str
     term_name: str
     namespace: str
@@ -570,6 +590,7 @@ class GOEnrichmentResult:
 @dataclass
 class ChromosomeSummary:
     """Summary statistics for a chromosome."""
+
     chromosome: str
     gene_count: int = 0
     total_bases: int = 0
@@ -588,16 +609,19 @@ class ChromosomeSummary:
 
 class InterMineError(Exception):
     """Base exception for InterMine client errors."""
+
     pass
 
 
 class InterMineConnectionError(InterMineError):
     """Connection error to InterMine server."""
+
     pass
 
 
 class InterMineQueryError(InterMineError):
     """Query execution error."""
+
     pass
 
 
@@ -659,10 +683,12 @@ class InterMineClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "Accept": "application/json",
-            "User-Agent": "AgBioData-MCP-InterMineClient/1.0",
-        })
+        self.session.headers.update(
+            {
+                "Accept": "application/json",
+                "User-Agent": "AgBioData-MCP-InterMineClient/1.0",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -829,9 +855,9 @@ class InterMineClient:
         logger.debug(f"Querying gene by ID: {gene_id}")
 
         # Build query for basic gene info
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=1)
@@ -884,15 +910,17 @@ class InterMineClient:
             return []
 
         # Build constraint for multiple IDs
-        id_constraints = " ".join([
-            f'<constraint path="Gene.primaryIdentifier" op="=" value="{gid}" code="{chr(65+i)}"/>'
-            for i, gid in enumerate(gene_ids[:26])  # Max 26 constraints (A-Z)
-        ])
-        logic = " OR ".join([chr(65+i) for i in range(min(len(gene_ids), 26))])
+        id_constraints = " ".join(
+            [
+                f'<constraint path="Gene.primaryIdentifier" op="=" value="{gid}" code="{chr(65+i)}"/>'
+                for i, gid in enumerate(gene_ids[:26])  # Max 26 constraints (A-Z)
+            ]
+        )
+        logic = " OR ".join([chr(65 + i) for i in range(min(len(gene_ids), 26))])
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand" constraintLogic="{logic}">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand" constraintLogic="{logic}">
   {id_constraints}
-</query>'''
+</query>"""
 
         result = self._execute_query(query_xml)
 
@@ -939,26 +967,28 @@ class InterMineClient:
 
         # Build query - optionally filter to only GO: terms
         if include_other_ontologies:
-            query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.ontologyAnnotations.ontologyTerm.identifier Gene.ontologyAnnotations.ontologyTerm.name Gene.ontologyAnnotations.ontologyTerm.namespace">
+            query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.ontologyAnnotations.ontologyTerm.identifier Gene.ontologyAnnotations.ontologyTerm.name Gene.ontologyAnnotations.ontologyTerm.namespace">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
         else:
-            query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.ontologyAnnotations.ontologyTerm.identifier Gene.ontologyAnnotations.ontologyTerm.name Gene.ontologyAnnotations.ontologyTerm.namespace">
+            query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.ontologyAnnotations.ontologyTerm.identifier Gene.ontologyAnnotations.ontologyTerm.name Gene.ontologyAnnotations.ontologyTerm.namespace">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
   <constraint path="Gene.ontologyAnnotations.ontologyTerm.identifier" op="CONTAINS" value="GO:"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml)
 
             annotations = []
             for row in result.get("results", []):
-                annotations.append(GOAnnotation(
-                    go_id=row[1],
-                    term_name=row[2],
-                    namespace=row[3],
-                    evidence_code=None,  # Evidence code query can fail, fetch separately if needed
-                ))
+                annotations.append(
+                    GOAnnotation(
+                        go_id=row[1],
+                        term_name=row[2],
+                        namespace=row[3],
+                        evidence_code=None,  # Evidence code query can fail, fetch separately if needed
+                    )
+                )
 
             return annotations
 
@@ -978,20 +1008,22 @@ class InterMineClient:
         """
         logger.debug(f"Fetching pathway annotations for: {gene_id}")
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.pathways.primaryIdentifier Gene.pathways.name">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.pathways.primaryIdentifier Gene.pathways.name">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
   <constraint path="Gene.pathways" op="IS NOT NULL"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml)
 
             pathways = []
             for row in result.get("results", []):
-                pathways.append(PathwayAnnotation(
-                    pathway_id=row[1],
-                    pathway_name=row[2],
-                ))
+                pathways.append(
+                    PathwayAnnotation(
+                        pathway_id=row[1],
+                        pathway_name=row[2],
+                    )
+                )
 
             return pathways
 
@@ -1056,15 +1088,17 @@ class InterMineClient:
         for item in result.get("results", []):
             if item.get("type") == "Gene":
                 fields = item.get("fields", {})
-                search_results.append(SearchResult(
-                    id=item.get("id", 0),
-                    type=item.get("type", "Gene"),
-                    primary_id=fields.get("primaryIdentifier", ""),
-                    name=fields.get("name"),
-                    description=fields.get("description"),
-                    organism=fields.get("organism.name"),
-                    relevance=item.get("relevance", 0.0),
-                ))
+                search_results.append(
+                    SearchResult(
+                        id=item.get("id", 0),
+                        type=item.get("type", "Gene"),
+                        primary_id=fields.get("primaryIdentifier", ""),
+                        name=fields.get("name"),
+                        description=fields.get("description"),
+                        organism=fields.get("organism.name"),
+                        relevance=item.get("relevance", 0.0),
+                    )
+                )
 
         return search_results
 
@@ -1096,26 +1130,28 @@ class InterMineClient:
             )
             logic = "A AND B"
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand" constraintLogic="{logic}">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand" constraintLogic="{logic}">
   {" ".join(constraints)}
-</query>'''
+</query>"""
 
         result = self._execute_query(query_xml, size=limit)
 
         genes = []
         for row in result.get("results", []):
-            genes.append(GeneResult(
-                primary_id=row[0],
-                symbol=row[1],
-                name=row[2],
-                description=row[3],
-                organism=row[4],
-                chromosome=row[5],
-                start=row[6],
-                end=row[7],
-                strand=row[8],
-                source_database=self.database.value,
-            ))
+            genes.append(
+                GeneResult(
+                    primary_id=row[0],
+                    symbol=row[1],
+                    name=row[2],
+                    description=row[3],
+                    organism=row[4],
+                    chromosome=row[5],
+                    start=row[6],
+                    end=row[7],
+                    strand=row[8],
+                    source_database=self.database.value,
+                )
+            )
 
         return genes
 
@@ -1147,26 +1183,28 @@ class InterMineClient:
             )
             logic = "A AND B"
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand" constraintLogic="{logic}">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand" constraintLogic="{logic}">
   {" ".join(constraints)}
-</query>'''
+</query>"""
 
         result = self._execute_query(query_xml, size=limit)
 
         genes = []
         for row in result.get("results", []):
-            genes.append(GeneResult(
-                primary_id=row[0],
-                symbol=row[1],
-                name=row[2],
-                description=row[3],
-                organism=row[4],
-                chromosome=row[5],
-                start=row[6],
-                end=row[7],
-                strand=row[8],
-                source_database=self.database.value,
-            ))
+            genes.append(
+                GeneResult(
+                    primary_id=row[0],
+                    symbol=row[1],
+                    name=row[2],
+                    description=row[3],
+                    organism=row[4],
+                    chromosome=row[5],
+                    start=row[6],
+                    end=row[7],
+                    strand=row[8],
+                    source_database=self.database.value,
+                )
+            )
 
         return genes
 
@@ -1198,26 +1236,28 @@ class InterMineClient:
             )
             logic = "A AND B"
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand" constraintLogic="{logic}">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand" constraintLogic="{logic}">
   {" ".join(constraints)}
-</query>'''
+</query>"""
 
         result = self._execute_query(query_xml, size=limit)
 
         genes = []
         for row in result.get("results", []):
-            genes.append(GeneResult(
-                primary_id=row[0],
-                symbol=row[1],
-                name=row[2],
-                description=row[3],
-                organism=row[4],
-                chromosome=row[5],
-                start=row[6],
-                end=row[7],
-                strand=row[8],
-                source_database=self.database.value,
-            ))
+            genes.append(
+                GeneResult(
+                    primary_id=row[0],
+                    symbol=row[1],
+                    name=row[2],
+                    description=row[3],
+                    organism=row[4],
+                    chromosome=row[5],
+                    start=row[6],
+                    end=row[7],
+                    strand=row[8],
+                    source_database=self.database.value,
+                )
+            )
 
         return genes
 
@@ -1249,26 +1289,28 @@ class InterMineClient:
             )
             logic = "A AND B"
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand" constraintLogic="{logic}">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand" constraintLogic="{logic}">
   {" ".join(constraints)}
-</query>'''
+</query>"""
 
         result = self._execute_query(query_xml, size=limit)
 
         genes = []
         for row in result.get("results", []):
-            genes.append(GeneResult(
-                primary_id=row[0],
-                symbol=row[1],
-                name=row[2],
-                description=row[3],
-                organism=row[4],
-                chromosome=row[5],
-                start=row[6],
-                end=row[7],
-                strand=row[8],
-                source_database=self.database.value,
-            ))
+            genes.append(
+                GeneResult(
+                    primary_id=row[0],
+                    symbol=row[1],
+                    name=row[2],
+                    description=row[3],
+                    organism=row[4],
+                    chromosome=row[5],
+                    start=row[6],
+                    end=row[7],
+                    strand=row[8],
+                    source_database=self.database.value,
+                )
+            )
 
         return genes
 
@@ -1279,18 +1321,20 @@ class InterMineClient:
         Returns:
             List of organism dicts with name and shortName
         """
-        query_xml = '''<query model="genomic" view="Organism.name Organism.shortName Organism.taxonId" sortOrder="Organism.name ASC">
-</query>'''
+        query_xml = """<query model="genomic" view="Organism.name Organism.shortName Organism.taxonId" sortOrder="Organism.name ASC">
+</query>"""
 
         result = self._execute_query(query_xml)
 
         organisms = []
         for row in result.get("results", []):
-            organisms.append({
-                "name": row[0],
-                "short_name": row[1],
-                "taxon_id": row[2],
-            })
+            organisms.append(
+                {
+                    "name": row[0],
+                    "short_name": row[1],
+                    "taxon_id": row[2],
+                }
+            )
 
         return organisms
 
@@ -1323,9 +1367,9 @@ class InterMineClient:
 
     def _get_genomic_sequence(self, gene_id: str) -> Optional[SequenceResult]:
         """Get genomic sequence for a gene."""
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.sequence.residues Gene.sequence.length Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.sequence.residues Gene.sequence.length Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=1)
@@ -1349,9 +1393,9 @@ class InterMineClient:
 
     def _get_cds_sequence(self, gene_id: str) -> Optional[SequenceResult]:
         """Get CDS sequence for a gene via its transcripts."""
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.transcripts.primaryIdentifier Gene.transcripts.CDSs.sequence.residues Gene.transcripts.CDSs.sequence.length Gene.organism.shortName">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.transcripts.primaryIdentifier Gene.transcripts.CDSs.sequence.residues Gene.transcripts.CDSs.sequence.length Gene.organism.shortName">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=1)
@@ -1372,9 +1416,9 @@ class InterMineClient:
 
     def _get_protein_sequence(self, gene_id: str) -> Optional[SequenceResult]:
         """Get protein sequence for a gene."""
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.proteins.primaryIdentifier Gene.proteins.sequence.residues Gene.proteins.sequence.length Gene.organism.shortName">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.proteins.primaryIdentifier Gene.proteins.sequence.residues Gene.proteins.sequence.length Gene.organism.shortName">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=1)
@@ -1453,26 +1497,28 @@ class InterMineClient:
             )
             logic = "A AND B AND C AND D"
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand" constraintLogic="{logic}">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand" constraintLogic="{logic}">
   {" ".join(constraints)}
-</query>'''
+</query>"""
 
         result = self._execute_query(query_xml, size=limit)
 
         genes = []
         for row in result.get("results", []):
-            genes.append(GeneResult(
-                primary_id=row[0],
-                symbol=row[1],
-                name=row[2],
-                description=row[3],
-                organism=row[4],
-                chromosome=row[5],
-                start=row[6],
-                end=row[7],
-                strand=row[8],
-                source_database=self.database.value,
-            ))
+            genes.append(
+                GeneResult(
+                    primary_id=row[0],
+                    symbol=row[1],
+                    name=row[2],
+                    description=row[3],
+                    organism=row[4],
+                    chromosome=row[5],
+                    start=row[6],
+                    end=row[7],
+                    strand=row[8],
+                    source_database=self.database.value,
+                )
+            )
 
         return genes
 
@@ -1512,23 +1558,25 @@ class InterMineClient:
             )
             logic = "A AND B AND C AND D"
 
-        query_xml = f'''<query model="genomic" view="{feature_type}.primaryIdentifier {feature_type}.symbol {feature_type}.chromosomeLocation.start {feature_type}.chromosomeLocation.end {feature_type}.chromosomeLocation.strand" constraintLogic="{logic}">
+        query_xml = f"""<query model="genomic" view="{feature_type}.primaryIdentifier {feature_type}.symbol {feature_type}.chromosomeLocation.start {feature_type}.chromosomeLocation.end {feature_type}.chromosomeLocation.strand" constraintLogic="{logic}">
   {" ".join(constraints)}
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
 
             features = []
             for row in result.get("results", []):
-                features.append({
-                    "primary_id": row[0],
-                    "symbol": row[1],
-                    "start": row[2],
-                    "end": row[3],
-                    "strand": row[4],
-                    "feature_type": feature_type,
-                })
+                features.append(
+                    {
+                        "primary_id": row[0],
+                        "symbol": row[1],
+                        "start": row[2],
+                        "end": row[3],
+                        "strand": row[4],
+                        "feature_type": feature_type,
+                    }
+                )
 
             return features
         except InterMineQueryError as e:
@@ -1593,21 +1641,23 @@ class InterMineClient:
             )
             logic = ' constraintLogic="A"'
 
-        query_xml = f'''<query model="genomic" view="Chromosome.primaryIdentifier Chromosome.name Chromosome.length Chromosome.organism.shortName" sortOrder="Chromosome.primaryIdentifier ASC"{logic}>
+        query_xml = f"""<query model="genomic" view="Chromosome.primaryIdentifier Chromosome.name Chromosome.length Chromosome.organism.shortName" sortOrder="Chromosome.primaryIdentifier ASC"{logic}>
   {" ".join(constraints)}
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml)
 
             chromosomes = []
             for row in result.get("results", []):
-                chromosomes.append(ChromosomeInfo(
-                    primary_id=row[0],
-                    name=row[1],
-                    length=row[2],
-                    organism=row[3],
-                ))
+                chromosomes.append(
+                    ChromosomeInfo(
+                        primary_id=row[0],
+                        name=row[1],
+                        length=row[2],
+                        organism=row[3],
+                    )
+                )
 
             return chromosomes
         except InterMineQueryError as e:
@@ -1627,9 +1677,9 @@ class InterMineClient:
         Returns:
             ChromosomeInfo or None if not found
         """
-        query_xml = f'''<query model="genomic" view="Chromosome.primaryIdentifier Chromosome.name Chromosome.length Chromosome.organism.shortName">
+        query_xml = f"""<query model="genomic" view="Chromosome.primaryIdentifier Chromosome.name Chromosome.length Chromosome.organism.shortName">
   <constraint path="Chromosome.primaryIdentifier" op="=" value="{chromosome_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=1)
@@ -1664,25 +1714,27 @@ class InterMineClient:
         """
         logger.debug(f"Fetching transcripts for: {gene_id}")
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.transcripts.primaryIdentifier Gene.transcripts.symbol Gene.transcripts.length Gene.transcripts.chromosome.primaryIdentifier Gene.transcripts.chromosomeLocation.start Gene.transcripts.chromosomeLocation.end Gene.transcripts.chromosomeLocation.strand">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.transcripts.primaryIdentifier Gene.transcripts.symbol Gene.transcripts.length Gene.transcripts.chromosome.primaryIdentifier Gene.transcripts.chromosomeLocation.start Gene.transcripts.chromosomeLocation.end Gene.transcripts.chromosomeLocation.strand">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml)
 
             transcripts = []
             for row in result.get("results", []):
-                transcripts.append(TranscriptResult(
-                    primary_id=row[1],
-                    gene_id=row[0],
-                    symbol=row[2],
-                    length=row[3],
-                    chromosome=row[4],
-                    start=row[5],
-                    end=row[6],
-                    strand=row[7],
-                ))
+                transcripts.append(
+                    TranscriptResult(
+                        primary_id=row[1],
+                        gene_id=row[0],
+                        symbol=row[2],
+                        length=row[3],
+                        chromosome=row[4],
+                        start=row[5],
+                        end=row[6],
+                        strand=row[7],
+                    )
+                )
 
             return transcripts
         except InterMineQueryError as e:
@@ -1704,22 +1756,24 @@ class InterMineClient:
         """
         logger.debug(f"Fetching proteins for: {gene_id}")
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.proteins.primaryIdentifier Gene.proteins.symbol Gene.proteins.length Gene.proteins.molecularWeight">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.proteins.primaryIdentifier Gene.proteins.symbol Gene.proteins.length Gene.proteins.molecularWeight">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml)
 
             proteins = []
             for row in result.get("results", []):
-                proteins.append(ProteinResult(
-                    primary_id=row[1],
-                    gene_id=row[0],
-                    symbol=row[2],
-                    length=row[3],
-                    molecular_weight=row[4],
-                ))
+                proteins.append(
+                    ProteinResult(
+                        primary_id=row[1],
+                        gene_id=row[0],
+                        symbol=row[2],
+                        length=row[3],
+                        molecular_weight=row[4],
+                    )
+                )
 
             return proteins
         except InterMineQueryError as e:
@@ -1741,9 +1795,9 @@ class InterMineClient:
         """
         logger.debug(f"Fetching protein domains for: {gene_id}")
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.proteins.proteinDomainRegions.proteinDomain.primaryIdentifier Gene.proteins.proteinDomainRegions.proteinDomain.name Gene.proteins.proteinDomainRegions.proteinDomain.description Gene.proteins.proteinDomainRegions.start Gene.proteins.proteinDomainRegions.end">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.proteins.proteinDomainRegions.proteinDomain.primaryIdentifier Gene.proteins.proteinDomainRegions.proteinDomain.name Gene.proteins.proteinDomainRegions.proteinDomain.description Gene.proteins.proteinDomainRegions.start Gene.proteins.proteinDomainRegions.end">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml)
@@ -1754,13 +1808,15 @@ class InterMineClient:
                 domain_key = (row[1], row[4], row[5])
                 if domain_key not in seen:
                     seen.add(domain_key)
-                    domains.append(DomainAnnotation(
-                        domain_id=row[1],
-                        domain_name=row[2],
-                        description=row[3],
-                        start=row[4],
-                        end=row[5],
-                    ))
+                    domains.append(
+                        DomainAnnotation(
+                            domain_id=row[1],
+                            domain_name=row[2],
+                            description=row[3],
+                            start=row[4],
+                            end=row[5],
+                        )
+                    )
 
             return domains
         except InterMineQueryError as e:
@@ -1810,22 +1866,24 @@ class InterMineClient:
             else:
                 logic = "A AND C"
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.homologues.homologue.primaryIdentifier Gene.homologues.homologue.symbol Gene.homologues.homologue.organism.shortName Gene.homologues.type" constraintLogic="{logic}">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.homologues.homologue.primaryIdentifier Gene.homologues.homologue.symbol Gene.homologues.homologue.organism.shortName Gene.homologues.type" constraintLogic="{logic}">
   {" ".join(constraints)}
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
 
             homologs = []
             for row in result.get("results", []):
-                homologs.append(HomologResult(
-                    source_gene_id=row[0],
-                    target_gene_id=row[1],
-                    target_symbol=row[2],
-                    target_organism=row[3],
-                    homolog_type=row[4],
-                ))
+                homologs.append(
+                    HomologResult(
+                        source_gene_id=row[0],
+                        target_gene_id=row[1],
+                        target_symbol=row[2],
+                        target_organism=row[3],
+                        homolog_type=row[4],
+                    )
+                )
 
             return homologs
         except InterMineQueryError as e:
@@ -1898,23 +1956,25 @@ class InterMineClient:
             )
             logic = "A AND B"
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.syntenicRegions.syntenyBlock.primaryIdentifier Gene.syntenicRegions.syntenyBlock.syntenicRegions.chromosome.primaryIdentifier Gene.syntenicRegions.syntenyBlock.syntenicRegions.start Gene.syntenicRegions.syntenyBlock.syntenicRegions.end Gene.syntenicRegions.syntenyBlock.syntenicRegions.chromosome.organism.shortName" constraintLogic="{logic}">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.syntenicRegions.syntenyBlock.primaryIdentifier Gene.syntenicRegions.syntenyBlock.syntenicRegions.chromosome.primaryIdentifier Gene.syntenicRegions.syntenyBlock.syntenicRegions.start Gene.syntenicRegions.syntenyBlock.syntenicRegions.end Gene.syntenicRegions.syntenyBlock.syntenicRegions.chromosome.organism.shortName" constraintLogic="{logic}">
   {" ".join(constraints)}
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
 
             syntenic_regions = []
             for row in result.get("results", []):
-                syntenic_regions.append({
-                    "source_gene_id": row[0],
-                    "synteny_block_id": row[1],
-                    "target_chromosome": row[2],
-                    "target_start": row[3],
-                    "target_end": row[4],
-                    "target_organism": row[5],
-                })
+                syntenic_regions.append(
+                    {
+                        "source_gene_id": row[0],
+                        "synteny_block_id": row[1],
+                        "target_chromosome": row[2],
+                        "target_start": row[3],
+                        "target_end": row[4],
+                        "target_organism": row[5],
+                    }
+                )
 
             return syntenic_regions
         except InterMineQueryError as e:
@@ -1942,23 +2002,25 @@ class InterMineClient:
 
         # Try different expression data structures that may exist
         # Different InterMine instances may have different schemas
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.expressionResults.experiment.primaryIdentifier Gene.expressionResults.tissue Gene.expressionResults.condition Gene.expressionResults.value Gene.expressionResults.units">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.expressionResults.experiment.primaryIdentifier Gene.expressionResults.tissue Gene.expressionResults.condition Gene.expressionResults.value Gene.expressionResults.units">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
 
             expression_data = []
             for row in result.get("results", []):
-                expression_data.append(ExpressionResult(
-                    gene_id=row[0],
-                    experiment_id=row[1],
-                    tissue=row[2],
-                    condition=row[3],
-                    expression_value=row[4],
-                    expression_unit=row[5],
-                ))
+                expression_data.append(
+                    ExpressionResult(
+                        gene_id=row[0],
+                        experiment_id=row[1],
+                        tissue=row[2],
+                        condition=row[3],
+                        expression_value=row[4],
+                        expression_unit=row[5],
+                    )
+                )
 
             return expression_data
         except InterMineQueryError as e:
@@ -2004,22 +2066,24 @@ class InterMineClient:
             else:
                 logic = "A AND C"
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.expressionResults.tissue Gene.expressionResults.value Gene.expressionResults.units" constraintLogic="{logic}">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.expressionResults.tissue Gene.expressionResults.value Gene.expressionResults.units" constraintLogic="{logic}">
   {" ".join(constraints)}
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
 
             genes = []
             for row in result.get("results", []):
-                genes.append({
-                    "gene_id": row[0],
-                    "symbol": row[1],
-                    "tissue": row[2],
-                    "expression_value": row[3],
-                    "expression_unit": row[4],
-                })
+                genes.append(
+                    {
+                        "gene_id": row[0],
+                        "symbol": row[1],
+                        "tissue": row[2],
+                        "expression_value": row[3],
+                        "expression_unit": row[4],
+                    }
+                )
 
             return genes
         except InterMineQueryError as e:
@@ -2045,9 +2109,9 @@ class InterMineClient:
         """
         logger.debug(f"Fetching publications for: {gene_id}")
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.publications.pubMedId Gene.publications.title Gene.publications.firstAuthor Gene.publications.journal Gene.publications.year Gene.publications.doi">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.publications.pubMedId Gene.publications.title Gene.publications.firstAuthor Gene.publications.journal Gene.publications.year Gene.publications.doi">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
@@ -2058,14 +2122,16 @@ class InterMineClient:
                 pubmed_id = row[1]
                 if pubmed_id and pubmed_id not in seen:
                     seen.add(pubmed_id)
-                    publications.append(PublicationResult(
-                        pubmed_id=pubmed_id,
-                        title=row[2],
-                        authors=row[3],
-                        journal=row[4],
-                        year=row[5],
-                        doi=row[6],
-                    ))
+                    publications.append(
+                        PublicationResult(
+                            pubmed_id=pubmed_id,
+                            title=row[2],
+                            authors=row[3],
+                            journal=row[4],
+                            year=row[5],
+                            doi=row[6],
+                        )
+                    )
 
             return publications
         except InterMineQueryError as e:
@@ -2087,23 +2153,25 @@ class InterMineClient:
         Returns:
             List of PublicationResult objects
         """
-        query_xml = f'''<query model="genomic" view="Publication.pubMedId Publication.title Publication.firstAuthor Publication.journal Publication.year Publication.doi">
+        query_xml = f"""<query model="genomic" view="Publication.pubMedId Publication.title Publication.firstAuthor Publication.journal Publication.year Publication.doi">
   <constraint path="Publication.title" op="CONTAINS" value="{query}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
 
             publications = []
             for row in result.get("results", []):
-                publications.append(PublicationResult(
-                    pubmed_id=row[0],
-                    title=row[1],
-                    authors=row[2],
-                    journal=row[3],
-                    year=row[4],
-                    doi=row[5],
-                ))
+                publications.append(
+                    PublicationResult(
+                        pubmed_id=row[0],
+                        title=row[1],
+                        authors=row[2],
+                        journal=row[3],
+                        year=row[4],
+                        doi=row[5],
+                    )
+                )
 
             return publications
         except InterMineQueryError as e:
@@ -2155,24 +2223,26 @@ class InterMineClient:
         logic = " AND ".join(codes) if codes else ""
         logic_attr = f' constraintLogic="{logic}"' if logic else ""
 
-        query_xml = f'''<query model="genomic" view="QTL.primaryIdentifier QTL.name QTL.trait.primaryIdentifier QTL.chromosome.primaryIdentifier QTL.chromosomeLocation.start QTL.chromosomeLocation.end QTL.lodScore"{logic_attr}>
+        query_xml = f"""<query model="genomic" view="QTL.primaryIdentifier QTL.name QTL.trait.primaryIdentifier QTL.chromosome.primaryIdentifier QTL.chromosomeLocation.start QTL.chromosomeLocation.end QTL.lodScore"{logic_attr}>
   {" ".join(constraints)}
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
 
             qtls = []
             for row in result.get("results", []):
-                qtls.append(QTLResult(
-                    primary_id=row[0],
-                    name=row[1],
-                    trait=row[2],
-                    chromosome=row[3],
-                    start=row[4],
-                    end=row[5],
-                    lod_score=row[6],
-                ))
+                qtls.append(
+                    QTLResult(
+                        primary_id=row[0],
+                        name=row[1],
+                        trait=row[2],
+                        chromosome=row[3],
+                        start=row[4],
+                        end=row[5],
+                        lod_score=row[6],
+                    )
+                )
 
             return qtls
         except InterMineQueryError as e:
@@ -2213,24 +2283,26 @@ class InterMineClient:
             )
             logic = "A AND B AND C AND D"
 
-        query_xml = f'''<query model="genomic" view="QTL.primaryIdentifier QTL.name QTL.trait.primaryIdentifier QTL.chromosome.primaryIdentifier QTL.chromosomeLocation.start QTL.chromosomeLocation.end QTL.lodScore" constraintLogic="{logic}">
+        query_xml = f"""<query model="genomic" view="QTL.primaryIdentifier QTL.name QTL.trait.primaryIdentifier QTL.chromosome.primaryIdentifier QTL.chromosomeLocation.start QTL.chromosomeLocation.end QTL.lodScore" constraintLogic="{logic}">
   {" ".join(constraints)}
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
 
             qtls = []
             for row in result.get("results", []):
-                qtls.append(QTLResult(
-                    primary_id=row[0],
-                    name=row[1],
-                    trait=row[2],
-                    chromosome=row[3],
-                    start=row[4],
-                    end=row[5],
-                    lod_score=row[6],
-                ))
+                qtls.append(
+                    QTLResult(
+                        primary_id=row[0],
+                        name=row[1],
+                        trait=row[2],
+                        chromosome=row[3],
+                        start=row[4],
+                        end=row[5],
+                        lod_score=row[6],
+                    )
+                )
 
             return qtls
         except InterMineQueryError as e:
@@ -2251,12 +2323,14 @@ class InterMineClient:
             templates = []
 
             for name, template in result.get("templates", {}).items():
-                templates.append({
-                    "name": name,
-                    "title": template.get("title", ""),
-                    "description": template.get("description", ""),
-                    "comment": template.get("comment", ""),
-                })
+                templates.append(
+                    {
+                        "name": name,
+                        "title": template.get("title", ""),
+                        "description": template.get("description", ""),
+                        "comment": template.get("comment", ""),
+                    }
+                )
 
             return templates
         except InterMineQueryError as e:
@@ -2329,13 +2403,15 @@ class InterMineClient:
         classes = []
 
         for class_name, class_def in model.get("model", {}).get("classes", {}).items():
-            classes.append({
-                "name": class_name,
-                "extends": class_def.get("extends", []),
-                "attributes": list(class_def.get("attributes", {}).keys()),
-                "references": list(class_def.get("references", {}).keys()),
-                "collections": list(class_def.get("collections", {}).keys()),
-            })
+            classes.append(
+                {
+                    "name": class_name,
+                    "extends": class_def.get("extends", []),
+                    "attributes": list(class_def.get("attributes", {}).keys()),
+                    "references": list(class_def.get("references", {}).keys()),
+                    "collections": list(class_def.get("collections", {}).keys()),
+                }
+            )
 
         return classes
 
@@ -2377,9 +2453,9 @@ class InterMineClient:
             )
             logic = ' constraintLogic="A"'
 
-        query_xml = f'''<query model="genomic" view="Pathway.primaryIdentifier Pathway.name" sortOrder="Pathway.name ASC"{logic}>
+        query_xml = f"""<query model="genomic" view="Pathway.primaryIdentifier Pathway.name" sortOrder="Pathway.name ASC"{logic}>
   {" ".join(constraints)}
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
@@ -2389,10 +2465,12 @@ class InterMineClient:
             for row in result.get("results", []):
                 if row[0] not in seen:
                     seen.add(row[0])
-                    pathways.append(PathwayAnnotation(
-                        pathway_id=row[0],
-                        pathway_name=row[1],
-                    ))
+                    pathways.append(
+                        PathwayAnnotation(
+                            pathway_id=row[0],
+                            pathway_name=row[1],
+                        )
+                    )
 
             return pathways
         except InterMineQueryError as e:
@@ -2425,20 +2503,22 @@ class InterMineClient:
             )
             logic = "A AND B"
 
-        query_xml = f'''<query model="genomic" view="OntologyTerm.identifier OntologyTerm.name OntologyTerm.namespace" constraintLogic="{logic}">
+        query_xml = f"""<query model="genomic" view="OntologyTerm.identifier OntologyTerm.name OntologyTerm.namespace" constraintLogic="{logic}">
   {" ".join(constraints)}
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
 
             terms = []
             for row in result.get("results", []):
-                terms.append(GOAnnotation(
-                    go_id=row[0],
-                    term_name=row[1],
-                    namespace=row[2],
-                ))
+                terms.append(
+                    GOAnnotation(
+                        go_id=row[0],
+                        term_name=row[1],
+                        namespace=row[2],
+                    )
+                )
 
             return terms
         except InterMineQueryError as e:
@@ -2573,8 +2653,8 @@ class InterMineClient:
         summary["organisms"] = organisms
 
         # Try to get gene count
-        query_xml = '''<query model="genomic" view="Gene.primaryIdentifier">
-</query>'''
+        query_xml = """<query model="genomic" view="Gene.primaryIdentifier">
+</query>"""
         try:
             result = self._execute_query(query_xml, size=0)
             # The total count might be in the response
@@ -2779,9 +2859,9 @@ class InterMineClient:
         Returns:
             List of GOEnrichmentResult objects
         """
-        go_counts: Dict[str, Dict[str, Any]] = defaultdict(lambda: {
-            "count": 0, "genes": [], "term_name": "", "namespace": ""
-        })
+        go_counts: Dict[str, Dict[str, Any]] = defaultdict(
+            lambda: {"count": 0, "genes": [], "term_name": "", "namespace": ""}
+        )
 
         for gene_id in gene_list:
             try:
@@ -2803,14 +2883,16 @@ class InterMineClient:
                 expected = total_genes * 0.01
                 fold = data["count"] / expected if expected > 0 else 0
 
-                results.append(GOEnrichmentResult(
-                    go_id=go_id,
-                    term_name=data["term_name"],
-                    namespace=data["namespace"],
-                    count=data["count"],
-                    fold_enrichment=fold,
-                    genes=data["genes"],
-                ))
+                results.append(
+                    GOEnrichmentResult(
+                        go_id=go_id,
+                        term_name=data["term_name"],
+                        namespace=data["namespace"],
+                        count=data["count"],
+                        fold_enrichment=fold,
+                        genes=data["genes"],
+                    )
+                )
 
         results.sort(key=lambda x: -x.count)
         return results
@@ -2865,7 +2947,16 @@ class InterMineClient:
         """Export genes to TSV format."""
         lines = []
         if include_header:
-            headers = ["gene_id", "symbol", "name", "description", "chromosome", "start", "end", "strand"]
+            headers = [
+                "gene_id",
+                "symbol",
+                "name",
+                "description",
+                "chromosome",
+                "start",
+                "end",
+                "strand",
+            ]
             lines.append("\t".join(headers))
 
         for g in genes:
@@ -2892,8 +2983,7 @@ class InterMineClient:
         output = result.to_dict()
         if include_items:
             output["items"] = [
-                item.to_dict() if hasattr(item, 'to_dict') else item
-                for item in result.successful
+                item.to_dict() if hasattr(item, "to_dict") else item for item in result.successful
             ]
         return json.dumps(output, indent=2, default=str)
 
@@ -2917,6 +3007,7 @@ class InterMineClient:
 
 
 # Convenience functions for quick access
+
 
 def get_soybase_client(**kwargs) -> InterMineClient:
     """Get a pre-configured SoyBase (GlycineMine) client."""
@@ -2950,7 +3041,9 @@ if __name__ == "__main__":
         print("\nSearching for 'flowering time'...")
         results = client.search_genes("flowering time", limit=5)
         for r in results:
-            print(f"  {r.primary_id}: {r.description[:60] if r.description else 'No description'}...")
+            print(
+                f"  {r.primary_id}: {r.description[:60] if r.description else 'No description'}..."
+            )
 
         # Get gene details with annotations
         if results:

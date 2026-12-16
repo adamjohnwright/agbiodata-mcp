@@ -10,18 +10,19 @@ Example use case:
      interested in to any single database."
 """
 
-from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Any, Tuple
-from enum import Enum
-import logging
 import asyncio
+import logging
 import math
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Any, Dict, List, Optional, Tuple
 
-from .registry import ToolRegistry, Tool, ToolCategory
+from .registry import Tool, ToolCategory, ToolRegistry
 
 # Import real database adapter for actual API calls
 try:
     from ..adapters.database_adapter import get_database_adapter
+
     HAS_REAL_ADAPTER = True
 except ImportError:
     HAS_REAL_ADAPTER = False
@@ -41,16 +42,18 @@ logger = logging.getLogger(__name__)
 
 class ExpressionUnit(Enum):
     """Units for expression values."""
-    TPM = "tpm"           # Transcripts per million
-    FPKM = "fpkm"         # Fragments per kilobase million
-    RPKM = "rpkm"         # Reads per kilobase million
-    CPM = "cpm"           # Counts per million
-    RAW_COUNTS = "counts" # Raw read counts
-    LOG2 = "log2"         # Log2 transformed
+
+    TPM = "tpm"  # Transcripts per million
+    FPKM = "fpkm"  # Fragments per kilobase million
+    RPKM = "rpkm"  # Reads per kilobase million
+    CPM = "cpm"  # Counts per million
+    RAW_COUNTS = "counts"  # Raw read counts
+    LOG2 = "log2"  # Log2 transformed
 
 
 class ExpressionDataType(Enum):
     """Types of expression data."""
+
     RNASEQ = "rnaseq"
     MICROARRAY = "microarray"
     PROTEOMICS = "proteomics"
@@ -60,6 +63,7 @@ class ExpressionDataType(Enum):
 @dataclass
 class ExpressionValue:
     """Expression value for a gene in a condition."""
+
     gene_id: str
     condition: str  # Tissue, treatment, etc.
     value: float
@@ -72,6 +76,7 @@ class ExpressionValue:
 @dataclass
 class ExpressionProfile:
     """Expression profile for a gene across conditions."""
+
     gene_id: str
     database: str
     organism: str
@@ -82,6 +87,7 @@ class ExpressionProfile:
 @dataclass
 class ExpressionResult:
     """Result from a single database's expression query."""
+
     database: str
     organism: str
     genes_found: int
@@ -94,6 +100,7 @@ class ExpressionResult:
 @dataclass
 class FederatedExpressionResult:
     """Aggregated expression results across databases."""
+
     query_id: str
     databases_queried: List[str]
     databases_with_data: List[str]
@@ -153,6 +160,7 @@ class FederatedExpression:
             privacy_mode: If True, aggregate rather than show individual values
         """
         import secrets
+
         query_id = f"expr_{secrets.token_hex(4)}"
 
         # Find expression tools for each database
@@ -188,12 +196,14 @@ class FederatedExpression:
         tasks = []
         for db_name, tool in tools_by_db.items():
             db_gene_ids = gene_ids_by_db.get(db_name, gene_ids)  # Fall back to original list
-            tasks.append(self._get_expression(
-                tool=tool,
-                gene_ids=db_gene_ids,
-                conditions=conditions,
-                unit=unit,
-            ))
+            tasks.append(
+                self._get_expression(
+                    tool=tool,
+                    gene_ids=db_gene_ids,
+                    conditions=conditions,
+                    unit=unit,
+                )
+            )
 
         # Collect results
         all_results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -228,11 +238,7 @@ class FederatedExpression:
 
         return tools_by_db
 
-    def _map_gene_ids(
-        self,
-        gene_ids: List[str],
-        databases: List[str]
-    ) -> Dict[str, List[str]]:
+    def _map_gene_ids(self, gene_ids: List[str], databases: List[str]) -> Dict[str, List[str]]:
         """Return the gene IDs to send to each database.
 
         IDs are passed through unchanged; each upstream client resolves its
@@ -243,8 +249,7 @@ class FederatedExpression:
     MAX_ORTHOLOGS_PER_GENE = 10
 
     async def _expand_with_orthologs(
-        self,
-        gene_ids_by_db: Dict[str, List[str]]
+        self, gene_ids_by_db: Dict[str, List[str]]
     ) -> Dict[str, List[str]]:
         """Add each gene's 1:1 orthologs (Ensembl Compara) to every database's list."""
         from ..core.orthologs import find_orthologs
@@ -257,9 +262,7 @@ class FederatedExpression:
             )
             if not result.get("found"):
                 return []
-            return [
-                o["gene_id"] for o in result["orthologs"] if o["type"] == "ortholog_one2one"
-            ]
+            return [o["gene_id"] for o in result["orthologs"] if o["type"] == "ortholog_one2one"]
 
         found = await asyncio.gather(*(one2one(g) for g in sorted(unique_ids)))
         orthologs = dict(zip(sorted(unique_ids), found))
@@ -373,11 +376,20 @@ class FederatedExpression:
 
                             # Extract tissue/expression keywords
                             expression_keywords = [
-                                kw for kw in protein.keywords
-                                if any(term in kw.lower() for term in [
-                                    'tissue', 'expressed', 'expression',
-                                    'leaf', 'root', 'seed', 'flower'
-                                ])
+                                kw
+                                for kw in protein.keywords
+                                if any(
+                                    term in kw.lower()
+                                    for term in [
+                                        "tissue",
+                                        "expressed",
+                                        "expression",
+                                        "leaf",
+                                        "root",
+                                        "seed",
+                                        "flower",
+                                    ]
+                                )
                             ]
 
                             # Create profile from keywords
@@ -385,7 +397,7 @@ class FederatedExpression:
                                 values = {}
                                 for kw in expression_keywords:
                                     # Convert keyword to condition
-                                    cond = kw.lower().replace(' ', '_')
+                                    cond = kw.lower().replace(" ", "_")
                                     all_conditions.add(cond)
 
                                     if conditions is None or cond in conditions:
@@ -399,13 +411,15 @@ class FederatedExpression:
                                         )
 
                                 if values:
-                                    profiles.append(ExpressionProfile(
-                                        gene_id=gene_id,
-                                        database="UniProt",
-                                        organism=protein.organism_name or "Unknown",
-                                        values=values,
-                                        data_type=ExpressionDataType.PROTEOMICS,
-                                    ))
+                                    profiles.append(
+                                        ExpressionProfile(
+                                            gene_id=gene_id,
+                                            database="UniProt",
+                                            organism=protein.organism_name or "Unknown",
+                                            values=values,
+                                            data_type=ExpressionDataType.PROTEOMICS,
+                                        )
+                                    )
 
                 except Exception as e:
                     logger.debug(f"Could not get expression for {gene_id}: {e}")
@@ -561,15 +575,17 @@ class FederatedExpression:
                     log2_fc = math.log2(fold_change) if fold_change > 0 else 0
 
                     if abs(log2_fc) >= math.log2(fold_change_threshold):
-                        diff_results[db].append({
-                            "gene_id": gene_id,
-                            "condition1": condition1,
-                            "condition2": condition2,
-                            "value1": val1.value,
-                            "value2": val2.value,
-                            "fold_change": fold_change,
-                            "log2_fold_change": log2_fc,
-                        })
+                        diff_results[db].append(
+                            {
+                                "gene_id": gene_id,
+                                "condition1": condition1,
+                                "condition2": condition2,
+                                "value1": val1.value,
+                                "value2": val2.value,
+                                "fold_change": fold_change,
+                                "log2_fold_change": log2_fc,
+                            }
+                        )
 
         return diff_results
 

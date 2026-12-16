@@ -12,14 +12,11 @@ Many AgBioData breeding platforms support BrAPI, including:
 See: https://brapi.org/
 """
 
-from typing import List, Dict, Optional, Any
 import logging
+from typing import Any, Dict, List, Optional
 
-from .base import DatabaseAdapter, AdapterConfig, AdapterType, AdapterRegistry
-from ..core.entities import (
-    Entity, Gene, Variant, Accession, Phenotype,
-    EntityType, Organism
-)
+from ..core.entities import Accession, Entity, EntityType, Gene, Organism, Phenotype, Variant
+from .base import AdapterConfig, AdapterRegistry, AdapterType, DatabaseAdapter
 
 logger = logging.getLogger(__name__)
 
@@ -109,7 +106,7 @@ class BrAPIAdapter(DatabaseAdapter):
         entity_type: EntityType,
         limit: Optional[int] = None,
         offset: int = 0,
-        filters: Optional[Dict[str, Any]] = None
+        filters: Optional[Dict[str, Any]] = None,
     ) -> List[Entity]:
         """Fetch entities from BrAPI server."""
         if not self._connected:
@@ -142,9 +139,7 @@ class BrAPIAdapter(DatabaseAdapter):
         return [self._transform_result(r, entity_type) for r in results]
 
     def fetch_entity_by_id(
-        self,
-        identifier: str,
-        entity_type: Optional[EntityType] = None
+        self, identifier: str, entity_type: Optional[EntityType] = None
     ) -> Optional[Entity]:
         """Fetch entity by ID."""
         if not self._connected:
@@ -167,7 +162,7 @@ class BrAPIAdapter(DatabaseAdapter):
         endpoint: str,
         limit: Optional[int] = None,
         offset: int = 0,
-        filters: Optional[Dict[str, Any]] = None
+        filters: Optional[Dict[str, Any]] = None,
     ) -> List[Dict[str, Any]]:
         """
         Make a BrAPI request.
@@ -183,11 +178,7 @@ class BrAPIAdapter(DatabaseAdapter):
         # Handle BrAPI response format: { "result": { "data": [...] } }
         return []
 
-    def _transform_result(
-        self,
-        result: Dict[str, Any],
-        entity_type: EntityType
-    ) -> Entity:
+    def _transform_result(self, result: Dict[str, Any], entity_type: EntityType) -> Entity:
         """Transform BrAPI result to Entity."""
         if entity_type == EntityType.ACCESSION:
             return Accession(
@@ -202,7 +193,7 @@ class BrAPIAdapter(DatabaseAdapter):
                     "genus": result.get("genus"),
                     "species": result.get("species"),
                     "synonyms": result.get("synonyms", []),
-                }
+                },
             )
         elif entity_type == EntityType.PHENOTYPE:
             return Phenotype(
@@ -216,7 +207,7 @@ class BrAPIAdapter(DatabaseAdapter):
                     "study_id": result.get("studyDbId"),
                     "observation_date": result.get("observationTimeStamp"),
                     "season": result.get("season"),
-                }
+                },
             )
         elif entity_type == EntityType.VARIANT:
             return Variant(
@@ -240,9 +231,7 @@ class BrAPIAdapter(DatabaseAdapter):
     # BrAPI-specific methods
 
     def fetch_germplasm(
-        self,
-        study_id: Optional[str] = None,
-        limit: Optional[int] = None
+        self, study_id: Optional[str] = None, limit: Optional[int] = None
     ) -> List[Accession]:
         """Fetch germplasm/accessions."""
         filters = {"studyDbId": study_id} if study_id else None
@@ -254,7 +243,7 @@ class BrAPIAdapter(DatabaseAdapter):
         study_id: Optional[str] = None,
         germplasm_id: Optional[str] = None,
         trait_id: Optional[str] = None,
-        limit: Optional[int] = None
+        limit: Optional[int] = None,
     ) -> List[Phenotype]:
         """Fetch phenotype observations."""
         filters = {}
@@ -266,9 +255,7 @@ class BrAPIAdapter(DatabaseAdapter):
             filters["observationVariableDbId"] = trait_id
 
         entities = self.fetch_entities(
-            EntityType.PHENOTYPE,
-            limit=limit,
-            filters=filters if filters else None
+            EntityType.PHENOTYPE, limit=limit, filters=filters if filters else None
         )
         return [e for e in entities if isinstance(e, Phenotype)]
 

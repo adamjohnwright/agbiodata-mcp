@@ -2,15 +2,22 @@
 Tests for entity classes.
 """
 
-import pytest
-import sys
 import os
+import sys
+
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.core.entities import (
-    Entity, Gene, Variant, Accession, Phenotype,
-    EntityType, Organism, EntityIndex
+    Accession,
+    Entity,
+    EntityIndex,
+    EntityType,
+    Gene,
+    Organism,
+    Phenotype,
+    Variant,
 )
 
 
@@ -25,29 +32,19 @@ class TestEntity:
 
     def test_entity_hash(self):
         """Test that identical entities have same hash."""
-        e1 = Entity(
-            identifier="GENE001",
-            entity_type=EntityType.GENE,
-            source_database="TestDB"
-        )
+        e1 = Entity(identifier="GENE001", entity_type=EntityType.GENE, source_database="TestDB")
         e2 = Entity(
             identifier="gene001",  # Different case
             entity_type=EntityType.GENE,
-            source_database="TestDB"
+            source_database="TestDB",
         )
         assert e1.get_hash() == e2.get_hash()
 
     def test_different_types_different_hash(self):
         """Test that same ID with different types have different hashes."""
-        gene = Entity(
-            identifier="ID001",
-            entity_type=EntityType.GENE,
-            source_database="TestDB"
-        )
+        gene = Entity(identifier="ID001", entity_type=EntityType.GENE, source_database="TestDB")
         variant = Entity(
-            identifier="ID001",
-            entity_type=EntityType.VARIANT,
-            source_database="TestDB"
+            identifier="ID001", entity_type=EntityType.VARIANT, source_database="TestDB"
         )
         assert gene.get_hash() != variant.get_hash()
 
@@ -57,13 +54,9 @@ class TestEntity:
             identifier="GENE001",
             entity_type=EntityType.GENE,
             source_database="DB1",
-            alternate_ids={"ALT001"}
+            alternate_ids={"ALT001"},
         )
-        e2 = Entity(
-            identifier="ALT001",
-            entity_type=EntityType.GENE,
-            source_database="DB2"
-        )
+        e2 = Entity(identifier="ALT001", entity_type=EntityType.GENE, source_database="DB2")
         assert e1.matches(e2)
 
     def test_to_dict_and_from_dict(self):
@@ -159,11 +152,7 @@ class TestEntityIndex:
     def test_add_and_lookup(self):
         """Test adding and looking up entities."""
         index = EntityIndex()
-        gene = Gene(
-            identifier="GENE001",
-            source_database="TestDB",
-            alternate_ids={"ALT001"}
-        )
+        gene = Gene(identifier="GENE001", source_database="TestDB", alternate_ids={"ALT001"})
         index.add(gene)
 
         # Lookup by primary ID

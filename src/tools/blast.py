@@ -10,18 +10,19 @@ Example use case:
      to any single database."
 """
 
-from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Any, Tuple
-from enum import Enum
-import logging
 import asyncio
 import hashlib
+import logging
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Any, Dict, List, Optional, Tuple
 
-from .registry import ToolRegistry, Tool, ToolCategory
+from .registry import Tool, ToolCategory, ToolRegistry
 
 # Import for real NCBI BLAST API
 try:
     import requests
+
     HAS_REQUESTS = True
 except ImportError:
     HAS_REQUESTS = False
@@ -34,15 +35,17 @@ NCBI_BLAST_URL = "https://blast.ncbi.nlm.nih.gov/Blast.cgi"
 
 class BlastProgram(Enum):
     """BLAST program types."""
-    BLASTN = "blastn"      # Nucleotide vs nucleotide
-    BLASTP = "blastp"      # Protein vs protein
-    BLASTX = "blastx"      # Translated nucleotide vs protein
-    TBLASTN = "tblastn"    # Protein vs translated nucleotide
-    TBLASTX = "tblastx"    # Translated nucleotide vs translated nucleotide
+
+    BLASTN = "blastn"  # Nucleotide vs nucleotide
+    BLASTP = "blastp"  # Protein vs protein
+    BLASTX = "blastx"  # Translated nucleotide vs protein
+    TBLASTN = "tblastn"  # Protein vs translated nucleotide
+    TBLASTX = "tblastx"  # Translated nucleotide vs translated nucleotide
 
 
 class BlastDatabase(Enum):
     """Common BLAST database types."""
+
     GENOME = "genome"
     CDS = "cds"
     PROTEIN = "protein"
@@ -61,10 +64,11 @@ NCBI_BLAST_DATABASES = {
 @dataclass
 class BlastHit:
     """A single BLAST hit."""
-    database: str           # Source database (e.g., "MaizeGDB")
-    subject_id: str         # Hit sequence ID
+
+    database: str  # Source database (e.g., "MaizeGDB")
+    subject_id: str  # Hit sequence ID
     subject_description: str
-    identity: float         # Percent identity (0-100)
+    identity: float  # Percent identity (0-100)
     alignment_length: int
     mismatches: int
     gap_opens: int
@@ -81,6 +85,7 @@ class BlastHit:
 @dataclass
 class BlastResult:
     """Result from a single database's BLAST search."""
+
     database: str
     program: BlastProgram
     db_type: BlastDatabase
@@ -93,6 +98,7 @@ class BlastResult:
 @dataclass
 class FederatedBlastResult:
     """Aggregated BLAST results across databases."""
+
     query_id: str
     program: BlastProgram
     databases_queried: List[str]
@@ -106,7 +112,7 @@ class FederatedBlastResult:
 
     # Summary statistics
     total_hits: int = 0
-    best_evalue: float = float('inf')
+    best_evalue: float = float("inf")
     databases_with_significant_hits: int = 0  # hits with e-value < threshold
 
 
@@ -157,6 +163,7 @@ class FederatedBLAST:
             privacy_mode: If True, don't return full sequences
         """
         import secrets
+
         query_id = f"blast_{secrets.token_hex(4)}"
 
         # Find BLAST tools for each database
@@ -167,7 +174,7 @@ class FederatedBLAST:
 
         # If no tools found but we have NCBI access, create placeholder for NCBI BLAST
         if not tools_by_db and HAS_REQUESTS:
-            for db_name in (databases or ["NCBI"]):
+            for db_name in databases or ["NCBI"]:
                 if db_name.upper() == "NCBI":
                     tools_by_db["NCBI"] = Tool(
                         tool_id="ncbi_blast",
@@ -189,14 +196,16 @@ class FederatedBLAST:
         # Run BLAST at each database (in parallel)
         tasks = []
         for db_name, tool in tools_by_db.items():
-            tasks.append(self._run_blast(
-                tool=tool,
-                query_sequence=query_sequence,
-                program=program,
-                db_type=db_type,
-                evalue_threshold=evalue_threshold,
-                max_hits=max_hits_per_db,
-            ))
+            tasks.append(
+                self._run_blast(
+                    tool=tool,
+                    query_sequence=query_sequence,
+                    program=program,
+                    db_type=db_type,
+                    evalue_threshold=evalue_threshold,
+                    max_hits=max_hits_per_db,
+                )
+            )
 
         # Collect results
         all_results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -217,11 +226,7 @@ class FederatedBLAST:
         tools = self.registry.find_tools(category=ToolCategory.BLAST)
         return list(set(t.database for t in tools))
 
-    def _find_blast_tools(
-        self,
-        databases: List[str],
-        program: BlastProgram
-    ) -> Dict[str, Tool]:
+    def _find_blast_tools(self, databases: List[str], program: BlastProgram) -> Dict[str, Tool]:
         """Find BLAST tools for each database."""
         tools_by_db = {}
 
@@ -462,7 +467,7 @@ class FederatedBLAST:
                 # Extract organism from description if available
                 organism = None
                 if "[" in hit_def and "]" in hit_def:
-                    organism = hit_def[hit_def.rfind("[") + 1:hit_def.rfind("]")]
+                    organism = hit_def[hit_def.rfind("[") + 1 : hit_def.rfind("]")]
 
                 # Process each HSP (High-scoring Segment Pair)
                 for hsp in hit.findall(".//Hsp"):
@@ -475,23 +480,25 @@ class FederatedBLAST:
                         gaps = int(hsp.findtext("Hsp_gaps", "0"))
                         mismatches = align_len - int(hsp.findtext("Hsp_identity", "0")) - gaps
 
-                        hits.append(BlastHit(
-                            database="NCBI",
-                            subject_id=hit_accession or hit_id,
-                            subject_description=hit_def,
-                            identity=identity_pct,
-                            alignment_length=align_len,
-                            mismatches=max(0, mismatches),
-                            gap_opens=gaps,
-                            query_start=int(hsp.findtext("Hsp_query-from", "0")),
-                            query_end=int(hsp.findtext("Hsp_query-to", "0")),
-                            subject_start=int(hsp.findtext("Hsp_hit-from", "0")),
-                            subject_end=int(hsp.findtext("Hsp_hit-to", "0")),
-                            evalue=float(hsp.findtext("Hsp_evalue", "999")),
-                            bit_score=float(hsp.findtext("Hsp_bit-score", "0")),
-                            organism=organism,
-                            subject_sequence=hsp.findtext("Hsp_hseq"),
-                        ))
+                        hits.append(
+                            BlastHit(
+                                database="NCBI",
+                                subject_id=hit_accession or hit_id,
+                                subject_description=hit_def,
+                                identity=identity_pct,
+                                alignment_length=align_len,
+                                mismatches=max(0, mismatches),
+                                gap_opens=gaps,
+                                query_start=int(hsp.findtext("Hsp_query-from", "0")),
+                                query_end=int(hsp.findtext("Hsp_query-to", "0")),
+                                subject_start=int(hsp.findtext("Hsp_hit-from", "0")),
+                                subject_end=int(hsp.findtext("Hsp_hit-to", "0")),
+                                evalue=float(hsp.findtext("Hsp_evalue", "999")),
+                                bit_score=float(hsp.findtext("Hsp_bit-score", "0")),
+                                organism=organism,
+                                subject_sequence=hsp.findtext("Hsp_hseq"),
+                            )
+                        )
                     except (ValueError, TypeError) as e:
                         logger.debug(f"Failed to parse HSP: {e}")
                         continue
@@ -584,10 +591,9 @@ class FederatedBLAST:
         databases_with_hits = [db for db, r in per_database.items() if r.hits]
 
         # Calculate statistics
-        best_evalue = min((h.evalue for h in all_hits), default=float('inf'))
+        best_evalue = min((h.evalue for h in all_hits), default=float("inf"))
         significant_dbs = sum(
-            1 for r in per_database.values()
-            if any(h.evalue < evalue_threshold for h in r.hits)
+            1 for r in per_database.values() if any(h.evalue < evalue_threshold for h in r.hits)
         )
 
         return FederatedBlastResult(
@@ -602,7 +608,9 @@ class FederatedBLAST:
             databases_with_significant_hits=significant_dbs,
         )
 
-    def get_available_databases(self, program: Optional[BlastProgram] = None) -> List[Dict[str, Any]]:
+    def get_available_databases(
+        self, program: Optional[BlastProgram] = None
+    ) -> List[Dict[str, Any]]:
         """Get databases with BLAST tools."""
         tools = self.registry.find_tools(category=ToolCategory.BLAST)
 

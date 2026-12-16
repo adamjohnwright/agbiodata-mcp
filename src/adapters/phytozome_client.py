@@ -27,15 +27,16 @@ Example usage:
     info = client.get_gene("AT1G01010")
 """
 
-import logging
-import time
 import hashlib
 import json
+import logging
+import time
 from collections import defaultdict
-from typing import List, Dict, Optional, Any, Tuple, Set, Union
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from threading import Lock
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
+
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -47,9 +48,11 @@ logger = logging.getLogger(__name__)
 # Configuration
 # =============================================================================
 
+
 @dataclass
 class PhytozomeConfig:
     """Configuration for Phytozome client."""
+
     base_url: str = "https://phytozome-next.jgi.doe.gov/api"
     rate_limit: float = 5.0  # requests per second (conservative)
     cache_ttl: int = 600  # cache TTL in seconds (10 minutes)
@@ -314,9 +317,11 @@ BIOMART_ATTRIBUTES = {
 # Data Classes
 # =============================================================================
 
+
 @dataclass
 class PhytozomeGene:
     """Gene information from Phytozome."""
+
     gene_id: str
     name: Optional[str] = None
     symbol: Optional[str] = None
@@ -350,6 +355,7 @@ class PhytozomeGene:
 @dataclass
 class PhytozomeGOTerm:
     """GO annotation from Phytozome."""
+
     go_id: str
     term_name: str
     namespace: Optional[str] = None  # P (process), F (function), C (component)
@@ -372,6 +378,7 @@ class PhytozomeGOTerm:
 @dataclass
 class PhytozomeFamilyMember:
     """Gene family member from Phytozome."""
+
     gene_id: str
     organism: str
     description: Optional[str] = None
@@ -389,6 +396,7 @@ class PhytozomeFamilyMember:
 @dataclass
 class PhytozomeTranscript:
     """Transcript information from Phytozome."""
+
     transcript_id: str
     gene_id: str
     is_primary: bool = False
@@ -414,6 +422,7 @@ class PhytozomeTranscript:
 @dataclass
 class PhytozomeDomain:
     """Protein domain from Phytozome."""
+
     domain_id: str
     name: str
     database: str  # Pfam, InterPro, PANTHER
@@ -437,6 +446,7 @@ class PhytozomeDomain:
 @dataclass
 class PhytozomeExpressionSample:
     """Expression sample from Phytozome."""
+
     sample_id: str
     sample_name: str
     tissue: Optional[str] = None
@@ -462,6 +472,7 @@ class PhytozomeExpressionSample:
 @dataclass
 class PhytozomeGeneFamily:
     """Gene family information from Phytozome."""
+
     family_id: str
     family_name: Optional[str] = None
     member_count: int = 0
@@ -485,6 +496,7 @@ class PhytozomeGeneFamily:
 @dataclass
 class PhytozomeGenome:
     """Genome assembly information from Phytozome."""
+
     organism_id: str
     scientific_name: str
     common_name: Optional[str] = None
@@ -516,6 +528,7 @@ class PhytozomeGenome:
 @dataclass
 class PhytozomeSyntenyBlock:
     """Synteny block between two genomes."""
+
     block_id: str
     source_organism: str
     source_chromosome: str
@@ -547,6 +560,7 @@ class PhytozomeSyntenyBlock:
 @dataclass
 class PhytozomeBlastHit:
     """BLAST hit result from Phytozome."""
+
     hit_id: str
     organism: str
     description: Optional[str] = None
@@ -657,9 +671,11 @@ PHYTOZOME_ORGANISMS.update(PHYTOZOME_ORGANISMS_EXTENDED)
 # Enhanced Data Classes
 # =============================================================================
 
+
 @dataclass
 class BatchResult:
     """Result of a batch operation with detailed tracking."""
+
     successful: List[Any] = field(default_factory=list)
     failed: List[Dict[str, Any]] = field(default_factory=list)
     total_requested: int = 0
@@ -676,11 +692,7 @@ class BatchResult:
 
     def add_failure(self, identifier: str, error: str, item: Optional[Any] = None):
         """Add a failed result with error details."""
-        self.failed.append({
-            "identifier": identifier,
-            "error": error,
-            "item": item
-        })
+        self.failed.append({"identifier": identifier, "error": error, "item": item})
         self.errors[identifier] = error
         self.total_failed += 1
 
@@ -710,6 +722,7 @@ class BatchResult:
 @dataclass
 class GeneProfile:
     """Comprehensive gene profile with annotations and homologs."""
+
     gene: PhytozomeGene
     go_annotations: List[PhytozomeGOTerm] = field(default_factory=list)
     domains: List[PhytozomeDomain] = field(default_factory=list)
@@ -732,6 +745,7 @@ class GeneProfile:
 @dataclass
 class ComparativeAnalysis:
     """Results of comparative genomics analysis."""
+
     query_gene: str
     query_organism: str
     target_organisms: List[str] = field(default_factory=list)
@@ -755,6 +769,7 @@ class ComparativeAnalysis:
 @dataclass
 class GOEnrichmentResult:
     """GO term enrichment analysis result."""
+
     go_id: str
     term_name: str
     namespace: str
@@ -781,6 +796,7 @@ class GOEnrichmentResult:
 @dataclass
 class GenomeSummary:
     """Summary statistics for a genome."""
+
     organism_id: str
     organism_name: str
     gene_count: int = 0
@@ -808,6 +824,7 @@ class GenomeSummary:
 @dataclass
 class GeneFamilyAnalysis:
     """Gene family analysis results."""
+
     family_id: str
     family_name: Optional[str] = None
     total_members: int = 0
@@ -832,18 +849,22 @@ class GeneFamilyAnalysis:
 # Exceptions
 # =============================================================================
 
+
 class PhytozomeError(Exception):
     """Base exception for Phytozome client errors."""
+
     pass
 
 
 class PhytozomeConnectionError(PhytozomeError):
     """Connection error to Phytozome server."""
+
     pass
 
 
 class PhytozomeAPIError(PhytozomeError):
     """API error from Phytozome server."""
+
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -851,17 +872,20 @@ class PhytozomeAPIError(PhytozomeError):
 
 class PhytozomeNotFoundError(PhytozomeError):
     """Resource not found error."""
+
     pass
 
 
 class PhytozomeAuthError(PhytozomeError):
     """Authentication required error."""
+
     pass
 
 
 # =============================================================================
 # Rate Limiter and Cache (shared with other clients)
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter for API requests."""
@@ -921,6 +945,7 @@ class ResponseCache:
 # Phytozome Client
 # =============================================================================
 
+
 class PhytozomeClient:
     """
     Phytozome REST API client.
@@ -968,11 +993,13 @@ class PhytozomeClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": "AgBioData-MCP-PhytozomeClient/1.0",
-        })
+        self.session.headers.update(
+            {
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "AgBioData-MCP-PhytozomeClient/1.0",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -1067,8 +1094,7 @@ class PhytozomeClient:
         except requests.exceptions.HTTPError as e:
             logger.error(f"HTTP error for {url}: {e}")
             raise PhytozomeAPIError(
-                f"HTTP error: {e}",
-                status_code=e.response.status_code if e.response else None
+                f"HTTP error: {e}", status_code=e.response.status_code if e.response else None
             )
 
     # =========================================================================
@@ -1251,8 +1277,7 @@ class PhytozomeClient:
 
         try:
             result = self._make_request(
-                f"sequence/{gene_id}",
-                params={"type": sequence_type, "organism": org_id}
+                f"sequence/{gene_id}", params={"type": sequence_type, "organism": org_id}
             )
 
             return {
@@ -1356,10 +1381,7 @@ class PhytozomeClient:
         org_id = PHYTOZOME_ORGANISMS.get(organism.lower().replace(" ", "_"), organism)
 
         try:
-            result = self._make_request(
-                "experiments",
-                params={"organism": org_id, "limit": limit}
-            )
+            result = self._make_request("experiments", params={"organism": org_id, "limit": limit})
 
             return result.get("experiments", [])
 
@@ -1398,12 +1420,14 @@ class PhytozomeClient:
 
             orthologs = []
             for item in result.get("orthologs", []):
-                orthologs.append(PhytozomeFamilyMember(
-                    gene_id=item.get("gene_id", item.get("id", "")),
-                    organism=item.get("organism", item.get("species", "")),
-                    description=item.get("description"),
-                    sequence_identity=item.get("identity"),
-                ))
+                orthologs.append(
+                    PhytozomeFamilyMember(
+                        gene_id=item.get("gene_id", item.get("id", "")),
+                        organism=item.get("organism", item.get("species", "")),
+                        description=item.get("description"),
+                        sequence_identity=item.get("identity"),
+                    )
+                )
 
             return orthologs
 
@@ -1431,12 +1455,14 @@ class PhytozomeClient:
 
             paralogs = []
             for item in result.get("paralogs", []):
-                paralogs.append(PhytozomeFamilyMember(
-                    gene_id=item.get("gene_id", item.get("id", "")),
-                    organism=item.get("organism", item.get("species", "")),
-                    description=item.get("description"),
-                    sequence_identity=item.get("identity"),
-                ))
+                paralogs.append(
+                    PhytozomeFamilyMember(
+                        gene_id=item.get("gene_id", item.get("id", "")),
+                        organism=item.get("organism", item.get("species", "")),
+                        description=item.get("description"),
+                        sequence_identity=item.get("identity"),
+                    )
+                )
 
             return paralogs
 
@@ -1465,10 +1491,7 @@ class PhytozomeClient:
         target_id = PHYTOZOME_ORGANISMS.get(org_lower, target_organism)
 
         try:
-            result = self._make_request(
-                f"synteny/{gene_id}",
-                params={"target": target_id}
-            )
+            result = self._make_request(f"synteny/{gene_id}", params={"target": target_id})
 
             return result.get("synteny_blocks", [])
 
@@ -1656,22 +1679,24 @@ class PhytozomeClient:
                     "start": start,
                     "end": end,
                     "limit": limit,
-                }
+                },
             )
 
             genes = []
             for item in result.get("genes", []):
-                genes.append(PhytozomeGene(
-                    gene_id=item.get("gene_id", item.get("id", "")),
-                    name=item.get("name"),
-                    symbol=item.get("symbol"),
-                    description=item.get("description"),
-                    organism=org_id,
-                    chromosome=item.get("chromosome"),
-                    start=item.get("start"),
-                    end=item.get("end"),
-                    strand=item.get("strand"),
-                ))
+                genes.append(
+                    PhytozomeGene(
+                        gene_id=item.get("gene_id", item.get("id", "")),
+                        name=item.get("name"),
+                        symbol=item.get("symbol"),
+                        description=item.get("description"),
+                        organism=org_id,
+                        chromosome=item.get("chromosome"),
+                        start=item.get("start"),
+                        end=item.get("end"),
+                        strand=item.get("strand"),
+                    )
+                )
 
             return genes
 
@@ -1757,7 +1782,9 @@ class PhytozomeClient:
 
         # Get additional annotations
         try:
-            summary["go_annotations"] = [go.to_dict() for go in self.get_go_annotations(gene_id, organism)]
+            summary["go_annotations"] = [
+                go.to_dict() for go in self.get_go_annotations(gene_id, organism)
+            ]
         except PhytozomeError:
             pass
 
@@ -1767,7 +1794,9 @@ class PhytozomeClient:
             pass
 
         try:
-            summary["family_members"] = [m.to_dict() for m in self.get_gene_family(gene_id, organism)]
+            summary["family_members"] = [
+                m.to_dict() for m in self.get_gene_family(gene_id, organism)
+            ]
         except PhytozomeError:
             pass
 
@@ -2101,7 +2130,9 @@ class PhytozomeClient:
                         pass
 
                 analysis.total_orthologs = total_orthologs
-                analysis.conservation_score = len(analysis.orthologs) / len(target_organisms) if target_organisms else 0
+                analysis.conservation_score = (
+                    len(analysis.orthologs) / len(target_organisms) if target_organisms else 0
+                )
 
                 result.add_success(analysis)
 
@@ -2133,12 +2164,14 @@ class PhytozomeClient:
             List of GOEnrichmentResult objects
         """
         # Collect GO terms for gene list
-        go_counts: Dict[str, Dict[str, Any]] = defaultdict(lambda: {
-            "count": 0,
-            "genes": [],
-            "term_name": "",
-            "namespace": "",
-        })
+        go_counts: Dict[str, Dict[str, Any]] = defaultdict(
+            lambda: {
+                "count": 0,
+                "genes": [],
+                "term_name": "",
+                "namespace": "",
+            }
+        )
 
         for gene_id in gene_list:
             try:
@@ -2161,15 +2194,17 @@ class PhytozomeClient:
                 expected = total_genes * 0.01  # Assume 1% background rate
                 fold = data["count"] / expected if expected > 0 else 0
 
-                results.append(GOEnrichmentResult(
-                    go_id=go_id,
-                    term_name=data["term_name"],
-                    namespace=data["namespace"],
-                    count=data["count"],
-                    total_genes=total_genes,
-                    fold_enrichment=fold,
-                    genes=data["genes"],
-                ))
+                results.append(
+                    GOEnrichmentResult(
+                        go_id=go_id,
+                        term_name=data["term_name"],
+                        namespace=data["namespace"],
+                        count=data["count"],
+                        total_genes=total_genes,
+                        fold_enrichment=fold,
+                        genes=data["genes"],
+                    )
+                )
 
         # Sort by count
         results.sort(key=lambda x: -x.count)
@@ -2202,7 +2237,9 @@ class PhytozomeClient:
             organism_counts[member.organism] += 1
 
         analysis.organisms = dict(organism_counts)
-        analysis.average_size = sum(organism_counts.values()) / len(organism_counts) if organism_counts else 0
+        analysis.average_size = (
+            sum(organism_counts.values()) / len(organism_counts) if organism_counts else 0
+        )
 
         return analysis
 
@@ -2233,12 +2270,14 @@ class PhytozomeClient:
                 organisms = set(o.organism for o in orthologs)
 
                 if len(organisms) >= min_organisms:
-                    conserved.append({
-                        "gene_id": gene_id,
-                        "organism_count": len(organisms),
-                        "organisms": list(organisms),
-                        "total_orthologs": len(orthologs),
-                    })
+                    conserved.append(
+                        {
+                            "gene_id": gene_id,
+                            "organism_count": len(organisms),
+                            "organisms": list(organisms),
+                            "total_orthologs": len(orthologs),
+                        }
+                    )
             except PhytozomeError:
                 pass
 
@@ -2313,8 +2352,7 @@ class PhytozomeClient:
         output = result.to_dict()
         if include_items:
             output["items"] = [
-                item.to_dict() if hasattr(item, 'to_dict') else item
-                for item in result.successful
+                item.to_dict() if hasattr(item, "to_dict") else item for item in result.successful
             ]
         return json.dumps(output, indent=2, default=str)
 
@@ -2332,7 +2370,15 @@ class PhytozomeClient:
             TSV string
         """
         lines = []
-        headers = ["go_id", "term_name", "namespace", "count", "fold_enrichment", "p_value", "genes"]
+        headers = [
+            "go_id",
+            "term_name",
+            "namespace",
+            "count",
+            "fold_enrichment",
+            "p_value",
+            "genes",
+        ]
         lines.append("\t".join(headers))
 
         for r in results:
@@ -2373,12 +2419,14 @@ class PhytozomeClient:
 
             members = []
             for item in result.get("members", []):
-                members.append(PhytozomeFamilyMember(
-                    gene_id=item.get("gene_id", ""),
-                    organism=item.get("organism", ""),
-                    description=item.get("description"),
-                    sequence_identity=item.get("identity"),
-                ))
+                members.append(
+                    PhytozomeFamilyMember(
+                        gene_id=item.get("gene_id", ""),
+                        organism=item.get("organism", ""),
+                        description=item.get("description"),
+                        sequence_identity=item.get("identity"),
+                    )
+                )
 
             return PhytozomeGeneFamily(
                 family_id=family_id,
@@ -2423,13 +2471,15 @@ class PhytozomeClient:
 
             families = []
             for item in result.get("families", []):
-                families.append(PhytozomeGeneFamily(
-                    family_id=item.get("family_id", ""),
-                    family_name=item.get("name"),
-                    member_count=item.get("member_count", 0),
-                    species_count=item.get("species_count", 0),
-                    description=item.get("description"),
-                ))
+                families.append(
+                    PhytozomeGeneFamily(
+                        family_id=item.get("family_id", ""),
+                        family_name=item.get("name"),
+                        member_count=item.get("member_count", 0),
+                        species_count=item.get("species_count", 0),
+                        description=item.get("description"),
+                    )
+                )
 
             return families
 
@@ -2487,19 +2537,21 @@ class PhytozomeClient:
 
             blocks = []
             for item in result.get("blocks", []):
-                blocks.append(PhytozomeSyntenyBlock(
-                    block_id=item.get("block_id", ""),
-                    source_organism=org1_id,
-                    source_chromosome=item.get("source_chromosome", ""),
-                    source_start=item.get("source_start", 0),
-                    source_end=item.get("source_end", 0),
-                    target_organism=org2_id,
-                    target_chromosome=item.get("target_chromosome", ""),
-                    target_start=item.get("target_start", 0),
-                    target_end=item.get("target_end", 0),
-                    orientation=item.get("orientation", "+"),
-                    gene_count=item.get("gene_count", 0),
-                ))
+                blocks.append(
+                    PhytozomeSyntenyBlock(
+                        block_id=item.get("block_id", ""),
+                        source_organism=org1_id,
+                        source_chromosome=item.get("source_chromosome", ""),
+                        source_start=item.get("source_start", 0),
+                        source_end=item.get("source_end", 0),
+                        target_organism=org2_id,
+                        target_chromosome=item.get("target_chromosome", ""),
+                        target_start=item.get("target_start", 0),
+                        target_end=item.get("target_end", 0),
+                        orientation=item.get("orientation", "+"),
+                        gene_count=item.get("gene_count", 0),
+                    )
+                )
 
             return blocks
 
@@ -2527,8 +2579,7 @@ class PhytozomeClient:
 
         try:
             result = self._make_request(
-                "compare",
-                params={"organism1": org1_id, "organism2": org2_id}
+                "compare", params={"organism1": org1_id, "organism2": org2_id}
             )
 
             return {
@@ -2564,10 +2615,7 @@ class PhytozomeClient:
         Returns:
             List of conserved gene info dicts
         """
-        org_ids = [
-            PHYTOZOME_ORGANISMS.get(org.lower().replace(" ", "_"), org)
-            for org in organisms
-        ]
+        org_ids = [PHYTOZOME_ORGANISMS.get(org.lower().replace(" ", "_"), org) for org in organisms]
 
         try:
             result = self._make_request(
@@ -2575,7 +2623,7 @@ class PhytozomeClient:
                 params={
                     "organisms": ",".join(org_ids),
                     "min_organisms": min_organisms,
-                }
+                },
             )
 
             return result.get("conserved_genes", [])
@@ -2659,13 +2707,15 @@ class PhytozomeClient:
 
             genomes = []
             for item in result.get("genomes", []):
-                genomes.append(PhytozomeGenome(
-                    organism_id=item.get("organism_id", ""),
-                    scientific_name=item.get("scientific_name", ""),
-                    common_name=item.get("common_name"),
-                    version=item.get("version"),
-                    gene_count=item.get("gene_count", 0),
-                ))
+                genomes.append(
+                    PhytozomeGenome(
+                        organism_id=item.get("organism_id", ""),
+                        scientific_name=item.get("scientific_name", ""),
+                        common_name=item.get("common_name"),
+                        version=item.get("version"),
+                        gene_count=item.get("gene_count", 0),
+                    )
+                )
 
             return genomes
 
@@ -2736,16 +2786,18 @@ class PhytozomeClient:
 
             transcripts = []
             for item in result.get("transcripts", []):
-                transcripts.append(PhytozomeTranscript(
-                    transcript_id=item.get("transcript_id", ""),
-                    gene_id=gene_id,
-                    is_primary=item.get("is_primary", False),
-                    cds_start=item.get("cds_start"),
-                    cds_end=item.get("cds_end"),
-                    exon_count=item.get("exon_count", 0),
-                    length=item.get("length"),
-                    protein_id=item.get("protein_id"),
-                ))
+                transcripts.append(
+                    PhytozomeTranscript(
+                        transcript_id=item.get("transcript_id", ""),
+                        gene_id=gene_id,
+                        is_primary=item.get("is_primary", False),
+                        cds_start=item.get("cds_start"),
+                        cds_end=item.get("cds_end"),
+                        exon_count=item.get("exon_count", 0),
+                        length=item.get("length"),
+                        protein_id=item.get("protein_id"),
+                    )
+                )
 
             return transcripts
 
@@ -2783,15 +2835,17 @@ class PhytozomeClient:
 
             domains = []
             for item in result.get("domains", []):
-                domains.append(PhytozomeDomain(
-                    domain_id=item.get("domain_id", ""),
-                    name=item.get("name", ""),
-                    database=item.get("database", ""),
-                    start=item.get("start", 0),
-                    end=item.get("end", 0),
-                    e_value=item.get("e_value"),
-                    description=item.get("description"),
-                ))
+                domains.append(
+                    PhytozomeDomain(
+                        domain_id=item.get("domain_id", ""),
+                        name=item.get("name", ""),
+                        database=item.get("database", ""),
+                        start=item.get("start", 0),
+                        end=item.get("end", 0),
+                        e_value=item.get("e_value"),
+                        description=item.get("description"),
+                    )
+                )
 
             return domains
 
@@ -2828,13 +2882,15 @@ class PhytozomeClient:
 
             genes = []
             for item in result.get("genes", []):
-                genes.append(PhytozomeGene(
-                    gene_id=item.get("gene_id", ""),
-                    name=item.get("name"),
-                    symbol=item.get("symbol"),
-                    description=item.get("description"),
-                    organism=item.get("organism"),
-                ))
+                genes.append(
+                    PhytozomeGene(
+                        gene_id=item.get("gene_id", ""),
+                        name=item.get("name"),
+                        symbol=item.get("symbol"),
+                        description=item.get("description"),
+                        organism=item.get("organism"),
+                    )
+                )
 
             return genes
 
@@ -2875,7 +2931,7 @@ class PhytozomeClient:
 
                 # Wrap sequence at 60 characters
                 for i in range(0, len(sequence), 60):
-                    fasta_lines.append(sequence[i:i+60])
+                    fasta_lines.append(sequence[i : i + 60])
 
         return "\n".join(fasta_lines)
 
@@ -2912,17 +2968,21 @@ class PhytozomeClient:
                     desc = gene.description.replace(";", "%3B").replace("=", "%3D")
                     attributes += f";Description={desc}"
 
-                lines.append("\t".join([
-                    gene.chromosome,
-                    "Phytozome",
-                    "gene",
-                    str(gene.start),
-                    str(gene.end),
-                    ".",
-                    strand,
-                    ".",
-                    attributes,
-                ]))
+                lines.append(
+                    "\t".join(
+                        [
+                            gene.chromosome,
+                            "Phytozome",
+                            "gene",
+                            str(gene.start),
+                            str(gene.end),
+                            ".",
+                            strand,
+                            ".",
+                            attributes,
+                        ]
+                    )
+                )
 
         return "\n".join(lines)
 
@@ -2948,14 +3008,18 @@ class PhytozomeClient:
             if gene and gene.chromosome and gene.start and gene.end:
                 strand = gene.strand or "+"
                 name = gene.name or gene_id
-                lines.append("\t".join([
-                    gene.chromosome,
-                    str(gene.start - 1),  # BED is 0-based
-                    str(gene.end),
-                    name,
-                    "0",
-                    strand,
-                ]))
+                lines.append(
+                    "\t".join(
+                        [
+                            gene.chromosome,
+                            str(gene.start - 1),  # BED is 0-based
+                            str(gene.end),
+                            name,
+                            "0",
+                            strand,
+                        ]
+                    )
+                )
 
         return "\n".join(lines)
 
@@ -2993,25 +3057,27 @@ class PhytozomeClient:
                 aspect = go_term.namespace[0].upper() if go_term.namespace else "P"
                 evidence = go_term.evidence_code or "IEA"
 
-                line = "\t".join([
-                    "Phytozome",  # DB
-                    gene_id,  # DB_Object_ID
-                    gene_symbol,  # DB_Object_Symbol
-                    "",  # Qualifier
-                    go_term.go_id,  # GO_ID
-                    "Phytozome:ref",  # DB:Reference
-                    evidence,  # Evidence_Code
-                    "",  # With/From
-                    aspect,  # Aspect
-                    "",  # DB_Object_Name
-                    "",  # DB_Object_Synonym
-                    "protein",  # DB_Object_Type
-                    f"taxon:{org_id}" if org_id else "",  # Taxon
-                    datetime.now().strftime("%Y%m%d"),  # Date
-                    "Phytozome",  # Assigned_By
-                    "",  # Annotation_Extension
-                    "",  # Gene_Product_Form_ID
-                ])
+                line = "\t".join(
+                    [
+                        "Phytozome",  # DB
+                        gene_id,  # DB_Object_ID
+                        gene_symbol,  # DB_Object_Symbol
+                        "",  # Qualifier
+                        go_term.go_id,  # GO_ID
+                        "Phytozome:ref",  # DB:Reference
+                        evidence,  # Evidence_Code
+                        "",  # With/From
+                        aspect,  # Aspect
+                        "",  # DB_Object_Name
+                        "",  # DB_Object_Synonym
+                        "protein",  # DB_Object_Type
+                        f"taxon:{org_id}" if org_id else "",  # Taxon
+                        datetime.now().strftime("%Y%m%d"),  # Date
+                        "Phytozome",  # Assigned_By
+                        "",  # Annotation_Extension
+                        "",  # Gene_Product_Form_ID
+                    ]
+                )
                 lines.append(line)
 
         return "\n".join(lines)
@@ -3042,15 +3108,19 @@ class PhytozomeClient:
             for gene_id in gene_ids:
                 gene = self.get_gene(gene_id, organism)
                 if gene:
-                    lines.append("\t".join([
-                        gene_id,
-                        gene.symbol or "",
-                        gene.name or "",
-                        gene.organism or "",
-                        gene.chromosome or "",
-                        str(gene.start) if gene.start else "",
-                        str(gene.end) if gene.end else "",
-                    ]))
+                    lines.append(
+                        "\t".join(
+                            [
+                                gene_id,
+                                gene.symbol or "",
+                                gene.name or "",
+                                gene.organism or "",
+                                gene.chromosome or "",
+                                str(gene.start) if gene.start else "",
+                                str(gene.end) if gene.end else "",
+                            ]
+                        )
+                    )
                 else:
                     lines.append(f"{gene_id}\t\t\t\t\t\t")
 
@@ -3158,6 +3228,7 @@ class PhytozomeClient:
 # =============================================================================
 # Convenience Functions
 # =============================================================================
+
 
 def get_phytozome_client(**kwargs) -> PhytozomeClient:
     """Get a pre-configured Phytozome client."""

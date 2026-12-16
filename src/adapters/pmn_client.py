@@ -29,20 +29,20 @@ Features:
 - Support for XML and JSON response formats
 """
 
-import os
-import time
 import hashlib
-import logging
 import json
+import logging
+import os
 import re
+import time
 import xml.etree.ElementTree as ET
-from typing import List, Dict, Optional, Any, Tuple, Union
+from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from threading import Lock
 from enum import Enum
+from threading import Lock
+from typing import Any, Dict, List, Optional, Tuple, Union
 from urllib.parse import quote, urlencode
-from collections import defaultdict
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -67,19 +67,20 @@ RATE_LIMIT = 1.0  # requests per second
 
 class PMNOrganism(Enum):
     """Supported PMN/PlantCyc organism databases."""
-    PLANTCYC = "PLANT"           # General plant pathways
-    ARACYC = "ARA"               # Arabidopsis thaliana
-    CORNCYC = "CORN"             # Zea mays (maize)
-    RICECYC = "RICE"             # Oryza sativa (rice)
-    SOYBEANCYC = "SOYBEAN"       # Glycine max (soybean)
-    POPCYC = "POPLAR"            # Populus trichocarpa (poplar)
-    GRAPECYC = "VITIS"           # Vitis vinifera (grape)
-    TOMATOCYC = "LYCO"           # Solanum lycopersicum (tomato)
-    MEDICAGOCYC = "MEDICAGO"     # Medicago truncatula
-    BRACHYCYC = "BRACHY"         # Brachypodium distachyon
-    CASSAVACYC = "CASSAVA"       # Manihot esculenta (cassava)
-    META = "META"                # MetaCyc - reference database
-    ECOLI = "ECOLI"              # E. coli (for testing)
+
+    PLANTCYC = "PLANT"  # General plant pathways
+    ARACYC = "ARA"  # Arabidopsis thaliana
+    CORNCYC = "CORN"  # Zea mays (maize)
+    RICECYC = "RICE"  # Oryza sativa (rice)
+    SOYBEANCYC = "SOYBEAN"  # Glycine max (soybean)
+    POPCYC = "POPLAR"  # Populus trichocarpa (poplar)
+    GRAPECYC = "VITIS"  # Vitis vinifera (grape)
+    TOMATOCYC = "LYCO"  # Solanum lycopersicum (tomato)
+    MEDICAGOCYC = "MEDICAGO"  # Medicago truncatula
+    BRACHYCYC = "BRACHY"  # Brachypodium distachyon
+    CASSAVACYC = "CASSAVA"  # Manihot esculenta (cassava)
+    META = "META"  # MetaCyc - reference database
+    ECOLI = "ECOLI"  # E. coli (for testing)
 
 
 # Mapping of common names to organism IDs
@@ -109,6 +110,7 @@ ORGANISM_MAP = {
 @dataclass
 class PMNConfig:
     """Configuration for PMN/BioCyc client."""
+
     email: Optional[str] = None
     password: Optional[str] = None
     default_organism: PMNOrganism = PMNOrganism.PLANTCYC
@@ -130,9 +132,11 @@ class PMNConfig:
 # Data Classes for Results
 # =============================================================================
 
+
 @dataclass
 class PathwayInfo:
     """Pathway information from PMN/BioCyc."""
+
     pathway_id: str
     name: Optional[str] = None
     organism: Optional[str] = None
@@ -162,6 +166,7 @@ class PathwayInfo:
 @dataclass
 class CompoundInfo:
     """Compound/metabolite information from PMN/BioCyc."""
+
     compound_id: str
     name: Optional[str] = None
     common_name: Optional[str] = None
@@ -200,6 +205,7 @@ class CompoundInfo:
 @dataclass
 class ReactionInfo:
     """Reaction information from PMN/BioCyc."""
+
     reaction_id: str
     name: Optional[str] = None
     common_name: Optional[str] = None
@@ -233,6 +239,7 @@ class ReactionInfo:
 @dataclass
 class GeneInfo:
     """Gene information from PMN/BioCyc."""
+
     gene_id: str
     name: Optional[str] = None
     common_name: Optional[str] = None
@@ -273,6 +280,7 @@ class GeneInfo:
 @dataclass
 class EnzymeInfo:
     """Enzyme (protein) information from PMN/BioCyc."""
+
     enzyme_id: str
     name: Optional[str] = None
     common_name: Optional[str] = None
@@ -305,6 +313,7 @@ class EnzymeInfo:
 @dataclass
 class SearchResult:
     """Generic search result from PMN/BioCyc."""
+
     object_id: str
     name: Optional[str] = None
     object_type: Optional[str] = None  # Pathway, Compound, Reaction, Gene, etc.
@@ -324,6 +333,7 @@ class SearchResult:
 @dataclass
 class BatchResult:
     """Result of a batch operation with error tracking."""
+
     total_requested: int
     successful: int
     failed: int
@@ -343,6 +353,7 @@ class BatchResult:
 @dataclass
 class PathwayComparison:
     """Comparison between two pathways."""
+
     pathway1_id: str
     pathway2_id: str
     shared_compounds: List[str] = field(default_factory=list)
@@ -372,6 +383,7 @@ class PathwayComparison:
 @dataclass
 class MetaboliteProfile:
     """Metabolite profile showing pathway involvement."""
+
     compound_id: str
     name: Optional[str] = None
     formula: Optional[str] = None
@@ -395,6 +407,7 @@ class MetaboliteProfile:
 @dataclass
 class PathwaySummary:
     """Summary statistics for a pathway."""
+
     pathway_id: str
     name: Optional[str] = None
     organism: Optional[str] = None
@@ -422,6 +435,7 @@ class PathwaySummary:
 @dataclass
 class OrganismStatistics:
     """Statistics for an organism database."""
+
     organism_id: str
     organism_name: Optional[str] = None
     pathway_count: int = 0
@@ -447,6 +461,7 @@ class OrganismStatistics:
 @dataclass
 class CrossReference:
     """Cross-reference to external database."""
+
     source: str
     source_id: str
     target_db: str
@@ -466,6 +481,7 @@ class CrossReference:
 @dataclass
 class ReactionNetwork:
     """Network of connected reactions."""
+
     central_compound: str
     reactions: List[ReactionInfo] = field(default_factory=list)
     upstream_compounds: List[str] = field(default_factory=list)
@@ -526,44 +542,53 @@ PLANT_PATHWAY_CATEGORIES = {
 # Exceptions
 # =============================================================================
 
+
 class PMNError(Exception):
     """Base exception for PMN client errors."""
+
     pass
 
 
 class PMNConnectionError(PMNError):
     """Connection error to PMN/BioCyc servers."""
+
     pass
 
 
 class PMNAuthenticationError(PMNError):
     """Authentication error."""
+
     pass
 
 
 class PMNQueryError(PMNError):
     """Query execution error."""
+
     pass
 
 
 class PMNRateLimitError(PMNError):
     """Rate limit exceeded."""
+
     pass
 
 
 class PMNParseError(PMNError):
     """Error parsing PMN response."""
+
     pass
 
 
 class PMNNotFoundError(PMNError):
     """Resource not found."""
+
     pass
 
 
 # =============================================================================
 # Rate Limiter and Cache
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter."""
@@ -628,8 +653,7 @@ class ResponseCache:
         with self.lock:
             now = datetime.now()
             expired_keys = [
-                k for k, (_, ts) in self.cache.items()
-                if now - ts >= timedelta(seconds=self.ttl)
+                k for k, (_, ts) in self.cache.items() if now - ts >= timedelta(seconds=self.ttl)
             ]
             for k in expired_keys:
                 del self.cache[k]
@@ -643,6 +667,7 @@ class ResponseCache:
 # =============================================================================
 # PMN/BioCyc Client
 # =============================================================================
+
 
 class PMNClient:
     """
@@ -706,10 +731,12 @@ class PMNClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "User-Agent": f"{DEFAULT_TOOL_NAME}/1.0",
-            "Accept": "application/xml, application/json, text/plain",
-        })
+        self.session.headers.update(
+            {
+                "User-Agent": f"{DEFAULT_TOOL_NAME}/1.0",
+                "Accept": "application/xml, application/json, text/plain",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -762,10 +789,7 @@ class PMNClient:
             logger.error(f"Authentication error: {e}")
             raise PMNAuthenticationError(f"Authentication request failed: {e}")
 
-    def _get_organism_id(
-        self,
-        organism: Optional[Union[PMNOrganism, str]] = None
-    ) -> str:
+    def _get_organism_id(self, organism: Optional[Union[PMNOrganism, str]] = None) -> str:
         """Get organism ID string from various inputs."""
         if organism is None:
             return self.config.default_organism.value
@@ -909,10 +933,7 @@ class PMNClient:
         return self._make_request("apixml", params=params, parse_format="xml")
 
     def _extract_text(
-        self,
-        element: ET.Element,
-        xpath: str,
-        default: Optional[str] = None
+        self, element: ET.Element, xpath: str, default: Optional[str] = None
     ) -> Optional[str]:
         """Extract text from an XML element."""
         found = element.find(xpath)
@@ -920,11 +941,7 @@ class PMNClient:
             return found.text.strip()
         return default
 
-    def _extract_all_text(
-        self,
-        element: ET.Element,
-        xpath: str
-    ) -> List[str]:
+    def _extract_all_text(self, element: ET.Element, xpath: str) -> List[str]:
         """Extract text from all matching XML elements."""
         results = []
         for found in element.findall(xpath):
@@ -974,19 +991,23 @@ class PMNClient:
         if isinstance(response, list):
             for item in response[:limit]:
                 if isinstance(item, dict):
-                    results.append(SearchResult(
-                        object_id=item.get("frameid", ""),
-                        name=item.get("name", ""),
-                        object_type="Pathway",
-                        organism=org_id,
-                    ))
+                    results.append(
+                        SearchResult(
+                            object_id=item.get("frameid", ""),
+                            name=item.get("name", ""),
+                            object_type="Pathway",
+                            organism=org_id,
+                        )
+                    )
                 elif isinstance(item, str):
-                    results.append(SearchResult(
-                        object_id=item,
-                        name=item,
-                        object_type="Pathway",
-                        organism=org_id,
-                    ))
+                    results.append(
+                        SearchResult(
+                            object_id=item,
+                            name=item,
+                            object_type="Pathway",
+                            organism=org_id,
+                        )
+                    )
 
         return results
 
@@ -1235,7 +1256,9 @@ class PMNClient:
                         reaction.products.append(right_id)
 
                 # Extract enzymes
-                for enz in rxn_elem.findall(".//enzymatic-reaction/Enzymatic-Reaction/enzyme/Protein"):
+                for enz in rxn_elem.findall(
+                    ".//enzymatic-reaction/Enzymatic-Reaction/enzyme/Protein"
+                ):
                     enz_id = enz.get("frameid")
                     if enz_id:
                         reaction.enzymes.append(enz_id)
@@ -1336,19 +1359,23 @@ class PMNClient:
         if isinstance(response, list):
             for item in response[:limit]:
                 if isinstance(item, dict):
-                    results.append(SearchResult(
-                        object_id=item.get("frameid", ""),
-                        name=item.get("name", ""),
-                        object_type="Gene",
-                        organism=org_id,
-                    ))
+                    results.append(
+                        SearchResult(
+                            object_id=item.get("frameid", ""),
+                            name=item.get("name", ""),
+                            object_type="Gene",
+                            organism=org_id,
+                        )
+                    )
                 elif isinstance(item, str):
-                    results.append(SearchResult(
-                        object_id=item,
-                        name=item,
-                        object_type="Gene",
-                        organism=org_id,
-                    ))
+                    results.append(
+                        SearchResult(
+                            object_id=item,
+                            name=item,
+                            object_type="Gene",
+                            organism=org_id,
+                        )
+                    )
 
         return results
 
@@ -1566,19 +1593,23 @@ class PMNClient:
         if isinstance(response, list):
             for item in response[:limit]:
                 if isinstance(item, dict):
-                    results.append(SearchResult(
-                        object_id=item.get("frameid", ""),
-                        name=item.get("name", ""),
-                        object_type="Compound",
-                        organism=org_id,
-                    ))
+                    results.append(
+                        SearchResult(
+                            object_id=item.get("frameid", ""),
+                            name=item.get("name", ""),
+                            object_type="Compound",
+                            organism=org_id,
+                        )
+                    )
                 elif isinstance(item, str):
-                    results.append(SearchResult(
-                        object_id=item,
-                        name=item,
-                        object_type="Compound",
-                        organism=org_id,
-                    ))
+                    results.append(
+                        SearchResult(
+                            object_id=item,
+                            name=item,
+                            object_type="Compound",
+                            organism=org_id,
+                        )
+                    )
 
         return results
 
@@ -1818,19 +1849,23 @@ class PMNClient:
         if isinstance(response, list):
             for item in response[:limit]:
                 if isinstance(item, dict):
-                    results.append(SearchResult(
-                        object_id=item.get("frameid", ""),
-                        name=item.get("name", ""),
-                        object_type="Reaction",
-                        organism=org_id,
-                    ))
+                    results.append(
+                        SearchResult(
+                            object_id=item.get("frameid", ""),
+                            name=item.get("name", ""),
+                            object_type="Reaction",
+                            organism=org_id,
+                        )
+                    )
                 elif isinstance(item, str):
-                    results.append(SearchResult(
-                        object_id=item,
-                        name=item,
-                        object_type="Reaction",
-                        organism=org_id,
-                    ))
+                    results.append(
+                        SearchResult(
+                            object_id=item,
+                            name=item,
+                            object_type="Reaction",
+                            organism=org_id,
+                        )
+                    )
 
         return results
 
@@ -1993,12 +2028,14 @@ class PMNClient:
                 if line and not line.startswith("#"):
                     parts = line.split("\t")
                     if len(parts) >= 2:
-                        results.append(SearchResult(
-                            object_id=parts[0],
-                            name=parts[1] if len(parts) > 1 else None,
-                            object_type=parts[2] if len(parts) > 2 else None,
-                            organism=org_id,
-                        ))
+                        results.append(
+                            SearchResult(
+                                object_id=parts[0],
+                                name=parts[1] if len(parts) > 1 else None,
+                                object_type=parts[2] if len(parts) > 2 else None,
+                                organism=org_id,
+                            )
+                        )
 
         return results
 
@@ -2049,10 +2086,12 @@ class PMNClient:
         """
         organisms = []
         for organism in PMNOrganism:
-            organisms.append({
-                "id": organism.value,
-                "name": organism.name,
-            })
+            organisms.append(
+                {
+                    "id": organism.value,
+                    "name": organism.name,
+                }
+            )
         return organisms
 
     def ping(self) -> bool:
@@ -2307,10 +2346,18 @@ class PMNClient:
         }
 
         if include_details:
-            export_data["genes"] = [g.to_dict() for g in self.get_genes_of_pathway(pathway_id, organism)]
-            export_data["compounds"] = [c.to_dict() for c in self.get_compounds_of_pathway(pathway_id, organism)]
-            export_data["reactions"] = [r.to_dict() for r in self.get_reactions_of_pathway(pathway_id, organism)]
-            export_data["enzymes"] = [e.to_dict() for e in self.get_enzymes_of_pathway(pathway_id, organism)]
+            export_data["genes"] = [
+                g.to_dict() for g in self.get_genes_of_pathway(pathway_id, organism)
+            ]
+            export_data["compounds"] = [
+                c.to_dict() for c in self.get_compounds_of_pathway(pathway_id, organism)
+            ]
+            export_data["reactions"] = [
+                r.to_dict() for r in self.get_reactions_of_pathway(pathway_id, organism)
+            ]
+            export_data["enzymes"] = [
+                e.to_dict() for e in self.get_enzymes_of_pathway(pathway_id, organism)
+            ]
 
         return json.dumps(export_data, indent=2)
 
@@ -2330,8 +2377,14 @@ class PMNClient:
             TSV formatted string
         """
         headers = [
-            "pathway_id", "name", "organism", "comment",
-            "gene_count", "enzyme_count", "reaction_count", "compound_count"
+            "pathway_id",
+            "name",
+            "organism",
+            "comment",
+            "gene_count",
+            "enzyme_count",
+            "reaction_count",
+            "compound_count",
         ]
         lines = ["\t".join(headers)]
 
@@ -2377,8 +2430,14 @@ class PMNClient:
             TSV formatted string
         """
         headers = [
-            "compound_id", "name", "formula", "molecular_weight",
-            "smiles", "inchi", "kegg_id", "chebi_id"
+            "compound_id",
+            "name",
+            "formula",
+            "molecular_weight",
+            "smiles",
+            "inchi",
+            "kegg_id",
+            "chebi_id",
         ]
         lines = ["\t".join(headers)]
 
@@ -2417,8 +2476,14 @@ class PMNClient:
             TSV formatted string
         """
         headers = [
-            "reaction_id", "name", "ec_number", "direction",
-            "substrates", "products", "enzymes", "pathways"
+            "reaction_id",
+            "name",
+            "ec_number",
+            "direction",
+            "substrates",
+            "products",
+            "enzymes",
+            "pathways",
         ]
         lines = ["\t".join(headers)]
 
@@ -2456,10 +2521,7 @@ class PMNClient:
         Returns:
             TSV formatted string
         """
-        headers = [
-            "gene_id", "name", "accession", "product", "organism",
-            "pathways", "reactions"
-        ]
+        headers = ["gene_id", "name", "accession", "product", "organism", "pathways", "reactions"]
         lines = ["\t".join(headers)]
 
         for gene_id in gene_ids:
@@ -2508,20 +2570,26 @@ class PMNClient:
         reactions = self.get_reactions_of_pathway(pathway_id, organism)
 
         lines = ['<?xml version="1.0" encoding="UTF-8"?>']
-        lines.append(f'<pathway id="{pathway.pathway_id}" name="{pathway.name or pathway_id}" source="PMN">')
+        lines.append(
+            f'<pathway id="{pathway.pathway_id}" name="{pathway.name or pathway_id}" source="PMN">'
+        )
 
         # Species (compounds)
         lines.append("  <listOfSpecies>")
         for cpd in compounds:
             formula_attr = f' formula="{cpd.formula}"' if cpd.formula else ""
-            lines.append(f'    <species id="{cpd.compound_id}" name="{cpd.name or cpd.compound_id}"{formula_attr}/>')
+            lines.append(
+                f'    <species id="{cpd.compound_id}" name="{cpd.name or cpd.compound_id}"{formula_attr}/>'
+            )
         lines.append("  </listOfSpecies>")
 
         # Reactions
         lines.append("  <listOfReactions>")
         for rxn in reactions:
             ec_attr = f' ec="{rxn.ec_number}"' if rxn.ec_number else ""
-            lines.append(f'    <reaction id="{rxn.reaction_id}" name="{rxn.name or rxn.reaction_id}"{ec_attr}>')
+            lines.append(
+                f'    <reaction id="{rxn.reaction_id}" name="{rxn.name or rxn.reaction_id}"{ec_attr}>'
+            )
 
             if rxn.substrates:
                 lines.append("      <listOfReactants>")
@@ -2725,7 +2793,9 @@ class PMNClient:
             List of connected pathway info dicts
         """
         # Get compounds of the source pathway
-        source_compounds = {c.compound_id for c in self.get_compounds_of_pathway(pathway_id, organism)}
+        source_compounds = {
+            c.compound_id for c in self.get_compounds_of_pathway(pathway_id, organism)
+        }
 
         connected = []
         for cpd_id in source_compounds:
@@ -2734,16 +2804,21 @@ class PMNClient:
             for pw in cpd_pathways:
                 if pw.pathway_id != pathway_id:
                     # Check how many compounds are shared
-                    pw_compounds = {c.compound_id for c in self.get_compounds_of_pathway(pw.pathway_id, organism)}
+                    pw_compounds = {
+                        c.compound_id
+                        for c in self.get_compounds_of_pathway(pw.pathway_id, organism)
+                    }
                     shared = source_compounds & pw_compounds
 
                     if len(shared) >= min_shared_compounds:
-                        connected.append({
-                            "pathway_id": pw.pathway_id,
-                            "name": pw.name,
-                            "shared_compounds": list(shared),
-                            "shared_count": len(shared),
-                        })
+                        connected.append(
+                            {
+                                "pathway_id": pw.pathway_id,
+                                "name": pw.name,
+                                "shared_compounds": list(shared),
+                                "shared_count": len(shared),
+                            }
+                        )
 
         # Deduplicate and sort by shared count
         seen = set()
@@ -2829,37 +2904,45 @@ class PMNClient:
             compound = self.get_compound(object_id, organism)
             if compound:
                 if compound.kegg_id:
-                    refs.append(CrossReference(
-                        source="PMN",
-                        source_id=object_id,
-                        target_db="KEGG",
-                        target_id=compound.kegg_id,
-                        relationship="same_as",
-                    ))
+                    refs.append(
+                        CrossReference(
+                            source="PMN",
+                            source_id=object_id,
+                            target_db="KEGG",
+                            target_id=compound.kegg_id,
+                            relationship="same_as",
+                        )
+                    )
                 if compound.pubchem_id:
-                    refs.append(CrossReference(
-                        source="PMN",
-                        source_id=object_id,
-                        target_db="PubChem",
-                        target_id=compound.pubchem_id,
-                        relationship="same_as",
-                    ))
+                    refs.append(
+                        CrossReference(
+                            source="PMN",
+                            source_id=object_id,
+                            target_db="PubChem",
+                            target_id=compound.pubchem_id,
+                            relationship="same_as",
+                        )
+                    )
                 if compound.chebi_id:
-                    refs.append(CrossReference(
-                        source="PMN",
-                        source_id=object_id,
-                        target_db="ChEBI",
-                        target_id=compound.chebi_id,
-                        relationship="same_as",
-                    ))
+                    refs.append(
+                        CrossReference(
+                            source="PMN",
+                            source_id=object_id,
+                            target_db="ChEBI",
+                            target_id=compound.chebi_id,
+                            relationship="same_as",
+                        )
+                    )
                 if compound.inchi_key:
-                    refs.append(CrossReference(
-                        source="PMN",
-                        source_id=object_id,
-                        target_db="InChIKey",
-                        target_id=compound.inchi_key,
-                        relationship="has_identifier",
-                    ))
+                    refs.append(
+                        CrossReference(
+                            source="PMN",
+                            source_id=object_id,
+                            target_db="InChIKey",
+                            target_id=compound.inchi_key,
+                            relationship="has_identifier",
+                        )
+                    )
 
         if object_type == "enzyme" or object_type == "auto":
             # Try enzymes - need to handle this differently
@@ -2899,9 +2982,13 @@ class PMNClient:
                 elif object_type == "pathway":
                     links["KEGG"].append(f"https://www.kegg.jp/pathway/{ref.target_id}")
             elif ref.target_db == "PubChem":
-                links["PubChem"].append(f"https://pubchem.ncbi.nlm.nih.gov/compound/{ref.target_id}")
+                links["PubChem"].append(
+                    f"https://pubchem.ncbi.nlm.nih.gov/compound/{ref.target_id}"
+                )
             elif ref.target_db == "ChEBI":
-                links["ChEBI"].append(f"https://www.ebi.ac.uk/chebi/searchId.do?chebiId={ref.target_id}")
+                links["ChEBI"].append(
+                    f"https://www.ebi.ac.uk/chebi/searchId.do?chebiId={ref.target_id}"
+                )
 
         return dict(links)
 
@@ -3008,7 +3095,15 @@ class PMNClient:
             List of PathwayInfo objects
         """
         pathways = []
-        hormones = ["auxin", "cytokinin", "ethylene", "gibberellin", "abscisic acid", "brassinosteroid", "jasmonate"]
+        hormones = [
+            "auxin",
+            "cytokinin",
+            "ethylene",
+            "gibberellin",
+            "abscisic acid",
+            "brassinosteroid",
+            "jasmonate",
+        ]
 
         if hormone:
             hormones = [hormone]
@@ -3037,7 +3132,14 @@ class PMNClient:
             List of PathwayInfo objects
         """
         pathways = []
-        keywords = ["glycolysis", "gluconeogenesis", "starch", "sucrose", "cellulose", "pentose phosphate"]
+        keywords = [
+            "glycolysis",
+            "gluconeogenesis",
+            "starch",
+            "sucrose",
+            "cellulose",
+            "pentose phosphate",
+        ]
 
         for keyword in keywords:
             search_results = self.search_pathways(keyword, organism, limit=10)
@@ -3077,10 +3179,15 @@ class PMNClient:
         elif category_lower == "carbohydrate_metabolism":
             return self.get_carbohydrate_metabolism_pathways(organism)
         else:
-            available = ", ".join([
-                "photosynthesis", "secondary_metabolism", "nitrogen_metabolism",
-                "hormone_biosynthesis", "carbohydrate_metabolism"
-            ])
+            available = ", ".join(
+                [
+                    "photosynthesis",
+                    "secondary_metabolism",
+                    "nitrogen_metabolism",
+                    "hormone_biosynthesis",
+                    "carbohydrate_metabolism",
+                ]
+            )
             logger.warning(f"Unknown category: {category}. Available: {available}")
             return []
 
@@ -3175,10 +3282,8 @@ class PMNClient:
 # Convenience Functions
 # =============================================================================
 
-def get_pmn_client(
-    organism: Optional[Union[PMNOrganism, str]] = None,
-    **kwargs
-) -> PMNClient:
+
+def get_pmn_client(organism: Optional[Union[PMNOrganism, str]] = None, **kwargs) -> PMNClient:
     """
     Get a PMN/BioCyc client with default configuration.
 

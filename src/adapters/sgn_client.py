@@ -45,18 +45,18 @@ Example usage:
     qtls = client.search_qtls("fw2.2")
 """
 
+import hashlib
 import json
 import logging
-import time
-import hashlib
 import re
+import time
 from collections import defaultdict
-from typing import List, Dict, Optional, Any, Tuple, Union, Set
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
-from urllib.parse import urljoin, quote
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
+from urllib.parse import quote, urljoin
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -80,6 +80,7 @@ DEFAULT_TIMEOUT = 60  # request timeout in seconds (BLAST can be slow)
 
 class SGNSpecies(Enum):
     """Supported species in SGN."""
+
     TOMATO = "Solanum lycopersicum"
     POTATO = "Solanum tuberosum"
     PEPPER = "Capsicum annuum"
@@ -160,8 +161,14 @@ TOMATO_FRUIT_QUALITY_GENES = {
     "FASCIATED": {"description": "Locule number/fruit size", "category": "fruit_size"},
     "LOCULE_NUMBER": {"description": "Locule number regulator (lc)", "category": "fruit_size"},
     # Color genes
-    "PSY1": {"description": "Phytoene synthase 1 - lycopene biosynthesis", "category": "fruit_color"},
-    "PSY2": {"description": "Phytoene synthase 2 - chromoplast carotenoids", "category": "fruit_color"},
+    "PSY1": {
+        "description": "Phytoene synthase 1 - lycopene biosynthesis",
+        "category": "fruit_color",
+    },
+    "PSY2": {
+        "description": "Phytoene synthase 2 - chromoplast carotenoids",
+        "category": "fruit_color",
+    },
     "SGR1": {"description": "STAY-GREEN 1 - chlorophyll degradation", "category": "fruit_color"},
     "CYC-B": {"description": "Lycopene beta-cyclase - beta-carotene", "category": "fruit_color"},
     "ZISO": {"description": "Zeta-carotene isomerase", "category": "fruit_color"},
@@ -170,7 +177,10 @@ TOMATO_FRUIT_QUALITY_GENES = {
     "gh": {"description": "Green flesh", "category": "fruit_color"},
     "hp1": {"description": "High pigment 1 - increased carotenoids", "category": "fruit_color"},
     "hp2": {"description": "High pigment 2 - increased carotenoids", "category": "fruit_color"},
-    "og": {"description": "Old gold (crimson) - beta-carotene accumulation", "category": "fruit_color"},
+    "og": {
+        "description": "Old gold (crimson) - beta-carotene accumulation",
+        "category": "fruit_color",
+    },
     # Ripening genes
     "RIN": {"description": "RIPENING INHIBITOR - MADS-box TF", "category": "ripening"},
     "NOR": {"description": "NON-RIPENING - NAC TF", "category": "ripening"},
@@ -198,66 +208,230 @@ TOMATO_FRUIT_QUALITY_GENES = {
 # Tomato disease resistance genes
 TOMATO_DISEASE_RESISTANCE_GENES = {
     # Late blight resistance (Phytophthora infestans)
-    "Ph-1": {"description": "Late blight resistance gene 1", "pathogen": "Phytophthora infestans", "chromosome": "7"},
-    "Ph-2": {"description": "Late blight resistance gene 2", "pathogen": "Phytophthora infestans", "chromosome": "10"},
-    "Ph-3": {"description": "Late blight resistance gene 3", "pathogen": "Phytophthora infestans", "chromosome": "9"},
-    "Ph-4": {"description": "Late blight resistance gene 4", "pathogen": "Phytophthora infestans", "chromosome": "2"},
-    "Ph-5": {"description": "Late blight resistance gene 5", "pathogen": "Phytophthora infestans", "chromosome": "1"},
+    "Ph-1": {
+        "description": "Late blight resistance gene 1",
+        "pathogen": "Phytophthora infestans",
+        "chromosome": "7",
+    },
+    "Ph-2": {
+        "description": "Late blight resistance gene 2",
+        "pathogen": "Phytophthora infestans",
+        "chromosome": "10",
+    },
+    "Ph-3": {
+        "description": "Late blight resistance gene 3",
+        "pathogen": "Phytophthora infestans",
+        "chromosome": "9",
+    },
+    "Ph-4": {
+        "description": "Late blight resistance gene 4",
+        "pathogen": "Phytophthora infestans",
+        "chromosome": "2",
+    },
+    "Ph-5": {
+        "description": "Late blight resistance gene 5",
+        "pathogen": "Phytophthora infestans",
+        "chromosome": "1",
+    },
     # Fusarium wilt resistance
-    "I": {"description": "Fusarium wilt resistance (race 1)", "pathogen": "Fusarium oxysporum f.sp. lycopersici", "chromosome": "11"},
-    "I-2": {"description": "Fusarium wilt resistance (race 2)", "pathogen": "Fusarium oxysporum f.sp. lycopersici", "chromosome": "11"},
-    "I-3": {"description": "Fusarium wilt resistance (race 3)", "pathogen": "Fusarium oxysporum f.sp. lycopersici", "chromosome": "7"},
-    "I-7": {"description": "Fusarium wilt resistance (race 1,2,3)", "pathogen": "Fusarium oxysporum f.sp. lycopersici", "chromosome": "8"},
+    "I": {
+        "description": "Fusarium wilt resistance (race 1)",
+        "pathogen": "Fusarium oxysporum f.sp. lycopersici",
+        "chromosome": "11",
+    },
+    "I-2": {
+        "description": "Fusarium wilt resistance (race 2)",
+        "pathogen": "Fusarium oxysporum f.sp. lycopersici",
+        "chromosome": "11",
+    },
+    "I-3": {
+        "description": "Fusarium wilt resistance (race 3)",
+        "pathogen": "Fusarium oxysporum f.sp. lycopersici",
+        "chromosome": "7",
+    },
+    "I-7": {
+        "description": "Fusarium wilt resistance (race 1,2,3)",
+        "pathogen": "Fusarium oxysporum f.sp. lycopersici",
+        "chromosome": "8",
+    },
     # Verticillium wilt resistance
-    "Ve1": {"description": "Verticillium wilt resistance 1", "pathogen": "Verticillium dahliae", "chromosome": "9"},
-    "Ve2": {"description": "Verticillium wilt resistance 2", "pathogen": "Verticillium dahliae", "chromosome": "9"},
+    "Ve1": {
+        "description": "Verticillium wilt resistance 1",
+        "pathogen": "Verticillium dahliae",
+        "chromosome": "9",
+    },
+    "Ve2": {
+        "description": "Verticillium wilt resistance 2",
+        "pathogen": "Verticillium dahliae",
+        "chromosome": "9",
+    },
     # Bacterial diseases
-    "Pto": {"description": "Bacterial speck resistance", "pathogen": "Pseudomonas syringae pv. tomato", "chromosome": "5"},
-    "Prf": {"description": "Required for Pto resistance", "pathogen": "Pseudomonas syringae pv. tomato", "chromosome": "5"},
-    "Bs4": {"description": "Bacterial spot resistance", "pathogen": "Xanthomonas campestris", "chromosome": "5"},
-    "Rx4": {"description": "Bacterial spot resistance (race T4)", "pathogen": "Xanthomonas perforans", "chromosome": "11"},
+    "Pto": {
+        "description": "Bacterial speck resistance",
+        "pathogen": "Pseudomonas syringae pv. tomato",
+        "chromosome": "5",
+    },
+    "Prf": {
+        "description": "Required for Pto resistance",
+        "pathogen": "Pseudomonas syringae pv. tomato",
+        "chromosome": "5",
+    },
+    "Bs4": {
+        "description": "Bacterial spot resistance",
+        "pathogen": "Xanthomonas campestris",
+        "chromosome": "5",
+    },
+    "Rx4": {
+        "description": "Bacterial spot resistance (race T4)",
+        "pathogen": "Xanthomonas perforans",
+        "chromosome": "11",
+    },
     # Viral diseases
-    "Tm-1": {"description": "Tobacco mosaic virus resistance 1", "pathogen": "ToMV", "chromosome": "2"},
-    "Tm-2": {"description": "Tobacco mosaic virus resistance 2", "pathogen": "ToMV", "chromosome": "9"},
+    "Tm-1": {
+        "description": "Tobacco mosaic virus resistance 1",
+        "pathogen": "ToMV",
+        "chromosome": "2",
+    },
+    "Tm-2": {
+        "description": "Tobacco mosaic virus resistance 2",
+        "pathogen": "ToMV",
+        "chromosome": "9",
+    },
     "Tm-2a": {"description": "TMV resistance allele 2a", "pathogen": "ToMV", "chromosome": "9"},
-    "Sw-5": {"description": "Tomato spotted wilt virus resistance", "pathogen": "TSWV", "chromosome": "9"},
-    "Ty-1": {"description": "Tomato yellow leaf curl virus resistance 1", "pathogen": "TYLCV", "chromosome": "6"},
+    "Sw-5": {
+        "description": "Tomato spotted wilt virus resistance",
+        "pathogen": "TSWV",
+        "chromosome": "9",
+    },
+    "Ty-1": {
+        "description": "Tomato yellow leaf curl virus resistance 1",
+        "pathogen": "TYLCV",
+        "chromosome": "6",
+    },
     "Ty-2": {"description": "TYLCV resistance 2", "pathogen": "TYLCV", "chromosome": "11"},
     "Ty-3": {"description": "TYLCV resistance 3", "pathogen": "TYLCV", "chromosome": "6"},
     "Ty-4": {"description": "TYLCV resistance 4", "pathogen": "TYLCV", "chromosome": "3"},
     # Root-knot nematode resistance
-    "Mi-1": {"description": "Root-knot nematode resistance", "pathogen": "Meloidogyne spp.", "chromosome": "6"},
-    "Mi-3": {"description": "Nematode resistance (heat-stable)", "pathogen": "Meloidogyne spp.", "chromosome": "12"},
-    "Mi-9": {"description": "Nematode resistance (heat-stable)", "pathogen": "Meloidogyne spp.", "chromosome": "6"},
+    "Mi-1": {
+        "description": "Root-knot nematode resistance",
+        "pathogen": "Meloidogyne spp.",
+        "chromosome": "6",
+    },
+    "Mi-3": {
+        "description": "Nematode resistance (heat-stable)",
+        "pathogen": "Meloidogyne spp.",
+        "chromosome": "12",
+    },
+    "Mi-9": {
+        "description": "Nematode resistance (heat-stable)",
+        "pathogen": "Meloidogyne spp.",
+        "chromosome": "6",
+    },
     # Fungal diseases
-    "Cf-2": {"description": "Leaf mold resistance (race 2)", "pathogen": "Cladosporium fulvum", "chromosome": "6"},
-    "Cf-4": {"description": "Leaf mold resistance (race 4)", "pathogen": "Cladosporium fulvum", "chromosome": "1"},
-    "Cf-5": {"description": "Leaf mold resistance (race 5)", "pathogen": "Cladosporium fulvum", "chromosome": "6"},
-    "Cf-9": {"description": "Leaf mold resistance (race 9)", "pathogen": "Cladosporium fulvum", "chromosome": "1"},
-    "Ol-1": {"description": "Powdery mildew resistance 1", "pathogen": "Oidium neolycopersici", "chromosome": "6"},
-    "Ol-3": {"description": "Powdery mildew resistance 3", "pathogen": "Oidium neolycopersici", "chromosome": "6"},
+    "Cf-2": {
+        "description": "Leaf mold resistance (race 2)",
+        "pathogen": "Cladosporium fulvum",
+        "chromosome": "6",
+    },
+    "Cf-4": {
+        "description": "Leaf mold resistance (race 4)",
+        "pathogen": "Cladosporium fulvum",
+        "chromosome": "1",
+    },
+    "Cf-5": {
+        "description": "Leaf mold resistance (race 5)",
+        "pathogen": "Cladosporium fulvum",
+        "chromosome": "6",
+    },
+    "Cf-9": {
+        "description": "Leaf mold resistance (race 9)",
+        "pathogen": "Cladosporium fulvum",
+        "chromosome": "1",
+    },
+    "Ol-1": {
+        "description": "Powdery mildew resistance 1",
+        "pathogen": "Oidium neolycopersici",
+        "chromosome": "6",
+    },
+    "Ol-3": {
+        "description": "Powdery mildew resistance 3",
+        "pathogen": "Oidium neolycopersici",
+        "chromosome": "6",
+    },
 }
 
 # Potato disease resistance genes
 POTATO_DISEASE_RESISTANCE_GENES = {
     # Late blight resistance
-    "R1": {"description": "Late blight resistance from S. demissum", "pathogen": "Phytophthora infestans", "source": "S. demissum"},
-    "R2": {"description": "Late blight resistance", "pathogen": "Phytophthora infestans", "source": "S. demissum"},
-    "R3a": {"description": "Late blight resistance", "pathogen": "Phytophthora infestans", "source": "S. demissum"},
-    "R3b": {"description": "Late blight resistance", "pathogen": "Phytophthora infestans", "source": "S. demissum"},
-    "RB": {"description": "Broad-spectrum late blight resistance", "pathogen": "Phytophthora infestans", "source": "S. bulbocastanum"},
-    "Rpi-blb1": {"description": "Late blight resistance", "pathogen": "Phytophthora infestans", "source": "S. bulbocastanum"},
-    "Rpi-blb2": {"description": "Late blight resistance", "pathogen": "Phytophthora infestans", "source": "S. bulbocastanum"},
-    "Rpi-vnt1": {"description": "Late blight resistance", "pathogen": "Phytophthora infestans", "source": "S. venturii"},
+    "R1": {
+        "description": "Late blight resistance from S. demissum",
+        "pathogen": "Phytophthora infestans",
+        "source": "S. demissum",
+    },
+    "R2": {
+        "description": "Late blight resistance",
+        "pathogen": "Phytophthora infestans",
+        "source": "S. demissum",
+    },
+    "R3a": {
+        "description": "Late blight resistance",
+        "pathogen": "Phytophthora infestans",
+        "source": "S. demissum",
+    },
+    "R3b": {
+        "description": "Late blight resistance",
+        "pathogen": "Phytophthora infestans",
+        "source": "S. demissum",
+    },
+    "RB": {
+        "description": "Broad-spectrum late blight resistance",
+        "pathogen": "Phytophthora infestans",
+        "source": "S. bulbocastanum",
+    },
+    "Rpi-blb1": {
+        "description": "Late blight resistance",
+        "pathogen": "Phytophthora infestans",
+        "source": "S. bulbocastanum",
+    },
+    "Rpi-blb2": {
+        "description": "Late blight resistance",
+        "pathogen": "Phytophthora infestans",
+        "source": "S. bulbocastanum",
+    },
+    "Rpi-vnt1": {
+        "description": "Late blight resistance",
+        "pathogen": "Phytophthora infestans",
+        "source": "S. venturii",
+    },
     # Virus resistance
-    "Rx1": {"description": "Potato virus X resistance", "pathogen": "PVX", "source": "S. tuberosum ssp. andigena"},
+    "Rx1": {
+        "description": "Potato virus X resistance",
+        "pathogen": "PVX",
+        "source": "S. tuberosum ssp. andigena",
+    },
     "Rx2": {"description": "PVX resistance", "pathogen": "PVX", "source": "S. acaule"},
-    "Ry_adg": {"description": "Extreme PVY resistance", "pathogen": "PVY", "source": "S. tuberosum ssp. andigena"},
+    "Ry_adg": {
+        "description": "Extreme PVY resistance",
+        "pathogen": "PVY",
+        "source": "S. tuberosum ssp. andigena",
+    },
     "Ry_sto": {"description": "PVY resistance", "pathogen": "PVY", "source": "S. stoloniferum"},
     # Nematode resistance
-    "Gpa2": {"description": "Globodera pallida resistance", "pathogen": "PCN", "source": "S. tuberosum"},
-    "Gro1-4": {"description": "Globodera rostochiensis resistance", "pathogen": "PCN", "source": "S. spegazzinii"},
-    "H1": {"description": "PCN resistance from S. tuberosum ssp. andigena", "pathogen": "PCN", "source": "S. tuberosum ssp. andigena"},
+    "Gpa2": {
+        "description": "Globodera pallida resistance",
+        "pathogen": "PCN",
+        "source": "S. tuberosum",
+    },
+    "Gro1-4": {
+        "description": "Globodera rostochiensis resistance",
+        "pathogen": "PCN",
+        "source": "S. spegazzinii",
+    },
+    "H1": {
+        "description": "PCN resistance from S. tuberosum ssp. andigena",
+        "pathogen": "PCN",
+        "source": "S. tuberosum ssp. andigena",
+    },
 }
 
 # Important stress tolerance genes in Solanaceae
@@ -271,7 +445,10 @@ SOLANACEAE_STRESS_GENES = {
     # Drought stress
     "DREB1": {"description": "Dehydration-responsive element binding 1", "stress_type": "drought"},
     "DREB2": {"description": "Dehydration-responsive element binding 2", "stress_type": "drought"},
-    "NCED1": {"description": "9-cis-epoxycarotenoid dioxygenase - ABA synthesis", "stress_type": "drought"},
+    "NCED1": {
+        "description": "9-cis-epoxycarotenoid dioxygenase - ABA synthesis",
+        "stress_type": "drought",
+    },
     "P5CS": {"description": "Pyrroline-5-carboxylate synthase - proline", "stress_type": "drought"},
     "LEA": {"description": "Late embryogenesis abundant proteins", "stress_type": "drought"},
     # Salt stress
@@ -324,23 +501,58 @@ TOMATO_FRUIT_TF_FAMILIES = {
 SOLANACEAE_TRAIT_CATEGORIES = {
     "fruit_quality": {
         "description": "Traits related to fruit quality",
-        "traits": ["fruit_weight", "fruit_shape", "brix", "firmness", "shelf_life", "color", "lycopene", "beta_carotene"],
+        "traits": [
+            "fruit_weight",
+            "fruit_shape",
+            "brix",
+            "firmness",
+            "shelf_life",
+            "color",
+            "lycopene",
+            "beta_carotene",
+        ],
     },
     "disease_resistance": {
         "description": "Disease and pest resistance traits",
-        "traits": ["late_blight", "early_blight", "fusarium_wilt", "verticillium_wilt", "bacterial_wilt", "virus_resistance", "nematode_resistance"],
+        "traits": [
+            "late_blight",
+            "early_blight",
+            "fusarium_wilt",
+            "verticillium_wilt",
+            "bacterial_wilt",
+            "virus_resistance",
+            "nematode_resistance",
+        ],
     },
     "yield_components": {
         "description": "Yield-related traits",
-        "traits": ["fruit_number", "plant_height", "harvest_index", "days_to_maturity", "inflorescence_type"],
+        "traits": [
+            "fruit_number",
+            "plant_height",
+            "harvest_index",
+            "days_to_maturity",
+            "inflorescence_type",
+        ],
     },
     "abiotic_stress": {
         "description": "Abiotic stress tolerance",
-        "traits": ["heat_tolerance", "drought_tolerance", "salt_tolerance", "cold_tolerance", "flooding_tolerance"],
+        "traits": [
+            "heat_tolerance",
+            "drought_tolerance",
+            "salt_tolerance",
+            "cold_tolerance",
+            "flooding_tolerance",
+        ],
     },
     "morphology": {
         "description": "Plant morphology traits",
-        "traits": ["plant_architecture", "leaf_shape", "internode_length", "determinacy", "jointless"],
+        "traits": [
+            "plant_architecture",
+            "leaf_shape",
+            "internode_length",
+            "determinacy",
+            "jointless",
+        ],
     },
 }
 
@@ -375,6 +587,7 @@ TOMATO_MAPPING_POPULATIONS = {
 @dataclass
 class SGNConfig:
     """Configuration for SGN client."""
+
     base_url: str = SGN_BASE_URL
     brapi_url: str = BRAPI_BASE_URL
     rate_limit: float = DEFAULT_RATE_LIMIT
@@ -388,9 +601,11 @@ class SGNConfig:
 # Data Classes for Results
 # =============================================================================
 
+
 @dataclass
 class LocusInfo:
     """Locus/gene information from SGN."""
+
     locus_id: int
     locus_name: Optional[str] = None
     locus_symbol: Optional[str] = None
@@ -428,6 +643,7 @@ class LocusInfo:
 @dataclass
 class PhenotypeInfo:
     """Phenotype/trait information from SGN."""
+
     phenotype_id: int
     observable: Optional[str] = None
     attribute: Optional[str] = None
@@ -459,6 +675,7 @@ class PhenotypeInfo:
 @dataclass
 class QTLInfo:
     """QTL information from SGN."""
+
     qtl_id: int
     qtl_symbol: Optional[str] = None
     qtl_name: Optional[str] = None
@@ -502,6 +719,7 @@ class QTLInfo:
 @dataclass
 class MarkerInfo:
     """Marker information from SGN."""
+
     marker_id: int
     marker_name: Optional[str] = None
     marker_type: Optional[str] = None  # SSR, SNP, CAPS, etc.
@@ -535,6 +753,7 @@ class MarkerInfo:
 @dataclass
 class GOAnnotation:
     """Gene Ontology annotation from SGN."""
+
     go_id: str
     term_name: str
     namespace: Optional[str] = None  # biological_process, molecular_function, cellular_component
@@ -552,6 +771,7 @@ class GOAnnotation:
 @dataclass
 class TraitInfo:
     """Trait/ontology term information from SGN."""
+
     trait_id: int
     trait_name: Optional[str] = None
     definition: Optional[str] = None
@@ -577,6 +797,7 @@ class TraitInfo:
 @dataclass
 class GermplasmInfo:
     """Germplasm/accession information from SGN (via BrAPI)."""
+
     germplasm_id: str
     germplasm_name: Optional[str] = None
     accession_number: Optional[str] = None
@@ -610,6 +831,7 @@ class GermplasmInfo:
 @dataclass
 class BatchResult:
     """Result from a batch query operation with detailed tracking."""
+
     successful: List[Any] = field(default_factory=list)
     failed: List[Dict[str, Any]] = field(default_factory=list)
     total_requested: int = 0
@@ -638,6 +860,7 @@ class BatchResult:
 @dataclass
 class FruitQualityProfile:
     """Comprehensive fruit quality profile for Solanaceae."""
+
     locus_id: int
     locus_name: Optional[str] = None
     species: Optional[str] = None
@@ -682,6 +905,7 @@ class FruitQualityProfile:
 @dataclass
 class DiseaseResistanceProfile:
     """Disease resistance profile for Solanaceae."""
+
     locus_id: int
     locus_name: Optional[str] = None
     species: Optional[str] = None
@@ -718,6 +942,7 @@ class DiseaseResistanceProfile:
 @dataclass
 class RipeningProfile:
     """Ripening characterization profile for tomato."""
+
     locus_id: int
     locus_name: Optional[str] = None
     # Ripening genes and mutants
@@ -753,6 +978,7 @@ class RipeningProfile:
 @dataclass
 class IntrogressionLine:
     """Introgression line information."""
+
     line_id: str
     donor_species: Optional[str] = None
     donor_accession: Optional[str] = None
@@ -782,6 +1008,7 @@ class IntrogressionLine:
 @dataclass
 class SpeciesComparison:
     """Comparison between Solanaceae species."""
+
     gene_id: str
     gene_name: Optional[str] = None
     tomato_ortholog: Optional[Dict[str, Any]] = None
@@ -811,6 +1038,7 @@ class SpeciesComparison:
 @dataclass
 class MetaboliteProfile:
     """Metabolite profile associated with genes/QTLs."""
+
     gene_id: str
     gene_name: Optional[str] = None
     # Primary metabolites
@@ -843,6 +1071,7 @@ class MetaboliteProfile:
 @dataclass
 class CrossReference:
     """Cross-reference to external databases."""
+
     sgn_id: str
     database: str
     external_id: str
@@ -865,18 +1094,22 @@ class CrossReference:
 # Exceptions
 # =============================================================================
 
+
 class SGNError(Exception):
     """Base exception for SGN client errors."""
+
     pass
 
 
 class SGNConnectionError(SGNError):
     """Connection error to SGN servers."""
+
     pass
 
 
 class SGNAPIError(SGNError):
     """API error from SGN server."""
+
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -884,22 +1117,26 @@ class SGNAPIError(SGNError):
 
 class SGNNotFoundError(SGNError):
     """Resource not found error."""
+
     pass
 
 
 class SGNRateLimitError(SGNError):
     """Rate limit exceeded error."""
+
     pass
 
 
 class SGNParseError(SGNError):
     """Error parsing SGN response."""
+
     pass
 
 
 # =============================================================================
 # Rate Limiter and Cache
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter for API requests."""
@@ -964,6 +1201,7 @@ class ResponseCache:
 # SGN Client
 # =============================================================================
 
+
 class SGNClient:
     """
     Sol Genomics Network (SGN) REST API client.
@@ -1025,10 +1263,12 @@ class SGNClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "User-Agent": "AgBioData-MCP-SGNClient/1.0",
-            "Accept": "application/json",
-        })
+        self.session.headers.update(
+            {
+                "User-Agent": "AgBioData-MCP-SGNClient/1.0",
+                "Accept": "application/json",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -1133,8 +1373,7 @@ class SGNClient:
         except requests.exceptions.HTTPError as e:
             logger.error(f"HTTP error for {url}: {e}")
             raise SGNAPIError(
-                f"HTTP error: {e}",
-                status_code=e.response.status_code if e.response else None
+                f"HTTP error: {e}", status_code=e.response.status_code if e.response else None
             )
 
     # =========================================================================
@@ -1312,12 +1551,14 @@ class SGNClient:
             if isinstance(result, dict):
                 go_data = result.get("go_annotations", [])
                 for item in go_data:
-                    annotations.append(GOAnnotation(
-                        go_id=item.get("go_accession", ""),
-                        term_name=item.get("go_term", ""),
-                        namespace=item.get("aspect"),
-                        evidence_code=item.get("evidence_code"),
-                    ))
+                    annotations.append(
+                        GOAnnotation(
+                            go_id=item.get("go_accession", ""),
+                            term_name=item.get("go_term", ""),
+                            namespace=item.get("aspect"),
+                            evidence_code=item.get("evidence_code"),
+                        )
+                    )
 
             return annotations
 
@@ -1591,8 +1832,12 @@ class SGNClient:
                 chromosome=data.get("chromosome") or data.get("lg_name"),
                 linkage_group=data.get("linkage_group") or data.get("lg_name"),
                 peak_marker=data.get("peak_marker"),
-                peak_position=float(data.get("peak_position")) if data.get("peak_position") else None,
-                start_position=float(data.get("start_position")) if data.get("start_position") else None,
+                peak_position=(
+                    float(data.get("peak_position")) if data.get("peak_position") else None
+                ),
+                start_position=(
+                    float(data.get("start_position")) if data.get("start_position") else None
+                ),
                 end_position=float(data.get("end_position")) if data.get("end_position") else None,
                 lod_score=float(data.get("lod")) if data.get("lod") else None,
                 r2_value=float(data.get("r2")) if data.get("r2") else None,
@@ -1910,8 +2155,7 @@ class SGNClient:
 
         try:
             result = self._make_request(
-                f"/ajax/locus/{locus_id}/sequence",
-                params={"type": sequence_type}
+                f"/ajax/locus/{locus_id}/sequence", params={"type": sequence_type}
             )
 
             if isinstance(result, dict):
@@ -2579,8 +2823,7 @@ class SGNClient:
 
         try:
             result = self._make_request(
-                "/ajax/publications/search",
-                params={"q": query, "limit": limit}
+                "/ajax/publications/search", params={"q": query, "limit": limit}
             )
 
             if isinstance(result, dict):
@@ -2640,32 +2883,28 @@ class SGNClient:
                         locus_data["go_annotations"] = [a.to_dict() for a in annotations]
                     result.successful.append(locus_data)
                 else:
-                    result.failed.append({
-                        "locus_id": locus_id,
-                        "error": "Not found",
-                        "error_type": "NotFoundError"
-                    })
+                    result.failed.append(
+                        {"locus_id": locus_id, "error": "Not found", "error_type": "NotFoundError"}
+                    )
                     errors_by_type["NotFoundError"] += 1
             except SGNNotFoundError:
-                result.failed.append({
-                    "locus_id": locus_id,
-                    "error": "Locus not found",
-                    "error_type": "NotFoundError"
-                })
+                result.failed.append(
+                    {
+                        "locus_id": locus_id,
+                        "error": "Locus not found",
+                        "error_type": "NotFoundError",
+                    }
+                )
                 errors_by_type["NotFoundError"] += 1
             except SGNAPIError as e:
-                result.failed.append({
-                    "locus_id": locus_id,
-                    "error": str(e),
-                    "error_type": "APIError"
-                })
+                result.failed.append(
+                    {"locus_id": locus_id, "error": str(e), "error_type": "APIError"}
+                )
                 errors_by_type["APIError"] += 1
             except Exception as e:
-                result.failed.append({
-                    "locus_id": locus_id,
-                    "error": str(e),
-                    "error_type": type(e).__name__
-                })
+                result.failed.append(
+                    {"locus_id": locus_id, "error": str(e), "error_type": type(e).__name__}
+                )
                 errors_by_type[type(e).__name__] += 1
 
         result.errors_by_type = dict(errors_by_type)
@@ -2696,24 +2935,22 @@ class SGNClient:
         for query in queries:
             try:
                 loci = self.search_loci(query, species=species, limit=limit_per_query)
-                result.successful.append({
-                    "query": query,
-                    "results": [locus.to_dict() for locus in loci],
-                    "count": len(loci)
-                })
+                result.successful.append(
+                    {
+                        "query": query,
+                        "results": [locus.to_dict() for locus in loci],
+                        "count": len(loci),
+                    }
+                )
             except SGNError as e:
-                result.failed.append({
-                    "query": query,
-                    "error": str(e),
-                    "error_type": type(e).__name__
-                })
+                result.failed.append(
+                    {"query": query, "error": str(e), "error_type": type(e).__name__}
+                )
                 errors_by_type[type(e).__name__] += 1
             except Exception as e:
-                result.failed.append({
-                    "query": query,
-                    "error": str(e),
-                    "error_type": type(e).__name__
-                })
+                result.failed.append(
+                    {"query": query, "error": str(e), "error_type": type(e).__name__}
+                )
                 errors_by_type[type(e).__name__] += 1
 
         result.errors_by_type = dict(errors_by_type)
@@ -2743,32 +2980,32 @@ class SGNClient:
                 if marker:
                     result.successful.append(marker.to_dict())
                 else:
-                    result.failed.append({
-                        "marker_id": marker_id,
-                        "error": "Not found",
-                        "error_type": "NotFoundError"
-                    })
+                    result.failed.append(
+                        {
+                            "marker_id": marker_id,
+                            "error": "Not found",
+                            "error_type": "NotFoundError",
+                        }
+                    )
                     errors_by_type["NotFoundError"] += 1
             except SGNNotFoundError:
-                result.failed.append({
-                    "marker_id": marker_id,
-                    "error": "Marker not found",
-                    "error_type": "NotFoundError"
-                })
+                result.failed.append(
+                    {
+                        "marker_id": marker_id,
+                        "error": "Marker not found",
+                        "error_type": "NotFoundError",
+                    }
+                )
                 errors_by_type["NotFoundError"] += 1
             except SGNAPIError as e:
-                result.failed.append({
-                    "marker_id": marker_id,
-                    "error": str(e),
-                    "error_type": "APIError"
-                })
+                result.failed.append(
+                    {"marker_id": marker_id, "error": str(e), "error_type": "APIError"}
+                )
                 errors_by_type["APIError"] += 1
             except Exception as e:
-                result.failed.append({
-                    "marker_id": marker_id,
-                    "error": str(e),
-                    "error_type": type(e).__name__
-                })
+                result.failed.append(
+                    {"marker_id": marker_id, "error": str(e), "error_type": type(e).__name__}
+                )
                 errors_by_type[type(e).__name__] += 1
 
         result.errors_by_type = dict(errors_by_type)
@@ -2798,32 +3035,22 @@ class SGNClient:
                 if qtl:
                     result.successful.append(qtl.to_dict())
                 else:
-                    result.failed.append({
-                        "qtl_id": qtl_id,
-                        "error": "Not found",
-                        "error_type": "NotFoundError"
-                    })
+                    result.failed.append(
+                        {"qtl_id": qtl_id, "error": "Not found", "error_type": "NotFoundError"}
+                    )
                     errors_by_type["NotFoundError"] += 1
             except SGNNotFoundError:
-                result.failed.append({
-                    "qtl_id": qtl_id,
-                    "error": "QTL not found",
-                    "error_type": "NotFoundError"
-                })
+                result.failed.append(
+                    {"qtl_id": qtl_id, "error": "QTL not found", "error_type": "NotFoundError"}
+                )
                 errors_by_type["NotFoundError"] += 1
             except SGNAPIError as e:
-                result.failed.append({
-                    "qtl_id": qtl_id,
-                    "error": str(e),
-                    "error_type": "APIError"
-                })
+                result.failed.append({"qtl_id": qtl_id, "error": str(e), "error_type": "APIError"})
                 errors_by_type["APIError"] += 1
             except Exception as e:
-                result.failed.append({
-                    "qtl_id": qtl_id,
-                    "error": str(e),
-                    "error_type": type(e).__name__
-                })
+                result.failed.append(
+                    {"qtl_id": qtl_id, "error": str(e), "error_type": type(e).__name__}
+                )
                 errors_by_type[type(e).__name__] += 1
 
         result.errors_by_type = dict(errors_by_type)
@@ -2859,32 +3086,32 @@ class SGNClient:
                         germ_data["pedigree_info"] = pedigree
                     result.successful.append(germ_data)
                 else:
-                    result.failed.append({
-                        "germplasm_id": germ_id,
-                        "error": "Not found",
-                        "error_type": "NotFoundError"
-                    })
+                    result.failed.append(
+                        {
+                            "germplasm_id": germ_id,
+                            "error": "Not found",
+                            "error_type": "NotFoundError",
+                        }
+                    )
                     errors_by_type["NotFoundError"] += 1
             except SGNNotFoundError:
-                result.failed.append({
-                    "germplasm_id": germ_id,
-                    "error": "Germplasm not found",
-                    "error_type": "NotFoundError"
-                })
+                result.failed.append(
+                    {
+                        "germplasm_id": germ_id,
+                        "error": "Germplasm not found",
+                        "error_type": "NotFoundError",
+                    }
+                )
                 errors_by_type["NotFoundError"] += 1
             except SGNAPIError as e:
-                result.failed.append({
-                    "germplasm_id": germ_id,
-                    "error": str(e),
-                    "error_type": "APIError"
-                })
+                result.failed.append(
+                    {"germplasm_id": germ_id, "error": str(e), "error_type": "APIError"}
+                )
                 errors_by_type["APIError"] += 1
             except Exception as e:
-                result.failed.append({
-                    "germplasm_id": germ_id,
-                    "error": str(e),
-                    "error_type": type(e).__name__
-                })
+                result.failed.append(
+                    {"germplasm_id": germ_id, "error": str(e), "error_type": type(e).__name__}
+                )
                 errors_by_type[type(e).__name__] += 1
 
         result.errors_by_type = dict(errors_by_type)
@@ -2936,17 +3163,19 @@ class SGNClient:
             if locus.organism:
                 attributes.append(f"organism={locus.organism}")
 
-            line = "\t".join([
-                locus.chromosome,
-                "SGN",
-                "gene",
-                str(start),
-                str(end),
-                ".",
-                ".",
-                ".",
-                ";".join(attributes)
-            ])
+            line = "\t".join(
+                [
+                    locus.chromosome,
+                    "SGN",
+                    "gene",
+                    str(start),
+                    str(end),
+                    ".",
+                    ".",
+                    ".",
+                    ";".join(attributes),
+                ]
+            )
             lines.append(line)
 
         return "\n".join(lines)
@@ -2970,9 +3199,16 @@ class SGNClient:
 
         if include_header:
             headers = [
-                "locus_id", "locus_name", "locus_symbol", "description",
-                "chromosome", "organism", "genome_locus", "linkage_group",
-                "synonyms", "gene_activity"
+                "locus_id",
+                "locus_name",
+                "locus_symbol",
+                "description",
+                "chromosome",
+                "organism",
+                "genome_locus",
+                "linkage_group",
+                "synonyms",
+                "gene_activity",
             ]
             lines.append("\t".join(headers))
 
@@ -3041,10 +3277,21 @@ class SGNClient:
 
         if include_header:
             headers = [
-                "qtl_id", "qtl_symbol", "qtl_name", "trait_name",
-                "chromosome", "peak_marker", "peak_position",
-                "start_position", "end_position", "lod_score", "r2_value",
-                "confidence_interval", "population_name", "species", "publication"
+                "qtl_id",
+                "qtl_symbol",
+                "qtl_name",
+                "trait_name",
+                "chromosome",
+                "peak_marker",
+                "peak_position",
+                "start_position",
+                "end_position",
+                "lod_score",
+                "r2_value",
+                "confidence_interval",
+                "population_name",
+                "species",
+                "publication",
             ]
             lines.append("\t".join(headers))
 
@@ -3089,9 +3336,17 @@ class SGNClient:
 
         if include_header:
             headers = [
-                "marker_id", "marker_name", "marker_type", "chromosome",
-                "position", "linkage_group", "species", "map_name",
-                "forward_primer", "reverse_primer", "sequence"
+                "marker_id",
+                "marker_name",
+                "marker_type",
+                "chromosome",
+                "position",
+                "linkage_group",
+                "species",
+                "map_name",
+                "forward_primer",
+                "reverse_primer",
+                "sequence",
             ]
             lines.append("\t".join(headers))
 
@@ -3151,7 +3406,7 @@ class SGNClient:
                 lines.append(header)
                 # Wrap sequence at 60 characters
                 for i in range(0, len(seq), 60):
-                    lines.append(seq[i:i+60])
+                    lines.append(seq[i : i + 60])
 
         return "\n".join(lines)
 
@@ -3174,10 +3429,18 @@ class SGNClient:
 
         if include_header:
             headers = [
-                "germplasm_id", "germplasm_name", "accession_number",
-                "species", "genus", "pedigree", "seed_source",
-                "institute_code", "institute_name", "biological_status",
-                "country_of_origin", "synonyms"
+                "germplasm_id",
+                "germplasm_name",
+                "accession_number",
+                "species",
+                "genus",
+                "pedigree",
+                "seed_source",
+                "institute_code",
+                "institute_name",
+                "biological_status",
+                "country_of_origin",
+                "synonyms",
             ]
             lines.append("\t".join(headers))
 
@@ -3219,8 +3482,15 @@ class SGNClient:
 
         if include_header:
             headers = [
-                "phenotype_id", "observable", "attribute", "value", "unit",
-                "individual_name", "accession_name", "population_name", "project_name"
+                "phenotype_id",
+                "observable",
+                "attribute",
+                "value",
+                "unit",
+                "individual_name",
+                "accession_name",
+                "population_name",
+                "project_name",
             ]
             lines.append("\t".join(headers))
 
@@ -3282,13 +3552,15 @@ class SGNClient:
                 if len(genes) >= limit:
                     break
             except SGNError:
-                genes.append({
-                    "gene_name": gene_name,
-                    "description": gene_info["description"],
-                    "category": gene_info["category"],
-                    "sgn_loci": [],
-                    "found_in_sgn": False,
-                })
+                genes.append(
+                    {
+                        "gene_name": gene_name,
+                        "description": gene_info["description"],
+                        "category": gene_info["category"],
+                        "sgn_loci": [],
+                        "found_in_sgn": False,
+                    }
+                )
 
         return genes
 
@@ -3311,9 +3583,15 @@ class SGNClient:
         """
         genes = []
 
-        gene_dict = (TOMATO_DISEASE_RESISTANCE_GENES if species.lower() == "tomato"
-                     else POTATO_DISEASE_RESISTANCE_GENES if species.lower() == "potato"
-                     else TOMATO_DISEASE_RESISTANCE_GENES)
+        gene_dict = (
+            TOMATO_DISEASE_RESISTANCE_GENES
+            if species.lower() == "tomato"
+            else (
+                POTATO_DISEASE_RESISTANCE_GENES
+                if species.lower() == "potato"
+                else TOMATO_DISEASE_RESISTANCE_GENES
+            )
+        )
 
         for gene_name, gene_info in gene_dict.items():
             if pathogen:
@@ -3338,13 +3616,15 @@ class SGNClient:
                 if len(genes) >= limit:
                     break
             except SGNError:
-                genes.append({
-                    "gene_name": gene_name,
-                    "description": gene_info["description"],
-                    "pathogen": gene_info.get("pathogen"),
-                    "sgn_loci": [],
-                    "found_in_sgn": False,
-                })
+                genes.append(
+                    {
+                        "gene_name": gene_name,
+                        "description": gene_info["description"],
+                        "pathogen": gene_info.get("pathogen"),
+                        "sgn_loci": [],
+                        "found_in_sgn": False,
+                    }
+                )
 
         return genes
 
@@ -3383,13 +3663,15 @@ class SGNClient:
                 if len(genes) >= limit:
                     break
             except SGNError:
-                genes.append({
-                    "gene_name": gene_name,
-                    "description": gene_info["description"],
-                    "stress_type": gene_info["stress_type"],
-                    "sgn_loci": [],
-                    "found_in_sgn": False,
-                })
+                genes.append(
+                    {
+                        "gene_name": gene_name,
+                        "description": gene_info["description"],
+                        "stress_type": gene_info["stress_type"],
+                        "sgn_loci": [],
+                        "found_in_sgn": False,
+                    }
+                )
 
         return genes
 
@@ -3438,9 +3720,15 @@ class SGNClient:
                             else:
                                 profile.ripening_genes.append(gene_name)
                         elif category == "flavor":
-                            if "sugar" in gene_info["description"].lower() or "Brix" in gene_info["description"]:
+                            if (
+                                "sugar" in gene_info["description"].lower()
+                                or "Brix" in gene_info["description"]
+                            ):
                                 profile.sugar_content_genes.append(gene_name)
-                            elif "aroma" in gene_info["description"].lower() or "volatile" in gene_info["description"].lower():
+                            elif (
+                                "aroma" in gene_info["description"].lower()
+                                or "volatile" in gene_info["description"].lower()
+                            ):
                                 profile.aroma_volatiles_genes.append(gene_name)
                         elif category == "texture":
                             profile.texture_genes.append(gene_name)
@@ -3499,18 +3787,26 @@ class SGNClient:
                 # Check if locus matches known resistance genes
                 locus_name = profile.locus_name or ""
 
-                gene_dict = (TOMATO_DISEASE_RESISTANCE_GENES if species.lower() == "tomato"
-                             else POTATO_DISEASE_RESISTANCE_GENES if species.lower() == "potato"
-                             else TOMATO_DISEASE_RESISTANCE_GENES)
+                gene_dict = (
+                    TOMATO_DISEASE_RESISTANCE_GENES
+                    if species.lower() == "tomato"
+                    else (
+                        POTATO_DISEASE_RESISTANCE_GENES
+                        if species.lower() == "potato"
+                        else TOMATO_DISEASE_RESISTANCE_GENES
+                    )
+                )
 
                 for gene_name, gene_info in gene_dict.items():
                     if gene_name.lower() in locus_name.lower():
-                        profile.resistance_genes.append({
-                            "gene_name": gene_name,
-                            "description": gene_info["description"],
-                            "pathogen": gene_info.get("pathogen"),
-                            "chromosome": gene_info.get("chromosome"),
-                        })
+                        profile.resistance_genes.append(
+                            {
+                                "gene_name": gene_name,
+                                "description": gene_info["description"],
+                                "pathogen": gene_info.get("pathogen"),
+                                "chromosome": gene_info.get("chromosome"),
+                            }
+                        )
                         if gene_info.get("pathogen"):
                             profile.pathogen_targets.append(gene_info["pathogen"])
                         if gene_info.get("source"):
@@ -3690,8 +3986,7 @@ class SGNClient:
         for chr_name, chr_qtls in chr_groups.items():
             # Sort by position
             sorted_qtls = sorted(
-                [q for q in chr_qtls if q.peak_position is not None],
-                key=lambda x: x.peak_position
+                [q for q in chr_qtls if q.peak_position is not None], key=lambda x: x.peak_position
             )
 
             # Find overlapping clusters
@@ -3708,16 +4003,18 @@ class SGNClient:
                         break
 
                 if len(cluster) > 1:
-                    overlaps.append({
-                        "chromosome": chr_name,
-                        "qtls": [q.to_dict() for q in cluster],
-                        "qtl_count": len(cluster),
-                        "position_range": {
-                            "start": cluster[0].peak_position,
-                            "end": cluster[-1].peak_position,
-                        },
-                        "traits": list(set(q.trait_name for q in cluster if q.trait_name)),
-                    })
+                    overlaps.append(
+                        {
+                            "chromosome": chr_name,
+                            "qtls": [q.to_dict() for q in cluster],
+                            "qtl_count": len(cluster),
+                            "position_range": {
+                                "start": cluster[0].peak_position,
+                                "end": cluster[-1].peak_position,
+                            },
+                            "traits": list(set(q.trait_name for q in cluster if q.trait_name)),
+                        }
+                    )
 
                 i = j
 
@@ -3772,15 +4069,21 @@ class SGNClient:
                 continue
 
         # Count how many species have orthologs
-        ortholog_count = sum(1 for x in [
-            comparison.tomato_ortholog,
-            comparison.potato_ortholog,
-            comparison.pepper_ortholog,
-            comparison.eggplant_ortholog,
-            comparison.tobacco_ortholog,
-        ] if x is not None)
+        ortholog_count = sum(
+            1
+            for x in [
+                comparison.tomato_ortholog,
+                comparison.potato_ortholog,
+                comparison.pepper_ortholog,
+                comparison.eggplant_ortholog,
+                comparison.tobacco_ortholog,
+            ]
+            if x is not None
+        )
 
-        comparison.conservation_score = ortholog_count / len(include_species) if include_species else 0.0
+        comparison.conservation_score = (
+            ortholog_count / len(include_species) if include_species else 0.0
+        )
 
         return comparison
 
@@ -3957,24 +4260,28 @@ class SGNClient:
             if locus:
                 # Add NCBI reference if genome locus available
                 if locus.genome_locus:
-                    references.append(CrossReference(
-                        sgn_id=str(locus_id),
-                        database="NCBI Gene",
-                        external_id=locus.genome_locus,
-                        external_url=f"https://www.ncbi.nlm.nih.gov/gene/?term={locus.genome_locus}",
-                        description="NCBI Gene reference",
-                    ))
+                    references.append(
+                        CrossReference(
+                            sgn_id=str(locus_id),
+                            database="NCBI Gene",
+                            external_id=locus.genome_locus,
+                            external_url=f"https://www.ncbi.nlm.nih.gov/gene/?term={locus.genome_locus}",
+                            description="NCBI Gene reference",
+                        )
+                    )
 
                 # Add GO references
                 annotations = self.get_locus_annotations(locus_id)
                 for go in annotations:
-                    references.append(CrossReference(
-                        sgn_id=str(locus_id),
-                        database="Gene Ontology",
-                        external_id=go.go_id,
-                        external_url=f"http://amigo.geneontology.org/amigo/term/{go.go_id}",
-                        description=go.term_name,
-                    ))
+                    references.append(
+                        CrossReference(
+                            sgn_id=str(locus_id),
+                            database="Gene Ontology",
+                            external_id=go.go_id,
+                            external_url=f"http://amigo.geneontology.org/amigo/term/{go.go_id}",
+                            description=go.term_name,
+                        )
+                    )
 
         except SGNError as e:
             logger.warning(f"Error getting external references for locus {locus_id}: {e}")
@@ -4058,6 +4365,7 @@ class SGNClient:
 # Convenience Functions for Database Adapter Integration
 # =============================================================================
 
+
 def get_sgn_client(**kwargs) -> SGNClient:
     """
     Get a pre-configured SGN client.
@@ -4087,13 +4395,15 @@ def locus_to_gene_result(locus: LocusInfo, go_terms: Optional[List[GOAnnotation]
     go_term_dicts = []
     if go_terms:
         for go in go_terms:
-            go_term_dicts.append({
-                "go_id": go.go_id,
-                "term_name": go.term_name,
-                "namespace": go.namespace,
-                "evidence_code": go.evidence_code,
-                "source_database": "sgn",
-            })
+            go_term_dicts.append(
+                {
+                    "go_id": go.go_id,
+                    "term_name": go.term_name,
+                    "namespace": go.namespace,
+                    "evidence_code": go.evidence_code,
+                    "source_database": "sgn",
+                }
+            )
 
     return {
         "gene_id": str(locus.locus_id),
@@ -4134,6 +4444,7 @@ def go_annotation_to_go_term_result(go: GOAnnotation):
 # =============================================================================
 # Additional Convenience Functions
 # =============================================================================
+
 
 def search_tomato_genes(query: str, limit: int = 50) -> List[LocusInfo]:
     """
@@ -4194,11 +4505,13 @@ def get_fruit_quality_genes(category: Optional[str] = None) -> List[Dict[str, An
     for gene_name, gene_info in TOMATO_FRUIT_QUALITY_GENES.items():
         if category and gene_info.get("category") != category:
             continue
-        genes.append({
-            "gene_name": gene_name,
-            "description": gene_info["description"],
-            "category": gene_info["category"],
-        })
+        genes.append(
+            {
+                "gene_name": gene_name,
+                "description": gene_info["description"],
+                "category": gene_info["category"],
+            }
+        )
     return genes
 
 
@@ -4216,9 +4529,15 @@ def get_disease_resistance_genes(
     Returns:
         List of gene information dictionaries
     """
-    gene_dict = (TOMATO_DISEASE_RESISTANCE_GENES if species.lower() == "tomato"
-                 else POTATO_DISEASE_RESISTANCE_GENES if species.lower() == "potato"
-                 else TOMATO_DISEASE_RESISTANCE_GENES)
+    gene_dict = (
+        TOMATO_DISEASE_RESISTANCE_GENES
+        if species.lower() == "tomato"
+        else (
+            POTATO_DISEASE_RESISTANCE_GENES
+            if species.lower() == "potato"
+            else TOMATO_DISEASE_RESISTANCE_GENES
+        )
+    )
 
     genes = []
     for gene_name, gene_info in gene_dict.items():
@@ -4227,13 +4546,15 @@ def get_disease_resistance_genes(
             gene_pathogen = gene_info.get("pathogen", "").lower()
             if pathogen_lower not in gene_pathogen:
                 continue
-        genes.append({
-            "gene_name": gene_name,
-            "description": gene_info["description"],
-            "pathogen": gene_info.get("pathogen"),
-            "chromosome": gene_info.get("chromosome"),
-            "source": gene_info.get("source"),
-        })
+        genes.append(
+            {
+                "gene_name": gene_name,
+                "description": gene_info["description"],
+                "pathogen": gene_info.get("pathogen"),
+                "chromosome": gene_info.get("chromosome"),
+                "source": gene_info.get("source"),
+            }
+        )
     return genes
 
 
@@ -4251,11 +4572,13 @@ def get_stress_tolerance_genes(stress_type: Optional[str] = None) -> List[Dict[s
     for gene_name, gene_info in SOLANACEAE_STRESS_GENES.items():
         if stress_type and gene_info.get("stress_type") != stress_type:
             continue
-        genes.append({
-            "gene_name": gene_name,
-            "description": gene_info["description"],
-            "stress_type": gene_info["stress_type"],
-        })
+        genes.append(
+            {
+                "gene_name": gene_name,
+                "description": gene_info["description"],
+                "stress_type": gene_info["stress_type"],
+            }
+        )
     return genes
 
 
@@ -4282,20 +4605,28 @@ def search_virus_resistance_genes(species: str = "tomato") -> List[Dict[str, Any
     Returns:
         List of resistance gene information
     """
-    gene_dict = (TOMATO_DISEASE_RESISTANCE_GENES if species.lower() == "tomato"
-                 else POTATO_DISEASE_RESISTANCE_GENES if species.lower() == "potato"
-                 else TOMATO_DISEASE_RESISTANCE_GENES)
+    gene_dict = (
+        TOMATO_DISEASE_RESISTANCE_GENES
+        if species.lower() == "tomato"
+        else (
+            POTATO_DISEASE_RESISTANCE_GENES
+            if species.lower() == "potato"
+            else TOMATO_DISEASE_RESISTANCE_GENES
+        )
+    )
 
     genes = []
     for gene_name, gene_info in gene_dict.items():
         pathogen = gene_info.get("pathogen", "").lower()
         if any(v in pathogen for v in ["virus", "tomv", "pvx", "pvy", "tswv", "tylcv"]):
-            genes.append({
-                "gene_name": gene_name,
-                "description": gene_info["description"],
-                "pathogen": gene_info.get("pathogen"),
-                "chromosome": gene_info.get("chromosome"),
-            })
+            genes.append(
+                {
+                    "gene_name": gene_name,
+                    "description": gene_info["description"],
+                    "pathogen": gene_info.get("pathogen"),
+                    "chromosome": gene_info.get("chromosome"),
+                }
+            )
     return genes
 
 

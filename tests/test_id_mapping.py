@@ -5,21 +5,22 @@ Tests the IDMapper, IDNormalizer, and CanonicalID classes that handle
 mapping biological entity identifiers across different databases.
 """
 
-import pytest
-import sys
 import os
+import sys
+
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.core.id_mapping import (
-    IDScheme,
     CanonicalID,
-    IDNormalizer,
     IDMapper,
-    get_id_mapper,
-    register_mapping,
+    IDNormalizer,
+    IDScheme,
     get_canonical_id,
     get_cross_database_hash,
+    get_id_mapper,
+    register_mapping,
 )
 
 
@@ -114,9 +115,7 @@ class TestCanonicalID:
     def test_canonical_id_creation(self):
         """Test creating a canonical ID."""
         canon = CanonicalID(
-            canonical="ZM00001EB001000",
-            scheme=IDScheme.MAIZEGDB_V5,
-            organism="maize"
+            canonical="ZM00001EB001000", scheme=IDScheme.MAIZEGDB_V5, organism="maize"
         )
         assert canon.canonical == "ZM00001EB001000"
         assert canon.scheme == IDScheme.MAIZEGDB_V5
@@ -126,9 +125,7 @@ class TestCanonicalID:
     def test_add_equivalent(self):
         """Test adding equivalent identifiers."""
         canon = CanonicalID(
-            canonical="ZM00001EB001000",
-            scheme=IDScheme.MAIZEGDB_V5,
-            organism="maize"
+            canonical="ZM00001EB001000", scheme=IDScheme.MAIZEGDB_V5, organism="maize"
         )
         canon.add_equivalent("GRMZM2G001000")
         canon.add_equivalent("LOC100273531")
@@ -139,9 +136,7 @@ class TestCanonicalID:
     def test_add_equivalent_normalizes(self):
         """Test that adding equivalent IDs normalizes them."""
         canon = CanonicalID(
-            canonical="ZM00001EB001000",
-            scheme=IDScheme.MAIZEGDB_V5,
-            organism="maize"
+            canonical="ZM00001EB001000", scheme=IDScheme.MAIZEGDB_V5, organism="maize"
         )
         canon.add_equivalent("grmzm2g001000")  # lowercase
 
@@ -151,9 +146,7 @@ class TestCanonicalID:
     def test_matches_canonical(self):
         """Test matching against canonical ID."""
         canon = CanonicalID(
-            canonical="ZM00001EB001000",
-            scheme=IDScheme.MAIZEGDB_V5,
-            organism="maize"
+            canonical="ZM00001EB001000", scheme=IDScheme.MAIZEGDB_V5, organism="maize"
         )
 
         assert canon.matches("ZM00001EB001000")
@@ -162,9 +155,7 @@ class TestCanonicalID:
     def test_matches_equivalent(self):
         """Test matching against equivalent IDs."""
         canon = CanonicalID(
-            canonical="ZM00001EB001000",
-            scheme=IDScheme.MAIZEGDB_V5,
-            organism="maize"
+            canonical="ZM00001EB001000", scheme=IDScheme.MAIZEGDB_V5, organism="maize"
         )
         canon.add_equivalent("GRMZM2G001000")
 
@@ -174,9 +165,7 @@ class TestCanonicalID:
     def test_matches_no_match(self):
         """Test matching when ID doesn't match."""
         canon = CanonicalID(
-            canonical="ZM00001EB001000",
-            scheme=IDScheme.MAIZEGDB_V5,
-            organism="maize"
+            canonical="ZM00001EB001000", scheme=IDScheme.MAIZEGDB_V5, organism="maize"
         )
 
         assert not canon.matches("DIFFERENT_GENE")
@@ -184,9 +173,7 @@ class TestCanonicalID:
     def test_get_hash(self):
         """Test getting hash for PSI operations."""
         canon = CanonicalID(
-            canonical="ZM00001EB001000",
-            scheme=IDScheme.MAIZEGDB_V5,
-            organism="maize"
+            canonical="ZM00001EB001000", scheme=IDScheme.MAIZEGDB_V5, organism="maize"
         )
 
         hash1 = canon.get_hash()
@@ -196,14 +183,10 @@ class TestCanonicalID:
     def test_hash_consistency(self):
         """Test that same canonical ID always gives same hash."""
         canon1 = CanonicalID(
-            canonical="ZM00001EB001000",
-            scheme=IDScheme.MAIZEGDB_V5,
-            organism="maize"
+            canonical="ZM00001EB001000", scheme=IDScheme.MAIZEGDB_V5, organism="maize"
         )
         canon2 = CanonicalID(
-            canonical="ZM00001EB001000",
-            scheme=IDScheme.MAIZEGDB_V5,
-            organism="maize"
+            canonical="ZM00001EB001000", scheme=IDScheme.MAIZEGDB_V5, organism="maize"
         )
 
         assert canon1.get_hash() == canon2.get_hash()
@@ -211,14 +194,10 @@ class TestCanonicalID:
     def test_different_ids_different_hashes(self):
         """Test that different canonical IDs give different hashes."""
         canon1 = CanonicalID(
-            canonical="ZM00001EB001000",
-            scheme=IDScheme.MAIZEGDB_V5,
-            organism="maize"
+            canonical="ZM00001EB001000", scheme=IDScheme.MAIZEGDB_V5, organism="maize"
         )
         canon2 = CanonicalID(
-            canonical="ZM00001EB002000",
-            scheme=IDScheme.MAIZEGDB_V5,
-            organism="maize"
+            canonical="ZM00001EB002000", scheme=IDScheme.MAIZEGDB_V5, organism="maize"
         )
 
         assert canon1.get_hash() != canon2.get_hash()
@@ -249,7 +228,7 @@ class TestIDMapper:
         canon = mapper.register_equivalence(
             canonical="ZM00001EB001000",
             equivalents=["GRMZM2G001000", "LOC100273531"],
-            organism="maize"
+            organism="maize",
         )
 
         assert canon.canonical == "ZM00001EB001000"
@@ -260,9 +239,7 @@ class TestIDMapper:
         """Test getting canonical for a canonical ID."""
         mapper = IDMapper(load_defaults=False)
         mapper.register_equivalence(
-            canonical="ZM00001EB001000",
-            equivalents=["GRMZM2G001000"],
-            organism="maize"
+            canonical="ZM00001EB001000", equivalents=["GRMZM2G001000"], organism="maize"
         )
 
         result = mapper.get_canonical("ZM00001EB001000")
@@ -273,9 +250,7 @@ class TestIDMapper:
         """Test getting canonical for an equivalent ID."""
         mapper = IDMapper(load_defaults=False)
         mapper.register_equivalence(
-            canonical="ZM00001EB001000",
-            equivalents=["GRMZM2G001000"],
-            organism="maize"
+            canonical="ZM00001EB001000", equivalents=["GRMZM2G001000"], organism="maize"
         )
 
         result = mapper.get_canonical("GRMZM2G001000")
@@ -286,9 +261,7 @@ class TestIDMapper:
         """Test getting canonical for ID with version suffix."""
         mapper = IDMapper(load_defaults=False)
         mapper.register_equivalence(
-            canonical="ZM00001EB001000",
-            equivalents=["GRMZM2G001000"],
-            organism="maize"
+            canonical="ZM00001EB001000", equivalents=["GRMZM2G001000"], organism="maize"
         )
 
         # Version suffix should be stripped
@@ -314,9 +287,7 @@ class TestIDMapper:
         """Test equivalence of mapped IDs."""
         mapper = IDMapper(load_defaults=False)
         mapper.register_equivalence(
-            canonical="ZM00001EB001000",
-            equivalents=["GRMZM2G001000"],
-            organism="maize"
+            canonical="ZM00001EB001000", equivalents=["GRMZM2G001000"], organism="maize"
         )
 
         assert mapper.are_equivalent("ZM00001EB001000", "GRMZM2G001000")
@@ -325,14 +296,10 @@ class TestIDMapper:
         """Test non-equivalent IDs."""
         mapper = IDMapper(load_defaults=False)
         mapper.register_equivalence(
-            canonical="ZM00001EB001000",
-            equivalents=["GRMZM2G001000"],
-            organism="maize"
+            canonical="ZM00001EB001000", equivalents=["GRMZM2G001000"], organism="maize"
         )
         mapper.register_equivalence(
-            canonical="ZM00001EB002000",
-            equivalents=["GRMZM2G002000"],
-            organism="maize"
+            canonical="ZM00001EB002000", equivalents=["GRMZM2G002000"], organism="maize"
         )
 
         assert not mapper.are_equivalent("GRMZM2G001000", "GRMZM2G002000")
@@ -350,7 +317,7 @@ class TestIDMapper:
         mapper.register_equivalence(
             canonical="ZM00001EB001000",
             equivalents=["GRMZM2G001000", "LOC100273531"],
-            organism="maize"
+            organism="maize",
         )
 
         # Query from canonical
@@ -365,7 +332,7 @@ class TestIDMapper:
         mapper.register_equivalence(
             canonical="ZM00001EB001000",
             equivalents=["GRMZM2G001000", "LOC100273531"],
-            organism="maize"
+            organism="maize",
         )
 
         # Query from equivalent
@@ -388,7 +355,7 @@ class TestIDMapper:
         mapper.register_equivalence(
             canonical="ORTHOGROUP_1",
             equivalents=["ZM00001EB001000", "GLYMA.01G000100", "OS01G0100100"],
-            organism="multi"
+            organism="multi",
         )
 
         orthologs = mapper.get_orthologs("ZM00001EB001000")
@@ -401,9 +368,7 @@ class TestIDMapper:
         """Test getting orthologs when none exist."""
         mapper = IDMapper(load_defaults=False)
         mapper.register_equivalence(
-            canonical="ZM00001EB001000",
-            equivalents=[],  # No equivalents
-            organism="maize"
+            canonical="ZM00001EB001000", equivalents=[], organism="maize"  # No equivalents
         )
 
         orthologs = mapper.get_orthologs("ZM00001EB001000")
@@ -413,9 +378,7 @@ class TestIDMapper:
         """Test getting canonical hash for mapped ID."""
         mapper = IDMapper(load_defaults=False)
         mapper.register_equivalence(
-            canonical="ZM00001EB001000",
-            equivalents=["GRMZM2G001000"],
-            organism="maize"
+            canonical="ZM00001EB001000", equivalents=["GRMZM2G001000"], organism="maize"
         )
 
         hash1 = mapper.get_canonical_hash("ZM00001EB001000")
@@ -436,15 +399,9 @@ class TestIDMapper:
         """Test getting mapper statistics."""
         mapper = IDMapper(load_defaults=False)
         mapper.register_equivalence(
-            canonical="GENE1",
-            equivalents=["GENE1_ALT1", "GENE1_ALT2"],
-            organism="test"
+            canonical="GENE1", equivalents=["GENE1_ALT1", "GENE1_ALT2"], organism="test"
         )
-        mapper.register_equivalence(
-            canonical="GENE2",
-            equivalents=["GENE2_ALT1"],
-            organism="test"
-        )
+        mapper.register_equivalence(canonical="GENE2", equivalents=["GENE2_ALT1"], organism="test")
 
         stats = mapper.get_statistics()
         assert stats["canonical_groups"] == 2
@@ -464,9 +421,7 @@ class TestGlobalMapperFunctions:
     def test_register_mapping(self):
         """Test registering mapping via global function."""
         register_mapping(
-            canonical="TEST_GLOBAL_001",
-            equivalents=["TEST_GLOBAL_001_ALT"],
-            organism="test"
+            canonical="TEST_GLOBAL_001", equivalents=["TEST_GLOBAL_001_ALT"], organism="test"
         )
 
         canon = get_canonical_id("TEST_GLOBAL_001_ALT")
@@ -477,9 +432,7 @@ class TestGlobalMapperFunctions:
         """Test getting cross-database hash."""
         # Register mapping
         register_mapping(
-            canonical="HASH_TEST_001",
-            equivalents=["HASH_TEST_001_ALT"],
-            organism="test"
+            canonical="HASH_TEST_001", equivalents=["HASH_TEST_001_ALT"], organism="test"
         )
 
         hash1 = get_cross_database_hash("HASH_TEST_001")

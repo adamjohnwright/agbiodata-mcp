@@ -8,22 +8,21 @@ Production-ready middleware components:
 - Metrics collection
 """
 
-import time
-import logging
 import hashlib
+import json
+import logging
 import os
+import threading
+import time
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Dict, Optional, Callable, Any
 from datetime import datetime, timedelta
 from functools import wraps
-import threading
-import json
+from typing import Any, Callable, Dict, Optional
 
-from fastapi import Request, HTTPException, status
+from fastapi import HTTPException, Request, status
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.responses import Response, JSONResponse
-
+from starlette.responses import JSONResponse, Response
 
 logger = logging.getLogger(__name__)
 
@@ -32,9 +31,11 @@ logger = logging.getLogger(__name__)
 # Rate Limiting
 # =============================================================================
 
+
 @dataclass
 class RateLimitConfig:
     """Rate limit configuration."""
+
     requests_per_minute: int = 60
     requests_per_hour: int = 1000
     burst_size: int = 10  # Allow short bursts
@@ -43,6 +44,7 @@ class RateLimitConfig:
 @dataclass
 class RateLimitBucket:
     """Token bucket for rate limiting."""
+
     tokens: float
     last_update: float
     requests_this_minute: int = 0
@@ -113,10 +115,7 @@ class RateLimiter:
     def _cleanup_old_buckets(self):
         """Remove buckets that haven't been used in an hour."""
         cutoff = time.time() - 3600
-        self.buckets = {
-            k: v for k, v in self.buckets.items()
-            if v.last_update > cutoff
-        }
+        self.buckets = {k: v for k, v in self.buckets.items() if v.last_update > cutoff}
         self._last_cleanup = time.time()
 
     def check_rate_limit(
@@ -232,9 +231,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 # API Key Management
 # =============================================================================
 
+
 @dataclass
 class APIKeyInfo:
     """API key information."""
+
     key_hash: str
     name: str
     created_at: datetime
@@ -359,9 +360,11 @@ def get_api_key_manager() -> APIKeyManager:
 # Structured Logging
 # =============================================================================
 
+
 @dataclass
 class RequestLog:
     """Structured request log entry."""
+
     request_id: str
     timestamp: str
     method: str
@@ -413,6 +416,7 @@ class StructuredLogger:
 # Metrics Collection
 # =============================================================================
 
+
 class MetricsCollector:
     """
     Simple metrics collector.
@@ -443,7 +447,7 @@ class MetricsCollector:
             durations = self._request_durations[key]
             durations.append(duration_ms)
             if len(durations) > self._max_durations:
-                self._request_durations[key] = durations[-self._max_durations:]
+                self._request_durations[key] = durations[-self._max_durations :]
 
             # Track errors
             if status_code >= 400:
@@ -487,6 +491,7 @@ def get_metrics_collector() -> MetricsCollector:
 # Combined Logging/Metrics Middleware
 # =============================================================================
 
+
 class LoggingMetricsMiddleware(BaseHTTPMiddleware):
     """Middleware for request logging and metrics collection."""
 
@@ -510,8 +515,10 @@ class LoggingMetricsMiddleware(BaseHTTPMiddleware):
 
         # Get client info
         forwarded = request.headers.get("X-Forwarded-For")
-        client_ip = forwarded.split(",")[0].strip() if forwarded else (
-            request.client.host if request.client else "unknown"
+        client_ip = (
+            forwarded.split(",")[0].strip()
+            if forwarded
+            else (request.client.host if request.client else "unknown")
         )
         user_agent = request.headers.get("User-Agent")
 
