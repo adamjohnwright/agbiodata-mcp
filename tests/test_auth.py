@@ -7,7 +7,7 @@ Tests the AuthManager, APIKey, and related authentication functionality.
 import os
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
@@ -22,6 +22,7 @@ from src.core.auth import (
     Permission,
     RateLimitEntry,
     Role,
+    utcnow,
 )
 
 
@@ -105,7 +106,7 @@ class TestAPIKey:
             key_hash="abc123",
             user_id="user@example.com",
             role=Role.RESEARCHER,
-            created_at=datetime.utcnow(),
+            created_at=utcnow(),
         )
         assert key.key_id == "ak_test123"
         assert key.role == Role.RESEARCHER
@@ -118,7 +119,7 @@ class TestAPIKey:
             key_hash="hash",
             user_id="user@example.com",
             role=Role.RESEARCHER,
-            created_at=datetime.utcnow(),
+            created_at=utcnow(),
             expires_at=None,
         )
         assert key.is_expired() is False
@@ -130,8 +131,8 @@ class TestAPIKey:
             key_hash="hash",
             user_id="user@example.com",
             role=Role.RESEARCHER,
-            created_at=datetime.utcnow(),
-            expires_at=datetime.utcnow() + timedelta(days=365),
+            created_at=utcnow(),
+            expires_at=utcnow() + timedelta(days=365),
         )
         assert key.is_expired() is False
 
@@ -142,8 +143,8 @@ class TestAPIKey:
             key_hash="hash",
             user_id="user@example.com",
             role=Role.RESEARCHER,
-            created_at=datetime.utcnow() - timedelta(days=400),
-            expires_at=datetime.utcnow() - timedelta(days=1),
+            created_at=utcnow() - timedelta(days=400),
+            expires_at=utcnow() - timedelta(days=1),
         )
         assert key.is_expired() is True
 
@@ -154,7 +155,7 @@ class TestAPIKey:
             key_hash="hash",
             user_id="user@example.com",
             role=Role.RESEARCHER,
-            created_at=datetime.utcnow(),
+            created_at=utcnow(),
             allowed_databases=None,  # No restrictions
         )
         assert key.can_access_database("MaizeGDB") is True
@@ -167,7 +168,7 @@ class TestAPIKey:
             key_hash="hash",
             user_id="user@example.com",
             role=Role.RESEARCHER,
-            created_at=datetime.utcnow(),
+            created_at=utcnow(),
             allowed_databases={"MaizeGDB", "SoyBase"},
         )
         assert key.can_access_database("MaizeGDB") is True
@@ -181,7 +182,7 @@ class TestAPIKey:
             key_hash="hash",
             user_id="user@example.com",
             role=Role.RESEARCHER,
-            created_at=datetime.utcnow(),
+            created_at=utcnow(),
         )
         assert key.has_permission(Permission.EXISTS) is True
         assert key.has_permission(Permission.COUNT) is True
@@ -195,7 +196,7 @@ class TestAPIKey:
             key_hash="hash",
             user_id="admin@example.com",
             role=Role.ADMIN,
-            created_at=datetime.utcnow(),
+            created_at=utcnow(),
         )
         assert key.has_permission(Permission.EXISTS) is True
         assert key.has_permission(Permission.ADMIN) is True
@@ -429,7 +430,7 @@ class TestAuditLogEntry:
     def test_entry_creation(self):
         """Test creating an audit log entry."""
         entry = AuditLogEntry(
-            timestamp=datetime.utcnow(),
+            timestamp=utcnow(),
             user_id="user@example.com",
             action="query",
             query_type="COUNT",
@@ -444,7 +445,7 @@ class TestAuditLogEntry:
     def test_entry_with_error(self):
         """Test audit log entry with error."""
         entry = AuditLogEntry(
-            timestamp=datetime.utcnow(),
+            timestamp=utcnow(),
             user_id="user@example.com",
             action="query",
             query_type="COUNT",
@@ -577,7 +578,7 @@ class TestAuditLogger:
             )
 
         # Get timestamp after all entries
-        now = datetime.utcnow()
+        now = utcnow()
 
         # Entries since now should be empty
         entries = logger.get_entries(since=now + timedelta(seconds=1))

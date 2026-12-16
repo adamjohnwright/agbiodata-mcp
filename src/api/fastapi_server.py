@@ -28,7 +28,7 @@ from typing import Any, Dict, List, Optional, Union
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator
 
 # Configure logging
 log_format = os.environ.get("LOG_FORMAT", "json")
@@ -95,20 +95,22 @@ class DatabaseListResponse(BaseModel):
 class GeneIDList(BaseModel):
     """Request model for gene ID list."""
 
-    gene_ids: List[str] = Field(..., min_items=1, max_items=1000)
+    gene_ids: List[str] = Field(..., min_length=1, max_length=1000)
 
-    @validator("gene_ids", each_item=True)
-    def validate_gene_id(cls, v):
-        if not v or len(v) > 200:
-            raise ValueError("Invalid gene ID")
-        return v.strip()
+    @field_validator("gene_ids")
+    @classmethod
+    def validate_gene_ids(cls, ids):
+        for v in ids:
+            if not v or len(v) > 200:
+                raise ValueError("Invalid gene ID")
+        return [v.strip() for v in ids]
 
 
 class EnrichmentRequest(BaseModel):
     """Request model for GO enrichment analysis."""
 
     gene_ids: List[str] = Field(
-        ..., min_items=1, max_items=1000, description="List of gene identifiers"
+        ..., min_length=1, max_length=1000, description="List of gene identifiers"
     )
     databases: Optional[List[str]] = Field(None, description="Databases to query (None = all)")
     enrichment_type: str = Field("go_bp", description="Type: go_bp, go_mf, go_cc, pathway")
@@ -151,14 +153,16 @@ class BlastRequest(BaseModel):
     evalue: float = Field(1e-5, gt=0, description="E-value threshold")
     max_hits: int = Field(50, ge=1, le=500, description="Maximum hits to return")
 
-    @validator("program")
+    @field_validator("program")
+    @classmethod
     def validate_program(cls, v):
         allowed = {"blastn", "blastp", "blastx", "tblastn", "tblastx"}
         if v.lower() not in allowed:
             raise ValueError(f"Invalid program. Allowed: {allowed}")
         return v.lower()
 
-    @validator("sequence")
+    @field_validator("sequence")
+    @classmethod
     def validate_sequence(cls, v):
         # Remove whitespace
         v = "".join(v.split()).upper()
