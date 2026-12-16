@@ -7,7 +7,7 @@ imports it. Edit this file, not agent-specific copies.
 ## Project
 
 AgBioData MCP is a Model Context Protocol server (stdio, JSON-RPC) that lets
-LLMs query agricultural biology databases: SoyBase, Ensembl Plants, PANTHER
+LLMs query agricultural biology databases: SoyBase, Ensembl Plants, Ensembl Compara
 orthologs, USDA GRIN, EVA, and others.
 
 - `mcp_server.py` — the MCP server (official MCP Python SDK, low-level `Server`)

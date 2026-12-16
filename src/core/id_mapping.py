@@ -160,7 +160,14 @@ class IDMapper:
         canonical = mapper.get_canonical("GRMZM2G001000")
     """
 
-    def __init__(self, load_defaults: bool = True):
+    def __init__(self, load_defaults: bool = False):
+        """Create an empty mapper.
+
+        ``load_defaults`` is accepted for backwards compatibility and ignored:
+        no built-in mappings are shipped (they were illustrative, not real).
+        Load real data with ``load_panther_orthologs`` / ``load_gramene_homologs``
+        or ``register_equivalence``.
+        """
         # Map from any ID to its canonical form
         self._id_to_canonical: Dict[str, CanonicalID] = {}
 
@@ -169,43 +176,6 @@ class IDMapper:
 
         # Track loaded sources
         self._loaded_sources: List[str] = []
-
-        # Load default mappings if requested
-        if load_defaults:
-            self._load_known_mappings()
-
-    def _load_known_mappings(self):
-        """Load known cross-database ID mappings."""
-        # Maize gene mappings (v5 to v3)
-        maize_mappings = [
-            # DREB/CBF transcription factors (drought response)
-            ("ZM00001EB001000", ["GRMZM2G001000"], "maize"),
-            ("ZM00001EB001010", ["GRMZM2G001010"], "maize"),
-            ("ZM00001EB001020", ["GRMZM2G001020"], "maize"),
-            # Starch biosynthesis
-            ("ZM00001EB000030", ["GRMZM2G000030"], "maize"),
-            ("ZM00001EB000050", ["GRMZM2G000050"], "maize"),
-            # Anthocyanin pathway
-            ("ZM00001EB000010", ["GRMZM2G000010"], "maize"),
-            ("ZM00001EB000090", ["GRMZM2G000090"], "maize"),
-        ]
-
-        for canonical, equivalents, organism in maize_mappings:
-            self.register_equivalence(canonical, equivalents, organism)
-
-        # Cross-species ortholog mappings (simplified - real mappings from Gramene/PLAZA)
-        # DREB1 orthologs across species
-        dreb1_orthologs = [
-            ("DREB1_ORTHOGROUP", [
-                "ZM00001EB001000",   # Maize
-                "GLYMA.01G000100",   # Soybean
-                "TRAESCS1A02G000100", # Wheat A genome
-                "OS01G0100100",       # Rice
-            ], "multi"),
-        ]
-
-        for canonical, equivalents, organism in dreb1_orthologs:
-            self.register_equivalence(canonical, equivalents, organism)
 
     def register_equivalence(
         self,

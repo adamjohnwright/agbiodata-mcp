@@ -8,7 +8,7 @@ This allows Claude and other MCP-compatible models to:
 - Search for genes across multiple databases
 - Find germplasm resources
 - Look up variant studies
-- Map gene IDs across species using PANTHER orthologs
+- Find orthologs across plant species (Ensembl Compara)
 - Query federated agricultural databases
 
 Run with:
@@ -102,13 +102,28 @@ class AgBioDataMCP:
             },
             {
                 "name": "find_orthologs",
-                "description": "Find orthologous genes across species using PANTHER. Given a gene ID, returns equivalent genes in other crop species (maize, soybean, wheat, rice).",
+                "description": "Find orthologous genes in other plant species using Ensembl Compara (Ensembl Plants). Given an Ensembl Plants gene ID (e.g. AT1G65480, Zm00001eb001000, TraesCS5A02G391700, Os01g0100100, Glyma.06G202300), returns orthologs with species, relationship type (1:1, 1:many, many:many) and percent identity, best matches first, plus the total count per species.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
                         "gene_id": {
                             "type": "string",
-                            "description": "Gene identifier to find orthologs for"
+                            "description": "Ensembl Plants gene ID to find orthologs for"
+                        },
+                        "species": {
+                            "type": "string",
+                            "description": "Species of the gene (e.g. 'zea_mays' or 'maize'). Optional; inferred from the ID for common crops."
+                        },
+                        "target_species": {
+                            "type": "string",
+                            "description": "Only return orthologs in this species (e.g. 'oryza_sativa' or 'rice')."
+                        },
+                        "limit": {
+                            "type": "integer",
+                            "description": "Maximum orthologs to return (default 20)",
+                            "default": 20,
+                            "minimum": 1,
+                            "maximum": 500
                         }
                     },
                     "required": ["gene_id"]
@@ -266,48 +281,20 @@ class AgBioDataMCP:
                 return {"success": True, "found": False, "message": f"Gene {gene_id} not found in Ensembl Plants"}
             return {"success": False, "error": str(e)}
 
-    def find_orthologs(self, gene_id: str) -> Dict[str, Any]:
-        """Find orthologs for a gene using PANTHER mappings."""
+    def find_orthologs(
+        self,
+        gene_id: str,
+        species: Optional[str] = None,
+        target_species: Optional[str] = None,
+        limit: int = 20,
+    ) -> Dict[str, Any]:
+        """Find orthologs for a gene using Ensembl Compara."""
+        from src.core.orthologs import find_orthologs
+
         try:
-            from id_mapping import get_id_mapper
-
-            mapper = get_id_mapper()
-            canonical = mapper.get_canonical(gene_id)
-
-            if canonical and canonical.equivalent_ids:
-                orthologs = []
-                for equiv_id in canonical.equivalent_ids:
-                    species = 'Unknown'
-                    if equiv_id.upper().startswith('ZM') or equiv_id.upper().startswith('GRMZM'):
-                        species = 'Maize (Zea mays)'
-                    elif equiv_id.upper().startswith('GLYMA'):
-                        species = 'Soybean (Glycine max)'
-                    elif equiv_id.upper().startswith('OS'):
-                        species = 'Rice (Oryza sativa)'
-                    elif equiv_id.upper().startswith('TRAES'):
-                        species = 'Wheat (Triticum aestivum)'
-                    elif equiv_id.upper().startswith('AT'):
-                        species = 'Arabidopsis thaliana'
-
-                    orthologs.append({
-                        "gene_id": equiv_id,
-                        "species": species
-                    })
-
-                return {
-                    "success": True,
-                    "found": True,
-                    "query_gene": gene_id,
-                    "orthogroup": canonical.canonical,
-                    "orthologs": orthologs
-                }
-            else:
-                return {
-                    "success": True,
-                    "found": False,
-                    "message": f"No orthologs found for {gene_id} in PANTHER database"
-                }
-
+            return find_orthologs(
+                gene_id, species=species, target_species=target_species, limit=limit
+            )
         except Exception as e:
             return {"success": False, "error": str(e)}
 
@@ -398,7 +385,7 @@ class AgBioDataMCP:
 
         # Search for orthologs if gene ID
         if is_gene_id:
-            results["orthologs"] = self.find_orthologs(query)
+            results["orthologs"] = self.find_orthologs(query, limit=10)
 
         # Search SoyBase
         results["databases"]["soybase"] = self.search_genes(query, limit=5)
@@ -556,7 +543,7 @@ def build_server(app: Optional[AgBioDataMCP] = None) -> Server:
         version=__version__,
         instructions=(
             "Tools for querying agricultural biological databases (SoyBase, Ensembl Plants, "
-            "PANTHER orthologs, USDA GRIN, EVA). All tools are read-only and call public APIs."
+            "Ensembl Compara orthologs, USDA GRIN, EVA). All tools are read-only and call public APIs."
         ),
         on_list_tools=list_tools,
         on_call_tool=call_tool,

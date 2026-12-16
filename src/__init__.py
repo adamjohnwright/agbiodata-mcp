@@ -2,7 +2,7 @@
 AgBioData MCP - Model Context Protocol server for agricultural biological databases.
 
 Lets LLMs query AgBioData member databases (SoyBase, Ensembl Plants, GRIN,
-EVA, PANTHER orthologs and others) through federated, real API calls.
+EVA, Ensembl Compara orthologs and others) through federated, real API calls.
 
 Subpackages:
 - adapters: one client per upstream database

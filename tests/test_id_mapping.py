@@ -227,13 +227,12 @@ class TestCanonicalID:
 class TestIDMapper:
     """Tests for IDMapper class."""
 
-    def test_mapper_creation_with_defaults(self):
-        """Test creating mapper with default mappings."""
-        mapper = IDMapper(load_defaults=True)
-        stats = mapper.get_statistics()
-
-        assert stats["total_ids_mapped"] > 0
-        assert stats["canonical_groups"] > 0
+    def test_mapper_ships_no_builtin_mappings(self):
+        """No invented mappings are loaded, even when defaults are requested."""
+        for mapper in (IDMapper(), IDMapper(load_defaults=True)):
+            stats = mapper.get_statistics()
+            assert stats["total_ids_mapped"] == 0
+            assert stats["canonical_groups"] == 0
 
     def test_mapper_creation_without_defaults(self):
         """Test creating mapper without default mappings."""
@@ -451,29 +450,6 @@ class TestIDMapper:
         assert stats["canonical_groups"] == 2
         # GENE1 (1) + GENE1_ALT1 (1) + GENE1_ALT2 (1) + GENE2 (1) + GENE2_ALT1 (1) = 5
         assert stats["total_ids_mapped"] == 5
-
-
-class TestIDMapperWithDefaults:
-    """Tests for IDMapper with default mappings loaded."""
-
-    @pytest.fixture
-    def mapper(self):
-        """Create mapper with default mappings."""
-        return IDMapper(load_defaults=True)
-
-    def test_maize_v5_to_v3_mapping(self, mapper):
-        """Test that maize v5 to v3 mappings are loaded."""
-        # Check that a known mapping exists
-        canon = mapper.get_canonical("ZM00001EB001000")
-        if canon:
-            equivalents = mapper.get_all_equivalents("ZM00001EB001000")
-            assert len(equivalents) > 1
-
-    def test_cross_species_orthologs(self, mapper):
-        """Test that cross-species ortholog mappings are loaded."""
-        stats = mapper.get_statistics()
-        # Default mappings include cross-species orthologs
-        assert stats["canonical_groups"] > 0
 
 
 class TestGlobalMapperFunctions:
