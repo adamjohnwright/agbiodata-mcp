@@ -992,6 +992,13 @@ class WheatISServerError(WheatISError):
 # =============================================================================
 
 
+def _join(value: Any) -> Optional[str]:
+    """FAIDARE returns species as a list; the dataclasses hold a string."""
+    if isinstance(value, list):
+        return ", ".join(str(v) for v in value if v) or None
+    return value
+
+
 class WheatISClient:
     """
     WheatIS / FAIDARE federated search client.
@@ -1286,10 +1293,11 @@ class WheatISClient:
         Returns:
             SearchResponse with results and pagination info
         """
+        # The data-discovery API takes `query` (not `q`), ranks by relevance,
+        # and always returns pages of 20; page_size is applied client-side.
         params = {
-            "q": query,
+            "query": query,
             "page": page,
-            "pageSize": page_size,
         }
 
         if data_types:
@@ -1383,14 +1391,18 @@ class WheatISClient:
             )
 
         # Extract results
-        results_data = response.get("results", response.get("data", response.get("hits", [])))
+        results_data = response.get(
+            "content", response.get("results", response.get("data", response.get("hits", [])))
+        )
         results = []
 
-        for item in results_data:
+        for item in results_data[: page_size if page_size > 0 else None]:
             results.append(self._parse_search_result(item))
 
-        # Extract pagination
-        total_count = response.get("totalCount", response.get("total", len(results)))
+        # Extract pagination (FAIDARE caps totalElements at maxResults, 10000)
+        total_count = response.get(
+            "totalElements", response.get("totalCount", response.get("total", len(results)))
+        )
         total_pages = (total_count + page_size - 1) // page_size if page_size > 0 else 0
 
         # Extract facets
@@ -1413,7 +1425,7 @@ class WheatISClient:
             name=data.get("name", data.get("label", "")),
             entry_type=data.get("entryType", data.get("type", data.get("@type", "Unknown"))),
             description=data.get("description", data.get("comment")),
-            species=data.get("species", data.get("organism")),
+            species=_join(data.get("species", data.get("organism"))),
             database_name=data.get("databaseName", data.get("source", data.get("node"))),
             url=data.get("url", data.get("uri")),
             score=data.get("score", data.get("_score")),
@@ -1534,7 +1546,7 @@ class WheatISClient:
             name=data.get("name", data.get("label", "")),
             symbol=data.get("symbol", data.get("geneSymbol")),
             description=data.get("description", data.get("comment")),
-            species=data.get("species", data.get("organism")),
+            species=_join(data.get("species", data.get("organism"))),
             chromosome=data.get("chromosome", data.get("chr")),
             start=data.get("start", data.get("startPosition")),
             end=data.get("end", data.get("endPosition")),
@@ -1558,7 +1570,7 @@ class WheatISClient:
             marker_id=data.get("identifier", data.get("id", data.get("markerId", ""))),
             name=data.get("name", data.get("label", "")),
             marker_type=data.get("markerType", data.get("type")),
-            species=data.get("species", data.get("organism")),
+            species=_join(data.get("species", data.get("organism"))),
             chromosome=data.get("chromosome", data.get("chr")),
             position=data.get("position", data.get("geneticPosition")),
             physical_position=data.get("physicalPosition"),
@@ -1969,7 +1981,7 @@ class WheatISClient:
             peak_position=data.get("peakPosition", data.get("peak")),
             lod_score=data.get("lodScore", data.get("lod")),
             effect_size=data.get("effectSize", data.get("effect")),
-            species=data.get("species", data.get("organism")),
+            species=_join(data.get("species", data.get("organism"))),
             population=data.get("population"),
             study=data.get("study", data.get("studyName")),
             flanking_markers=data.get("flankingMarkers", []),

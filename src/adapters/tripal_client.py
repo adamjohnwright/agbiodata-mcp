@@ -872,6 +872,33 @@ class TripalServerError(TripalError):
 # =============================================================================
 
 
+# Tripal 3 web services live under content/v0.1/<Type>, with capitalised type
+# names. The client's call sites use short lower-case names; translate them.
+_CONTENT_TYPES = {
+    "gene": "Gene",
+    "mrna": "mRNA",
+    "organism": "Organism",
+    "analysis": "Analysis",
+    "publication": "Publication",
+    "stock": "Germplasm",
+    "germplasm": "Germplasm",
+    "marker": "Genetic_Marker",
+    "genetic_marker": "Genetic_Marker",
+    "qtl": "QTL",
+}
+
+
+def _content_endpoint(endpoint: str) -> str:
+    """Map ``content``/``content/gene/123`` to ``content/v0.1``/``content/v0.1/Gene/123``."""
+    parts = endpoint.strip("/").split("/")
+    if not parts or parts[0] != "content" or (len(parts) > 1 and parts[1].startswith("v0.")):
+        return endpoint
+    if len(parts) == 1:
+        return "content/v0.1"
+    type_name = _CONTENT_TYPES.get(parts[1].lower(), parts[1])
+    return "/".join(["content", "v0.1", type_name, *parts[2:]])
+
+
 class TripalClient:
     """
     Tripal Database REST API client.
@@ -1026,11 +1053,15 @@ class TripalClient:
             TripalRateLimitError: When rate limited
             TripalServerError: On server error
         """
+        endpoint = _content_endpoint(endpoint)
         url = self._build_url(endpoint)
 
         # Clean up params - remove None values
         if params:
             params = {k: v for k, v in params.items() if v is not None}
+        # This client's methods count pages from 0; Tripal web services from 1.
+        if params and endpoint.startswith("content/v0.1") and isinstance(params.get("page"), int):
+            params["page"] = params["page"] + 1
 
         # Check cache for GET requests
         cache_key = None
@@ -1092,6 +1123,14 @@ class TripalClient:
                 # Some endpoints might return empty or non-JSON responses
                 result = {"raw_response": response.text}
 
+            # Tripal reports bad paths/filters as HTTP 200 with an "error" body;
+            # surface it instead of parsing the error object as data.
+            if isinstance(result, dict) and set(result) & {"error"} and "member" not in result:
+                message = str(result.get("error"))
+                if any(w in message for w in ("Unsupported", "Invalid", "not found")):
+                    raise TripalNotFoundError(f"{endpoint}: {message}")
+                raise TripalServerError(f"{endpoint}: {message}")
+
             # Cache successful responses
             if self.cache and cache_key:
                 self.cache.set(cache_key, result)
@@ -1106,7 +1145,7 @@ class TripalClient:
             raise TripalConnectionError(f"Request timeout for {self.config.name}: {e}")
         except requests.exceptions.HTTPError as e:
             logger.error(f"HTTP error for {url}: {e}")
-            status_code = e.response.status_code if e.response else None
+            status_code = e.response.status_code if e.response is not None else None
             raise TripalServerError(f"HTTP error: {e}", status_code=status_code)
 
     # =========================================================================
@@ -1123,7 +1162,18 @@ class TripalClient:
         response = self._make_request("content")
 
         content_types = []
-        if isinstance(response, dict):
+        if isinstance(response, dict) and isinstance(response.get("member"), list):
+            # Tripal 3 web services v0.1: a Hydra collection of content types
+            for item in response["member"]:
+                content_types.append(
+                    ContentType(
+                        type_id=str(item.get("@id", "")).rstrip("/").split("/")[-1],
+                        label=str(item.get("label", "")).replace(" Collection", ""),
+                        description=item.get("description"),
+                        url_path=item.get("@id"),
+                    )
+                )
+        elif isinstance(response, dict):
             # Handle Tripal 3 format
             for key, value in response.items():
                 if isinstance(value, dict) and "label" in value:
@@ -1422,7 +1472,9 @@ class TripalClient:
 
         # Handle different Tripal response formats
         return Feature(
-            feature_id=str(data.get("feature_id", data.get("@id", data.get("id", "")))),
+            feature_id=str(data.get("feature_id", data.get("@id", data.get("id", ""))))
+            .rstrip("/")
+            .split("/")[-1],
             uniquename=data.get("uniquename", data.get("name", "")),
             name=data.get("name", data.get("label")),
             feature_type=data.get("type", data.get("feature_type", data.get("cvterm_name"))),
