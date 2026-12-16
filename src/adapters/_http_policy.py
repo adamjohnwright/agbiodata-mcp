@@ -29,15 +29,21 @@ def polite_retry(
     backoff: float = 1.0,
     statuses: Sequence[int] = (502, 504),
 ) -> Retry:
-    """Retry policy: few retries, gateway errors only, never wait on Retry-After."""
+    """Retry policy: connection failures and 502/504 only, GET only.
+
+    Read timeouts are *not* retried: a server too slow to answer within the
+    read timeout is overloaded, and asking again only adds load (and doubles
+    how long the caller waits). Never waits on Retry-After; callers back off
+    via the host cooldown instead.
+    """
     return Retry(
         total=max_retries,
         connect=max_retries,
-        read=max_retries,
+        read=0,
         status=max_retries,
         backoff_factor=backoff,
         status_forcelist=tuple(statuses),
-        allowed_methods=["GET", "POST"],
+        allowed_methods=["GET"],
         respect_retry_after_header=False,
         raise_on_status=False,
     )

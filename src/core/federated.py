@@ -68,7 +68,9 @@ def federated_search(app: Any, query: str) -> Dict[str, Any]:
 
     ``app`` provides the tool methods (an ``AgBioDataMCP``).
     """
-    query = query.strip()
+    query = " ".join((query or "").split())
+    if not query:
+        return {"success": False, "error": "query is empty"}
     species = infer_species(normalize_gene_id(query)) if len(query.split()) == 1 else None
     gene_id = query if species else None
     if gene_id:
@@ -106,6 +108,7 @@ def federated_search(app: Any, query: str) -> Dict[str, Any]:
             return {"success": False, "error": str(e)}
 
     results: Dict[str, Any] = {
+        "success": True,
         "query": query,
         "detected": {"gene_id": gene_id, "crop": crop["ensembl"] if crop else None},
         "databases": {},
@@ -119,4 +122,10 @@ def federated_search(app: Any, query: str) -> Dict[str, Any]:
         for part in key[:-1]:
             target = target[part]
         target[key[-1]] = value
+
+    # Constitution IV: say which sources answered and which failed.
+    results["sources_queried"] = [key[-1] for key in outputs]
+    results["sources_failed"] = [
+        key[-1] for key, value in outputs.items() if not value.get("success", False)
+    ]
     return results

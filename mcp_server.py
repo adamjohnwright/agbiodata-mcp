@@ -146,8 +146,10 @@ class AgBioDataMCP:
                         },
                         "limit": {
                             "type": "integer",
-                            "description": "Maximum number of accessions to return",
+                            "description": "Unused: live germplasm search is unavailable, so this tool returns GRIN links, not accessions. Kept for compatibility.",
                             "default": 10,
+                            "minimum": 1,
+                            "maximum": 100,
                         },
                     },
                     "required": ["genus"],
@@ -155,7 +157,7 @@ class AgBioDataMCP:
             },
             {
                 "name": "search_variant_studies",
-                "description": "Search the European Variation Archive (EVA) for genetic variant studies in crop species. Find SNP, GWAS, and genomic variation datasets.",
+                "description": "List European Variation Archive (EVA) variant studies (SNP, GWAS and other variation datasets) for a species, matched by species or study name. Accepts common names for major crops (maize, soybean, wheat, rice, sorghum, barley, tomato, potato, arabidopsis) or a scientific name.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -165,8 +167,10 @@ class AgBioDataMCP:
                         },
                         "limit": {
                             "type": "integer",
-                            "description": "Maximum number of studies to return",
+                            "description": "Maximum number of studies to return (1-100)",
                             "default": 10,
+                            "minimum": 1,
+                            "maximum": 100,
                         },
                     },
                     "required": ["species"],
@@ -222,8 +226,11 @@ class AgBioDataMCP:
 
     def lookup_gene(self, gene_id: str) -> Dict[str, Any]:
         """Look up a gene in Ensembl Plants."""
-        from src.core.orthologs import normalize_gene_id
+        from src.core.orthologs import invalid_gene_id, normalize_gene_id
 
+        bad_id = invalid_gene_id(gene_id)
+        if bad_id:
+            return {"success": False, "error": bad_id}
         normalized = normalize_gene_id(gene_id)
         extra = {"normalized_id": normalized} if normalized != gene_id else {}
         not_found = {
@@ -288,42 +295,57 @@ class AgBioDataMCP:
 
         return germplasm_unavailable(genus, species)
 
+    EVA_SOURCE = "EVA (European Variation Archive)"
+
     def search_variant_studies(self, species: str, limit: int = 10) -> Dict[str, Any]:
-        """Search EVA for variant studies."""
+        """List EVA studies whose species or name matches ``species`` (whole words)."""
+        import re
+
+        from src.core.federated import _CROP_WORDS
+
+        query = " ".join((species or "").lower().split())
+        if not query:
+            return {"success": False, "source": self.EVA_SOURCE, "error": "species is empty"}
+
+        # Common crop names -> every name for that crop, including the
+        # scientific name EVA stores in speciesScientificName.
+        terms = next((words for words in _CROP_WORDS.values() if query in words), [query])
+        pattern = re.compile(r"\b(" + "|".join(map(re.escape, terms)) + r")\b", re.I)
+
         try:
             from src.core.upstream import shared_eva_client
 
-            # Map common names to search terms
-            species_lower = species.lower()
-            if "maize" in species_lower or "corn" in species_lower or "zea" in species_lower:
-                species_keywords = ["zea", "maize"]
-            elif "soy" in species_lower or "glycine" in species_lower:
-                species_keywords = ["glycine", "soybean"]
-            elif "wheat" in species_lower or "triticum" in species_lower:
-                species_keywords = ["triticum", "wheat"]
-            elif "rice" in species_lower or "oryza" in species_lower:
-                species_keywords = ["oryza", "rice"]
-            else:
-                species_keywords = [species_lower]
-
             # One cached download of the study list serves every call (spec 007)
-            all_studies = shared_eva_client().get_all_studies()
-
-            matching = []
-            for study in all_studies:
-                study_species = (study.species or "").lower()
-                study_name = (study.name or "").lower()
-                if any(kw in study_species or kw in study_name for kw in species_keywords):
-                    matching.append(
-                        {"study_id": study.id, "name": study.name, "species": study.species}
-                    )
-                    if len(matching) >= limit:
-                        break
-
-            return {"success": True, "count": len(matching), "studies": matching}
-
+            client = shared_eva_client()
+            all_studies = client.get_all_studies()
         except Exception as e:
-            return {"success": False, "error": str(e)}
+            return {"success": False, "source": self.EVA_SOURCE, "error": str(e)}
+        if not all_studies:
+            # Don't keep serving an empty list from the 6 h cache.
+            if getattr(client, "cache", None):
+                client.cache.clear()
+            return {
+                "success": False,
+                "source": self.EVA_SOURCE,
+                "error": "EVA returned an empty study list; try again later.",
+            }
+
+        matching = []
+        for study in all_studies:
+            if pattern.search(study.species or "") or pattern.search(study.name or ""):
+                matching.append(
+                    {"study_id": study.id, "name": study.name, "species": study.species}
+                )
+                if len(matching) >= limit:
+                    break
+
+        return {
+            "success": True,
+            "source": self.EVA_SOURCE,
+            "count": len(matching),
+            "matched_terms": terms,
+            "studies": matching,
+        }
 
     def federated_search(self, query: str) -> Dict[str, Any]:
         """Search across all sources concurrently."""
@@ -348,11 +370,16 @@ class AgBioDataMCP:
         # EBI Search (gene search)
         from src.core.gene_search import search_genes
 
-        probe = search_genes("DREB1", organism="glycine_max", limit=1)
+        # Probe without an organism so this checks EBI Search alone (organism
+        # resolution needs Ensembl REST, which is checked separately below).
+        try:
+            probe = search_genes("DREB1", limit=1)
+        except Exception as e:
+            probe = {"success": False, "error": str(e)}
         status["ebi_search"] = (
             {"online": True, "used_by": "search_genes"}
-            if probe["success"]
-            else {"online": False, "error": probe["error"][:80]}
+            if probe.get("success")
+            else {"online": False, "error": str(probe.get("error"))[:80]}
         )
 
         # Ensembl Plants (species list is cached per process)

@@ -63,7 +63,10 @@ def resolve_organism(name: str) -> Optional[str]:
 
 
 def _sanitise(query: str) -> str:
-    return " ".join(_SPECIAL.sub(" ", query).split())
+    cleaned = _SPECIAL.sub(" ", query)
+    if cleaned.count('"') % 2:  # an unbalanced quote makes EBI Search return 400
+        cleaned = cleaned.replace('"', " ")
+    return " ".join(cleaned.split())
 
 
 def _first(fields: Dict[str, Any], key: str) -> Optional[str]:
@@ -83,7 +86,14 @@ def search_genes(
         return {"success": False, "error": "Query is empty after removing special characters."}
 
     if organism:
-        species = resolve_organism(organism)
+        try:
+            species = resolve_organism(organism)
+        except Exception as e:  # the species list comes from Ensembl REST
+            return {
+                "success": False,
+                "source": SOURCE,
+                "error": f"Could not resolve organism (Ensembl species list unavailable): {e}",
+            }
         if species is None:
             return {
                 "success": False,

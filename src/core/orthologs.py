@@ -43,6 +43,37 @@ _TYPE_RANK = {"ortholog_one2one": 0, "ortholog_one2many": 1, "ortholog_many2many
 
 _GLYMA_DOTTED = re.compile(r"^glyma\.(\d{2}g\d{6})$", re.I)
 
+# Gene IDs and species names are interpolated into Ensembl REST paths; anything
+# outside these characters (/, ?, #, ..) could address a different endpoint.
+_VALID_GENE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$")
+_VALID_SPECIES = re.compile(r"^[a-z0-9_]{1,100}$")
+
+
+def invalid_gene_id(gene_id: str) -> Optional[str]:
+    """An error message if ``gene_id`` can't be a gene ID, else None."""
+    if not _VALID_GENE_ID.match(gene_id.strip()) or ".." in gene_id:
+        return (
+            f"Invalid gene ID {gene_id!r}: use an Ensembl Plants gene ID such as "
+            "AT1G65480 (letters, digits, '.', '_', ':' and '-' only)."
+        )
+    return None
+
+
+def resolve_species(name: str) -> Optional[str]:
+    """Resolve a species name the way search_genes does; None if unknown.
+
+    Uses the Ensembl Plants species list (abbreviations, aliases, display
+    names). If that list can't be fetched, falls back to the built-in common
+    names / underscore form.
+    """
+    try:
+        from .gene_search import resolve_organism
+
+        return resolve_organism(name)
+    except Exception:
+        fallback = resolve_species_name(name)
+        return fallback if _VALID_SPECIES.match(fallback) else None
+
 
 def normalize_gene_id(gene_id: str) -> str:
     """Convert common gene ID spellings to the form Ensembl Plants uses.
@@ -118,10 +149,24 @@ def _find_orthologs(
 
     from .upstream import shared_ensembl_client
 
-    client = client or shared_ensembl_client()
+    bad_id = invalid_gene_id(gene_id)
+    if bad_id:
+        return {"success": False, "query_gene": gene_id, "source": SOURCE, "error": bad_id}
     gene_id = normalize_gene_id(gene_id)
-    source_species = resolve_species_name(species) if species else infer_species(gene_id)
-    target = resolve_species_name(target_species) if target_species else None
+    for label, name in (("species", species), ("target_species", target_species)):
+        if name and resolve_species(name) is None:
+            return {
+                "success": False,
+                "query_gene": gene_id,
+                "source": SOURCE,
+                "error": (
+                    f"Unknown {label} '{name}'. Use a common name (e.g. 'rice'), scientific "
+                    "name ('Oryza sativa') or see list_organisms."
+                ),
+            }
+    client = client or shared_ensembl_client()
+    source_species = resolve_species(species) if species else infer_species(gene_id)
+    target = resolve_species(target_species) if target_species else None
 
     try:
         homologies = client.get_homology(

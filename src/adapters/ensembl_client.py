@@ -956,6 +956,11 @@ class EnsemblPlantsClient:
             EnsemblNotFoundError: When resource not found
             EnsemblRateLimitError: When rate limited
         """
+        # Identifiers are interpolated into the path; refuse anything that could
+        # address a different endpoint or inject query parameters.
+        path = endpoint.split("?", 1)[0]
+        if "?" in endpoint or "#" in endpoint or any(seg in ("..", ".") for seg in path.split("/")):
+            raise EnsemblAPIError(f"Invalid identifier in request path: {endpoint!r}", 400)
         url = f"{self.config.base_url}/{endpoint}"
 
         # Check cache for GET requests

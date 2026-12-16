@@ -107,8 +107,27 @@ def test_crop_only_query_skips_gene_search():
 def test_sources_run_concurrently():
     app = RecordingApp(delay=0.5)
     start = time.monotonic()
-    federated_search(app, "Zm00001eb001000")  # 5 sources
+    result = federated_search(app, "Zm00001eb001000")  # gene-ID path: 4 jobs
     assert time.monotonic() - start < 1.5
+    assert sorted(result["sources_queried"]) == ["ensembl", "eva", "grin", "orthologs"]
+
+
+def test_failed_sources_are_listed():
+    """Review finding 8: callers can see which sources failed."""
+
+    class App(RecordingApp):
+        def search_variant_studies(self, *a, **k):
+            raise RuntimeError("EVA down")
+
+    result = federated_search(App(), "Zm00001eb001000")
+    assert result["success"] is True
+    assert "eva" in result["sources_failed"]
+    assert "orthologs" not in result["sources_failed"]
+
+
+def test_empty_query_rejected():
+    result = federated_search(RecordingApp(), "   ")
+    assert result == {"success": False, "error": "query is empty"}
 
 
 def test_one_failing_source_is_isolated():
