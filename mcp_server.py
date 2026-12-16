@@ -304,23 +304,25 @@ class AgBioDataMCP:
 
         return " ".join(re.sub(r"[^a-z0-9 ]", " ", (text or "").lower().replace("_", " ")).split())
 
-    # Words before a crop name usually name another species ("sweet potato",
-    # "wild soybean"); these are the exceptions that are the same species.
-    _SAME_SPECIES_PREFIXES = {"sweet", "dent", "flint", "field", "waxy"}
+    # Extra words that keep a crop query about the crop itself ("soybean
+    # cultivars", "winter wheat"). Anything else - another epithet ("Glycine
+    # soja", "Oryza glaberrima"), a pest or disease ("soybean aphid", "rice
+    # blast"), "sweet potato" - may be a different organism, so no fallback.
+    _SAME_CROP_WORDS = {
+        "cultivar", "cultivars", "variety", "varieties", "line", "lines",
+        "accession", "accessions", "landrace", "landraces", "inbred", "elite",
+        "germplasm", "population", "populations", "breeding", "winter", "spring",
+    }  # fmt: skip
+    # Maize types; "sweet" is only safe for maize (sweet potato is Ipomoea).
+    _MAIZE_TYPES = {"sweet", "dent", "flint", "field", "waxy"}
 
     @classmethod
-    def _same_species_phrase(cls, query: str, crop: Dict[str, Any]) -> bool:
-        """True unless a word before the crop name may make it another species."""
-        import re
-
-        from src.core.federated import _CROP_WORDS
-
-        words = sorted(_CROP_WORDS[crop["ensembl"]], key=len, reverse=True)
-        m = re.search(r"\b(" + "|".join(map(re.escape, words)) + r")\b", query)
-        prefix = set(query[: m.start()].split()) if m else set()
-        # "sweet" is a maize type but sweet potato is Ipomoea, so only for maize.
-        allowed = cls._SAME_SPECIES_PREFIXES if crop["ensembl"] == "zea_mays" else set()
-        return prefix <= allowed
+    def _same_crop(cls, rest: str, crop: Dict[str, Any]) -> bool:
+        """True if the words left after removing the crop name keep it the same crop."""
+        allowed = cls._SAME_CROP_WORDS | (
+            cls._MAIZE_TYPES if crop["ensembl"] == "zea_mays" else set()
+        )
+        return set(rest.split()) <= allowed
 
     def search_variant_studies(self, species: str, limit: int = 10) -> Dict[str, Any]:
         """List EVA studies whose species (or, if none, name) matches ``species``."""
@@ -330,8 +332,19 @@ class AgBioDataMCP:
 
         query = self._norm_species(species)
         if not query:
-            return {"success": False, "source": self.EVA_SOURCE, "error": "species is empty"}
-        limit = max(1, min(int(limit), 100))
+            return {
+                "success": False,
+                "source": self.EVA_SOURCE,
+                "error": "species is empty (use the Latin or English name)",
+            }
+        try:
+            limit = max(1, min(int(limit), 100))
+        except (TypeError, ValueError):
+            return {
+                "success": False,
+                "source": self.EVA_SOURCE,
+                "error": "limit must be an integer",
+            }
 
         crop, rest = detect_crop(query)
         # Every name for a detected crop (common + scientific); bare genus words
@@ -380,13 +393,13 @@ class AgBioDataMCP:
         terms = crop_terms if crop_only else [query]
         matching = find(terms)
         result: Dict[str, Any] = {"success": True, "source": self.EVA_SOURCE}
-        if not matching and crop and not crop_only and self._same_species_phrase(query, crop):
+        if not matching and crop and not crop_only and self._same_crop(rest, crop):
             terms = crop_terms
             matching = find(terms)
             if matching:
                 result["note"] = (
-                    f"No studies matched '{species}' exactly; showing studies for "
-                    f"{crop['genus']} {crop['species']}."
+                    f"No EVA study is recorded for '{species}' itself; these are general "
+                    f"{crop['genus']} {crop['species']} studies."
                 )
         result.update({"count": len(matching), "matched_terms": terms, "studies": matching})
         return result

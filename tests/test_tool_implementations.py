@@ -430,3 +430,53 @@ def test_variant_fallback_to_crop_is_flagged():
     install("eva", FakeEVA([study(1, "Panel", "Glycine max")]))
     result = AgBioDataMCP().search_variant_studies("soybean cultivars")
     assert result["count"] == 1 and "note" in result
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # Related species absent from EVA must not fall back to the crop.
+        "Glycine soja",
+        "Oryza glaberrima",
+        "Triticum durum",
+        "Zea mays subsp. parviglumis",
+        "Arabidopsis lyrata",
+        # Pests and diseases named after a crop are not crop studies.
+        "soybean aphid",
+        "corn earworm",
+        "rice blast",
+        "potato late blight",
+        "sweet potato",
+        "wild soybean",
+    ],
+)
+def test_variant_no_crop_fallback_for_other_organisms(query):
+    install(
+        "eva",
+        FakeEVA(
+            [
+                study(1, "Soy panel", "Glycine max"),
+                study(2, "Rice panel", "Oryza sativa"),
+                study(3, "Wheat panel", "Triticum aestivum"),
+                study(4, "Maize panel", "Zea mays"),
+                study(5, "Arabidopsis panel", "Arabidopsis thaliana"),
+                study(6, "Potato panel", "Solanum tuberosum"),
+            ]
+        ),
+    )
+    result = AgBioDataMCP().search_variant_studies(query)
+    assert result["success"] and result["studies"] == [] and "note" not in result
+
+
+@pytest.mark.parametrize("query", ["winter wheat", "wheat cultivars", "maize inbred lines"])
+def test_variant_crop_fallback_for_same_crop(query):
+    install("eva", FakeEVA([study(3, "Panel", "Triticum aestivum"), study(4, "Panel", "Zea mays")]))
+    result = AgBioDataMCP().search_variant_studies(query)
+    assert result["count"] == 1 and "note" in result
+
+
+@pytest.mark.parametrize("limit", [None, "x"])
+def test_variant_bad_limit_is_an_error(limit):
+    install("eva", FakeEVA([study(1, "Panel", "Glycine max")]))
+    result = AgBioDataMCP().search_variant_studies("soybean", limit=limit)
+    assert result["success"] is False and "limit" in result["error"]
