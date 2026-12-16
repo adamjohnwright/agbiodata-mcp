@@ -324,6 +324,11 @@ def test_repository_has_no_alternate_configs(qb):
         ),
         ('addopts = ["-v"]', 'addopts = ["-v", "-W", "ignore"]', "addopts"),
         ('addopts = ["-v"]', 'addopts = ["-p no:warnings"]', "addopts"),
+        (  # final review: pytest reads the message as a regex
+            '"ignore:The opentelemetry._logs module is deprecated:DeprecationWarning"',
+            '"ignore:.*.*.*.*.*.*.*.*:DeprecationWarning"',
+            "only 'ignore:<exact message>:<Category>'",
+        ),
     ],
 )
 def test_more_config_bypasses_are_rejected(qb, old, new, needle):
@@ -341,6 +346,7 @@ IG = "ign" + "ore"  # built up so this file isn't flagged by the check it tests
         (f'warnings.simplefilter("{IG}")', True),
         (f"warnings.filterwarnings('{IG}', category=DeprecationWarning)", True),
         (f'pytestmark = pytest.mark.filterwarnings("{IG}")', True),
+        (f'warnings.filterwarnings(action="{IG}")', True),  # final review
         ("with pytest.warns(DeprecationWarning):", False),
     ],
 )

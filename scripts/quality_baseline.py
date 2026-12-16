@@ -396,7 +396,9 @@ def alternate_config_problems() -> list[str]:
     return errors
 
 
-_WARNING_IGNORE = re.compile(r"^ignore:[^:]{10,}:\w+$")  # ignore:<exact message>:<Category>
+# ignore:<exact message>:<Category>. pytest reads the message as a regex, so
+# no regex operators (a '.' is allowed: it only matches itself and any char).
+_WARNING_IGNORE = re.compile(r"^ignore:[^:*+?\[\]{}()|^$\\]{10,}:\w+$")
 
 
 def _pytest_config_problems(pytest_cfg: dict[str, Any]) -> list[str]:
@@ -417,7 +419,8 @@ def _pytest_config_problems(pytest_cfg: dict[str, Any]) -> list[str]:
 
 
 _TEST_WARNING_OFF = re.compile(
-    r"(simplefilter|filterwarnings)\(\s*[\"']ignore|mark\.filterwarnings\(\s*[\"']ignore"
+    r"(simplefilter|filterwarnings)\(\s*(action\s*=\s*)?[\"']ignore"
+    r"|mark\.filterwarnings\(\s*[\"']ignore"
     r"|catch_warnings\(\s*record=False|disable_warnings"
 )
 

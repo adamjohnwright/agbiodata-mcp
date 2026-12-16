@@ -8,4 +8,4 @@
 - [x] T006 CI jobs: lint (blocking), type-check (blocking), audit
 - [x] T007 AGENTS.md "Code quality"; constitution 1.2.0
 - [x] T008a Review round 1 fixes (config/inline bypasses, stdout detection, docs, dead expressions)
-- [ ] T008 Adversarial review; CI; required checks updated; merge
+- [x] T008 Adversarial review; CI; required checks updated; merge
