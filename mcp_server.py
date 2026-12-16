@@ -102,6 +102,27 @@ class AgBioDataMCP:
                 },
             },
             {
+                "name": "get_protein_function",
+                "description": "Get what a plant gene's protein does, from UniProtKB: protein name, curated function text, GO terms (molecular function, biological process, cellular component), keywords and a link to each entry. Needs a gene ID, not a gene symbol (use search_genes to find one) or a transcript ID. Only plant entries that UniProt links to that gene ID (locus name or Ensembl Plants gene ID) are returned; reviewed (Swiss-Prot) entries come first. Many crop genes have only unreviewed (TrEMBL) entries with little annotation.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "gene_id": {
+                            "type": "string",
+                            "description": "Plant gene ID (e.g. 'AT1G01010', 'GLYMA_06G202300' or 'Glyma.06G202300', 'Zm00001eb000010', 'Os01g0100100')",
+                        },
+                        "limit": {
+                            "type": "integer",
+                            "description": "Maximum number of protein entries to return (1-20)",
+                            "default": 5,
+                            "minimum": 1,
+                            "maximum": 20,
+                        },
+                    },
+                    "required": ["gene_id"],
+                },
+            },
+            {
                 "name": "find_orthologs",
                 "description": "Find orthologous genes in other plant species using Ensembl Compara (Ensembl Plants). Given an Ensembl Plants gene ID (e.g. AT1G65480, Zm00001eb001000, TraesCS5A02G391700, Os01g0100100, Glyma.06G202300), returns orthologs with species, relationship type (1:1, 1:many, many:many) and percent identity, best matches first, plus the total count per species.",
                 "inputSchema": {
@@ -269,6 +290,15 @@ class AgBioDataMCP:
             if "not found" in str(e).lower():
                 return not_found
             return {"success": False, **extra, "error": str(e)}
+
+    def get_protein_function(self, gene_id: str, limit: int = 5) -> Dict[str, Any]:
+        """UniProtKB protein entries linked to a plant gene ID."""
+        from src.core.protein_function import get_protein_function
+
+        try:
+            return get_protein_function(gene_id, limit=limit)
+        except Exception as e:
+            return {"success": False, "source": "UniProtKB", "error": str(e)}
 
     def find_orthologs(
         self,
@@ -545,7 +575,7 @@ def build_server(app: Optional[AgBioDataMCP] = None) -> Server:
         version=__version__,
         instructions=(
             "Tools for querying agricultural biological databases (Ensembl Plants genes via "
-            "EBI Search, Ensembl Compara orthologs, USDA GRIN, EVA). All tools are read-only and call public APIs."
+            "EBI Search, Ensembl Compara orthologs, UniProtKB protein function, USDA GRIN, EVA). All tools are read-only and call public APIs."
         ),
         on_list_tools=list_tools,
         on_call_tool=call_tool,
