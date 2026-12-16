@@ -25,11 +25,20 @@ Configure in Claude Desktop's claude_desktop_config.json:
     }
 """
 
-import sys
-import os
+import functools
 import json
 import logging
+import os
+import sys
 from typing import Any, Dict, List, Optional
+
+import anyio
+import jsonschema
+import mcp_types as types
+from mcp.server import Server
+from mcp.server.stdio import stdio_server
+
+__version__ = "0.2.0"
 
 # Add source paths
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src', 'adapters'))
@@ -481,152 +490,90 @@ class AgBioDataMCP:
 
     # ==================== MCP Protocol Handling ====================
 
-    def handle_request(self, request: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle an MCP JSON-RPC request."""
-        method = request.get("method", "")
-        params = request.get("params", {})
-        request_id = request.get("id")
 
-        logger.info(f"Handling request: {method}")
+# =============================================================================
+# MCP protocol layer (official MCP Python SDK)
+# =============================================================================
 
-        try:
-            if method == "initialize":
-                return self._handle_initialize(request_id, params)
-            elif method == "tools/list":
-                return self._handle_tools_list(request_id)
-            elif method == "tools/call":
-                return self._handle_tools_call(request_id, params)
-            elif method == "notifications/initialized":
-                # Client notification - no response needed
-                return None
-            else:
-                return self._error_response(request_id, -32601, f"Method not found: {method}")
+TOOL_ANNOTATIONS = types.ToolAnnotations(
+    read_only_hint=True,
+    destructive_hint=False,
+    open_world_hint=True,
+)
 
-        except Exception as e:
-            logger.error(f"Error handling request: {e}")
-            return self._error_response(request_id, -32603, str(e))
 
-    def _handle_initialize(self, request_id: Any, params: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle initialize request."""
-        return {
-            "jsonrpc": "2.0",
-            "id": request_id,
-            "result": {
-                "protocolVersion": "2024-11-05",
-                "capabilities": {
-                    "tools": {}
-                },
-                "serverInfo": {
-                    "name": "agbiodata-mcp",
-                    "version": "1.0.0"
-                }
-            }
-        }
+def _tool_error(message: str) -> types.CallToolResult:
+    return types.CallToolResult(
+        content=[types.TextContent(type="text", text=message)],
+        is_error=True,
+    )
 
-    def _handle_tools_list(self, request_id: Any) -> Dict[str, Any]:
-        """Handle tools/list request."""
-        return {
-            "jsonrpc": "2.0",
-            "id": request_id,
-            "result": {
-                "tools": self.tools
-            }
-        }
 
-    def _handle_tools_call(self, request_id: Any, params: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle tools/call request."""
-        tool_name = params.get("name")
-        tool_args = params.get("arguments", {})
+def build_server(app: Optional[AgBioDataMCP] = None) -> Server:
+    """Build an MCP server exposing the AgBioDataMCP tools."""
+    app = app or AgBioDataMCP()
+    specs = {spec["name"]: spec for spec in app.tools}
+    tools = [
+        types.Tool(
+            name=spec["name"],
+            description=spec["description"],
+            input_schema=spec["inputSchema"],
+            annotations=TOOL_ANNOTATIONS,
+        )
+        for spec in app.tools
+    ]
 
-        logger.info(f"Calling tool: {tool_name} with args: {tool_args}")
+    async def list_tools(ctx, params) -> types.ListToolsResult:
+        return types.ListToolsResult(tools=tools)
 
-        # Map tool names to methods
-        tool_methods = {
-            "search_genes": self.search_genes,
-            "lookup_gene": self.lookup_gene,
-            "find_orthologs": self.find_orthologs,
-            "search_germplasm": self.search_germplasm,
-            "search_variant_studies": self.search_variant_studies,
-            "federated_search": self.federated_search,
-            "get_database_status": self.get_database_status,
-            "list_organisms": self.list_organisms,
-        }
-
-        if tool_name not in tool_methods:
-            return self._error_response(request_id, -32602, f"Unknown tool: {tool_name}")
+    async def call_tool(ctx, params: types.CallToolRequestParams) -> types.CallToolResult:
+        name = params.name
+        arguments = dict(params.arguments or {})
+        spec = specs.get(name)
+        method = getattr(app, name, None) if spec else None
+        if method is None:
+            return _tool_error(f"Unknown tool: {name}")
 
         try:
-            result = tool_methods[tool_name](**tool_args)
-            return {
-                "jsonrpc": "2.0",
-                "id": request_id,
-                "result": {
-                    "content": [
-                        {
-                            "type": "text",
-                            "text": json.dumps(result, indent=2)
-                        }
-                    ]
-                }
-            }
-        except TypeError as e:
-            return self._error_response(request_id, -32602, f"Invalid arguments: {e}")
+            jsonschema.validate(arguments, spec["inputSchema"])
+        except jsonschema.ValidationError as e:
+            return _tool_error(f"Invalid arguments for {name}: {e.message}")
+
+        logger.info(f"Calling tool: {name} with args: {arguments}")
+        try:
+            # Tool methods make blocking HTTP calls; keep them off the event loop.
+            result = await anyio.to_thread.run_sync(functools.partial(method, **arguments))
         except Exception as e:
-            return self._error_response(request_id, -32603, f"Tool error: {e}")
+            logger.exception(f"Tool {name} failed")
+            return _tool_error(f"Tool error in {name}: {e}")
 
-    def _error_response(self, request_id: Any, code: int, message: str) -> Dict[str, Any]:
-        """Create an error response."""
-        return {
-            "jsonrpc": "2.0",
-            "id": request_id,
-            "error": {
-                "code": code,
-                "message": message
-            }
-        }
+        return types.CallToolResult(
+            content=[types.TextContent(type="text", text=json.dumps(result, indent=2))]
+        )
 
-    def run(self):
-        """Run the MCP server, reading from stdin and writing to stdout."""
-        logger.info("AgBioData MCP server starting...")
+    return Server(
+        "agbiodata-mcp",
+        version=__version__,
+        instructions=(
+            "Tools for querying agricultural biological databases (SoyBase, Ensembl Plants, "
+            "PANTHER orthologs, USDA GRIN, EVA). All tools are read-only and call public APIs."
+        ),
+        on_list_tools=list_tools,
+        on_call_tool=call_tool,
+    )
 
-        while True:
-            try:
-                # Read a line from stdin
-                line = sys.stdin.readline()
-                if not line:
-                    break
 
-                line = line.strip()
-                if not line:
-                    continue
-
-                # Parse JSON-RPC request
-                try:
-                    request = json.loads(line)
-                except json.JSONDecodeError as e:
-                    logger.error(f"Invalid JSON: {e}")
-                    continue
-
-                # Handle the request
-                response = self.handle_request(request)
-
-                # Send response if not a notification
-                if response is not None:
-                    response_json = json.dumps(response)
-                    sys.stdout.write(response_json + "\n")
-                    sys.stdout.flush()
-
-            except KeyboardInterrupt:
-                logger.info("Server shutting down...")
-                break
-            except Exception as e:
-                logger.error(f"Server error: {e}")
+async def serve_stdio() -> None:
+    """Run the MCP server over stdin/stdout."""
+    server = build_server()
+    logger.info("AgBioData MCP server starting...")
+    async with stdio_server() as (read_stream, write_stream):
+        await server.run(read_stream, write_stream, server.create_initialization_options())
 
 
 def main():
     """Main entry point."""
-    server = AgBioDataMCP()
-    server.run()
+    anyio.run(serve_stdio)
 
 
 if __name__ == "__main__":

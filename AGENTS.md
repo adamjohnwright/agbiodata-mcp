@@ -10,7 +10,9 @@ AgBioData MCP is a Model Context Protocol server (stdio, JSON-RPC) that lets
 LLMs query agricultural biology databases: SoyBase, Ensembl Plants, PANTHER
 orthologs, USDA GRIN, EVA, and others.
 
-- `mcp_server.py` — the MCP server and its tool definitions (the main product)
+- `mcp_server.py` — the MCP server (official MCP Python SDK, low-level `Server`)
+  and its tool definitions (the main product). Tool names/descriptions/schemas
+  are a public contract; `tests/test_mcp_server.py` tests the protocol layer.
 - `src/adapters/` — one client per upstream database
 - `src/core/` — entities and cross-database ID mapping
 - `src/api/` — optional FastAPI REST wrapper
