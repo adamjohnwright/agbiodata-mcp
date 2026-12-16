@@ -86,18 +86,26 @@ def test_rule_problems_reject_product_files_and_forbidden_codes(qb):
 
 STDOUT_SAMPLE = """\
 import builtins
+import os
 import sys
+import sys as s
+from builtins import print as echo
+from sys import stdout
 
 def tool():
     print("oops")
 
-def get_domains():  # name contains "main" but is not script-only
+def get_domains():  # name contains "main"; not script-only
     print("oops")
 
-def demo():  # only called from the __main__ block
-    helper()
+def get_client():  # called from __main__ AND by server code (review finding)
+    print("oops")
+    return 1
 
-def helper():
+def server():
+    return get_client()
+
+def demo():  # script-only: only the __main__ block refers to it
     print("fine")
 
 def logs():
@@ -109,11 +117,18 @@ def sneaky():
     p = print
     builtins.print("x")
     sys.stdout.write("x")
+    stdout.write("x")
+    s.stdout.write("x")
+    echo("x")
+    getattr(builtins, "print")("x")
+    __import__("sys")
+    os.write(1, b"x")
 
 if __name__ != "__main__":
     print("oops")
 
 if __name__ == "__main__":
+    get_client()
     demo()
     print("fine")
 """
@@ -128,12 +143,19 @@ def test_stray_prints_catches_every_stdout_write(qb, tmp_path, monkeypatch):
     (tmp_path / "src" / "a.py").write_text("class A:\n    def f(self):\n        print(1)\n")
     monkeypatch.setattr(qb, "ROOT", tmp_path)
     assert qb.stray_prints() == [
-        "mcp_server.py:5: print() writes stdout",
-        "mcp_server.py:8: print() writes stdout",
-        "mcp_server.py:22: print used as a value (alias)",
-        "mcp_server.py:23: builtins.print writes stdout",
-        "mcp_server.py:24: sys.stdout writes stdout",
-        "mcp_server.py:27: print() writes stdout",
+        "mcp_server.py:9: print() writes stdout",
+        "mcp_server.py:12: print() writes stdout",
+        "mcp_server.py:15: print() writes stdout",
+        "mcp_server.py:30: print used as a value (alias)",
+        "mcp_server.py:31: print() writes stdout",
+        "mcp_server.py:32: sys.stdout writes stdout",
+        "mcp_server.py:33: sys.stdout writes stdout",
+        "mcp_server.py:34: sys.stdout writes stdout",
+        "mcp_server.py:35: print() writes stdout",
+        "mcp_server.py:36: getattr(..., 'print') reaches stdout",
+        "mcp_server.py:37: __import__() is not allowed in server code",
+        "mcp_server.py:38: os.write(1, ...) writes stdout",
+        "mcp_server.py:41: print() writes stdout",
         "src/a.py:3: print() writes stdout",
     ]
 
@@ -218,17 +240,23 @@ def test_second_mypy_override_is_rejected(qb):
     assert any("only the generated legacy block" in e for e in qb.config_problems(text))
 
 
+NQ = "no" + "qa"  # built up so this file's own lines aren't read as suppressions
+
+
 @pytest.mark.parametrize(
     "source, flagged",
     [
         ("# mypy: ignore-errors\nx = 1\n", True),  # review finding
-        ("# ruff: noqa: S602\n", True),
-        ("# ruff: noqa\n", True),
-        ("# ruff: noqa: E741\n", False),
-        ("x = eval(s)  # noqa: S307\n", True),
-        ("x = eval(s)  # noqa: S307 - trusted constant input\n", False),
-        ("# S307: input is a constant\nx = eval(s)  # noqa: S307\n", False),
-        ("x = 1  # noqa: E741\n", False),
+        (f"# ruff: {NQ}: S602\n", True),
+        (f"# ruff: {NQ}\n", True),
+        (f"# ruff: {NQ}: E741\n", False),
+        (f"x = eval(s)  # {NQ}: S307\n", True),
+        (f"x = eval(s)  # {NQ.upper()}: S307\n", True),  # review: uppercase dodged it
+        (f"x = eval(s)  # {NQ}: S307 x\n", True),  # review: any text counted as a reason
+        (f"x = eval(s)  # {NQ}: S307 - trusted constant input\n", False),
+        (f"# S307: the input is a constant\nx = eval(s)  # {NQ}: S307\n", False),
+        (f"# S307:\nx = eval(s)  # {NQ}: S307\n", True),
+        (f"x = 1  # {NQ}: E741\n", False),
     ],
 )
 def test_suppressions(qb, tmp_path, monkeypatch, source, flagged):
@@ -240,3 +268,35 @@ def test_suppressions(qb, tmp_path, monkeypatch, source, flagged):
 def test_repository_config_and_suppressions_are_clean(qb):
     assert qb.config_problems((ROOT / "pyproject.toml").read_text()) == []
     assert qb.suppression_problems() == []
+
+
+def test_extra_excludes_are_rejected(qb):
+    # Review finding: extend-exclude hid a new file from ruff and the baseline.
+    text = _with_config().replace(
+        "[tool.ruff]\n", '[tool.ruff]\nextend-exclude = [".specify", "src/core/newmod.py"]\n'
+    )
+    assert any("may not exclude" in e for e in qb.config_problems(text))
+
+
+@pytest.mark.parametrize(
+    "name, content",
+    [
+        ("mypy.ini", "[mypy]\nstrict = True\n[mypy-src.*]\nignore_errors = True\n"),
+        (".mypy.ini", "[mypy]\n"),
+        ("ruff.toml", "[lint]\nignore = ['S']\n"),
+        ("src/.ruff.toml", "[lint]\n"),
+        ("setup.cfg", "[mypy]\nignore_errors = True\n"),
+        ("src/pyproject.toml", "[tool.ruff]\nextend-exclude = ['x']\n"),
+    ],
+)
+def test_alternate_config_files_are_rejected(qb, tmp_path, monkeypatch, name, content):
+    # Review finding: a root mypy.ini overrode pyproject.toml.
+    (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / name).write_text(content)
+    (tmp_path / "setup.cfg").exists() or (tmp_path / "setup.cfg").write_text("[metadata]\n")
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert len(qb.alternate_config_problems()) == 1
+
+
+def test_repository_has_no_alternate_configs(qb):
+    assert qb.alternate_config_problems() == []

@@ -96,7 +96,7 @@ def ruff_violations() -> dict[str, set[str]]:
     """Every strict-rule violation, ignoring the legacy exemptions."""
     config = tomllib.loads(PYPROJECT.read_text())["tool"]["ruff"]
     lint = config["lint"]
-    static = {f: c for f, c in lint.get("per-file-ignores", {}).items() if "*" in f}
+    static = {f: c for f, c in lint.get("per-file-ignores", {}).items() if f in ALLOWED_STATIC}
     toml = "\n".join(
         [
             f"line-length = {config['line-length']}",
@@ -175,37 +175,78 @@ def _is_main_guard(node: ast.stmt) -> bool:
     )
 
 
-def _called_names(nodes: list[ast.stmt]) -> set[str]:
-    return {
-        n.func.id
-        for node in nodes
-        for n in ast.walk(node)
-        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
-    }
+_SCRIPT_NAMES = re.compile(r"^_?(main|demo\w*)$")
+_STDOUT_TARGETS = ("print", "builtins.print", "sys.stdout", "sys.__stdout__")
 
 
-def _script_only(tree: ast.Module) -> set[int]:
+def _referenced_names(nodes: list[ast.stmt]) -> set[str]:
+    return {n.id for node in nodes for n in ast.walk(node) if isinstance(n, ast.Name)}
+
+
+def _script_only(tree: ast.Module, used_elsewhere: set[str]) -> set[int]:
     """ids of top-level statements that only run as a script: ``__main__``
-    blocks and the top-level functions they call (transitively)."""
-    functions = {
-        n.name: n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-    }
-    guards = [n for n in tree.body if _is_main_guard(n)]
-    exempt = {id(g) for g in guards}
-    pending = _called_names(list(guards))
-    seen: set[str] = set()
-    while pending:
-        name = pending.pop()
-        if name in seen or name not in functions:
-            continue
-        seen.add(name)
-        exempt.add(id(functions[name]))
-        pending |= _called_names([functions[name]])
+    guards, and functions named ``main``/``demo...`` that nothing outside
+    script-only code refers to."""
+    exempt = {id(n) for n in tree.body if _is_main_guard(n)}
+    for n in tree.body:
+        if (
+            isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and _SCRIPT_NAMES.match(n.name)
+            and n.name not in used_elsewhere
+        ):
+            exempt.add(id(n))
     return exempt
 
 
-def _stdout_uses(node: ast.AST) -> list[tuple[int, str]]:
-    """Ways a statement can write to stdout."""
+def _aliases(tree: ast.Module) -> dict[str, str]:
+    """Local name -> dotted origin for imports (``import sys as s``,
+    ``from sys import stdout as out``, ``from builtins import print as p``)."""
+    names = {}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            for a in n.names:
+                names[a.asname or a.name.split(".")[0]] = (
+                    a.name if a.asname else a.name.split(".")[0]
+                )
+        elif isinstance(n, ast.ImportFrom) and n.module:
+            for a in n.names:
+                names[a.asname or a.name] = f"{n.module}.{a.name}"
+    return names
+
+
+def _dotted(node: ast.AST, aliases: dict[str, str]) -> str | None:
+    if isinstance(node, ast.Name):
+        return aliases.get(node.id, node.id)
+    if isinstance(node, ast.Attribute):
+        base = _dotted(node.value, aliases)
+        return f"{base}.{node.attr}" if base else None
+    return None
+
+
+def _stdout_call(n: ast.Call, aliases: dict[str, str]) -> str | None:
+    func = _dotted(n.func, aliases)
+    if func in ("print", "builtins.print"):
+        target = next((k.value for k in n.keywords if k.arg == "file"), None)
+        if target is None or _dotted(target, aliases) in ("sys.stdout", "sys.__stdout__"):
+            return "print() writes stdout"
+    name = n.args[1] if func == "getattr" and len(n.args) > 1 else None
+    if isinstance(name, ast.Constant) and name.value in ("print", "stdout", "__stdout__"):
+        return f"getattr(..., {name.value!r}) reaches stdout"
+    if func == "__import__":
+        return "__import__() is not allowed in server code"
+    if (
+        func == "os.write"
+        and n.args
+        and isinstance(n.args[0], ast.Constant)
+        and n.args[0].value == 1
+    ):
+        return "os.write(1, ...) writes stdout"
+    return None
+
+
+def _stdout_uses(node: ast.AST, aliases: dict[str, str]) -> list[tuple[int, str]]:
+    """Ways a statement can write to stdout (best effort; the end-to-end test
+    tests/test_stdout_protection.py is the guarantee)."""
     found = []
     calls = {id(n.func) for n in ast.walk(node) if isinstance(n, ast.Call)}
     # Reading stdout's properties is harmless: sys.stdout.isatty(), .fileno()
@@ -215,45 +256,48 @@ def _stdout_uses(node: ast.AST) -> list[tuple[int, str]]:
         if isinstance(n, ast.Attribute) and n.attr in ("isatty", "fileno", "encoding")
     }
     for n in ast.walk(node):
-        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "print":
-            target = next((k.value for k in n.keywords if k.arg == "file"), None)
-            if target is None or ast.unparse(target) in ("sys.stdout", "sys.__stdout__"):
-                found.append((n.lineno, "print() writes stdout"))
-        elif isinstance(n, ast.Name) and n.id == "print" and id(n) not in calls:
+        if isinstance(n, ast.Call):
+            what = _stdout_call(n, aliases)
+            if what:
+                found.append((n.lineno, what))
+        elif id(n) in calls or id(n) in harmless:
+            continue
+        elif isinstance(n, ast.Name) and _dotted(n, aliases) in ("print", "builtins.print"):
             found.append((n.lineno, "print used as a value (alias)"))
         elif (
-            id(n) not in harmless
-            and isinstance(n, ast.Attribute)
-            and ast.unparse(n)
-            in (
-                "builtins.print",
-                "sys.stdout",
-                "sys.__stdout__",
-            )
+            isinstance(n, (ast.Name, ast.Attribute))
+            and _dotted(n, aliases) in ("sys.stdout", "sys.__stdout__", "builtins.print")
+            and (isinstance(n, ast.Attribute) or n.id in aliases)
         ):
-            found.append((n.lineno, f"{ast.unparse(n)} writes stdout"))
-    return found
+            found.append((n.lineno, f"{_dotted(n, aliases)} writes stdout"))
+    return sorted(set(found))
 
 
 def stray_prints() -> list[str]:
     """Writes to stdout outside script-only code in the server's modules.
 
-    stdout carries MCP protocol messages (constitution II). Only code that runs
-    as a script - ``if __name__ == "__main__":`` blocks and the functions they
-    call - may print.
+    stdout carries MCP protocol messages (constitution II). Only ``if __name__
+    == "__main__":`` blocks and functions named ``main``/``demo...`` that no
+    other code refers to may print.
     """
+    files = [ROOT / "mcp_server.py", *sorted((ROOT / "src").rglob("*.py"))]
+    trees = {path: ast.parse(path.read_text()) for path in files}
+    used_elsewhere: set[str] = set()
+    for tree in trees.values():
+        others = [n for n in tree.body if not _is_main_guard(n)]
+        # Names used outside guards, excluding each function's own definition.
+        for n in others:
+            body = n.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) else [n]
+            used_elsewhere |= _referenced_names(body)
+            used_elsewhere |= {x.attr for x in ast.walk(n) if isinstance(x, ast.Attribute)}
     problems = []
-    files = [ROOT / "mcp_server.py", ROOT / "main.py", *sorted((ROOT / "src").rglob("*.py"))]
-    for path in files:
-        tree = ast.parse(path.read_text())
-        exempt = _script_only(tree)
+    for path, tree in trees.items():
+        exempt = _script_only(tree, used_elsewhere)
+        aliases = _aliases(tree)
         rel = path.relative_to(ROOT)
-        if rel.as_posix() == "main.py":
-            continue  # the CLI entry point; it starts the stdio server itself
         for node in tree.body:
-            if id(node) in exempt:
-                continue
-            problems += [f"{rel}:{line}: {what}" for line, what in _stdout_uses(node)]
+            if id(node) not in exempt:
+                problems += [f"{rel}:{line}: {what}" for line, what in _stdout_uses(node, aliases)]
     return problems
 
 
@@ -269,6 +313,9 @@ REQUIRED_SELECT = {
     "E", "W", "F", "B", "S", "T20", "UP", "SIM", "C90", "RUF", "PLE", "PLW", "ASYNC", "PGH",
 }  # fmt: skip
 ALLOWED_IGNORE = {"E501"}
+ALLOWED_EXCLUDE = {".specify", ".claude", "venv"}
+# Config files ruff or mypy would read instead of (or as well as) pyproject.toml.
+ALT_CONFIGS = ("ruff.toml", ".ruff.toml", "mypy.ini", ".mypy.ini")
 MYPY_KEYS = {
     "python_version", "files", "strict", "follow_imports", "ignore_missing_imports",
     "warn_unused_configs", "overrides",
@@ -289,6 +336,9 @@ def _ruff_config_problems(ruff_cfg: dict[str, Any], legacy: set[str]) -> list[st
     for key in ("extend-ignore", "extend-per-file-ignores", "unfixable"):
         if key in lint or key in ruff_cfg:
             errors.append(f"[tool.ruff] {key} is not allowed; use the generated baseline")
+    excluded = set(ruff_cfg.get("extend-exclude", [])) - ALLOWED_EXCLUDE
+    if excluded or "exclude" in ruff_cfg:
+        errors.append(f"[tool.ruff] may not exclude more files ({sorted(excluded)})")
     if lint.get("mccabe", {}).get("max-complexity", 99) > 10:
         errors.append("[tool.ruff.lint.mccabe] max-complexity must be <= 10")
     for pattern, codes in lint.get("per-file-ignores", {}).items():
@@ -321,6 +371,26 @@ def _mypy_config_problems(mypy_cfg: dict[str, Any], legacy: set[str]) -> list[st
     return errors
 
 
+def alternate_config_problems() -> list[str]:
+    """Other config files that would change what ruff or mypy check."""
+    skip = {".venv", "venv", ".specify", ".claude", ".git", "build", "dist"}
+    errors = []
+    for path in sorted(ROOT.rglob("*")):
+        rel = path.relative_to(ROOT)
+        if skip & set(rel.parts) or not path.is_file():
+            continue
+        if path.name in ALT_CONFIGS:
+            errors.append(f"{rel}: lint/type config belongs in pyproject.toml only")
+        elif path.name == "pyproject.toml" and rel != Path("pyproject.toml"):
+            if re.search(r"^\[tool\.(ruff|mypy)", path.read_text(), re.M):
+                errors.append(f"{rel}: nested ruff/mypy config is not allowed")
+        elif path.name in ("setup.cfg", "tox.ini") and re.search(
+            r"^\[(mypy|flake8|ruff)", path.read_text(), re.M
+        ):
+            errors.append(f"{rel}: lint/type config belongs in pyproject.toml only")
+    return errors
+
+
 def config_problems(text: str) -> list[str]:
     """Settings outside the baseline that would weaken the gates."""
     tool = tomllib.loads(text)["tool"]
@@ -330,7 +400,8 @@ def config_problems(text: str) -> list[str]:
     )
 
 
-_NOQA = re.compile(r"#\s*noqa:\s*([A-Z]+[0-9]*(?:\s*,\s*[A-Z]+[0-9]*)*)(.*)$")
+_NOQA = re.compile(r"#\s*noqa\s*:\s*([A-Z]+[0-9]*(?:\s*,\s*[A-Z]+[0-9]*)*)(.*)$", re.I)
+_REASON = re.compile(r"[A-Za-z]{3,}(?:\W+[A-Za-z]{2,}){2,}")  # at least three words
 _FILE_NOQA = re.compile(r"^\s*#\s*(?:ruff|flake8)\s*:\s*noqa", re.I)
 _MYPY_INLINE = re.compile(r"^\s*#\s*mypy\s*:", re.I)
 
@@ -362,10 +433,12 @@ def suppression_problems() -> list[str]:
             match = _NOQA.search(line)
             if not match:
                 continue
-            codes = [c.strip() for c in match.group(1).split(",")]
+            codes = [c.strip().upper() for c in match.group(1).split(",")]
             for code in (c for c in codes if FORBIDDEN.match(c)):
-                above = lines[i - 1] if i else ""
-                if not match.group(2).strip(" -:") and f"{code}:" not in above:
+                above = lines[i - 1].strip() if i else ""
+                after = match.group(2)
+                said_above = above.startswith(f"# {code}:") and _REASON.search(above)
+                if not _REASON.search(after) and not said_above:
                     problems.append(f"{where}: '# noqa: {code}' needs a reason")
     return problems
 
@@ -462,6 +535,7 @@ def check(base: str | None) -> int:
     ruff, mypy = read_baseline(PYPROJECT.read_text())
     text = PYPROJECT.read_text()
     errors = stray_prints() + suppression_problems() + config_problems(text)
+    errors += alternate_config_problems()
     errors += _rule_problems(ruff, mypy) + _drift_problems(ruff, mypy)
     if base:
         errors += _growth_problems(ruff, mypy, base)

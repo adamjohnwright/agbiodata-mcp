@@ -384,7 +384,7 @@ def test_every_integer_limit_is_bounded():
 
 
 def test_server_does_not_import_stdout_logging():
-    """stdout carries the MCP protocol; src/logging_config logs to stdout."""
+    """stdout carries the MCP protocol; the server must not set up extra logging."""
     import subprocess
     import sys
 

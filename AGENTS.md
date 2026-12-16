@@ -135,21 +135,27 @@ audit:
   fails if a PR adds a file, rule or module to it, or if an entry is no longer
   needed (fix the code, rerun `update`, commit). It also rejects any other
   weakening of the config (exemptions outside the markers beyond the fixed
-  ones for tests/examples/scripts, extra `ignore` rules, a second mypy
-  override, `strict = false`). When you touch a legacy file, prefer fixing its
+  ones for tests/examples/scripts, extra `ignore` or `extend-exclude`
+  entries, a second mypy override, `strict = false`, or a `mypy.ini`,
+  `ruff.toml`, `setup.cfg [mypy]` or nested config). CI passes
+  `pyproject.toml` explicitly to ruff and mypy. When you touch a legacy file, prefer fixing its
   entry away.
 - **Never exempt:** pyflakes (`F`: unused/undefined names, duplicate
   definitions), syntax (`E9`), pylint errors (`PLE`), bandit security (`S`),
   mutable/call defaults and loop closures (`B006`, `B008`, `B023`), blanket
   suppressions (`PGH`), and
-  writing to stdout (`print`, `builtins.print`, `sys.stdout`) in `src/` and
-  `mcp_server.py` outside `if __name__ == "__main__":` blocks and the
-  functions they call (stdout carries MCP messages).
+  writing to stdout (`print`, `sys.stdout`, their aliases, `os.write(1, …)`)
+  in `src/` and `mcp_server.py` outside `if __name__ == "__main__":` blocks
+  and `main`/`demo…` functions that nothing else calls. This static check is
+  best effort; the guarantee is `tests/test_stdout_protection.py`, which runs
+  the server and proves a tool that prints can't corrupt the MCP stream.
+  Logging goes to stderr.
 - **Suppressions** are inline and name the rule (`# noqa: E741`,
   `# type: ignore[attr-defined]`); blanket ones fail lint. A never-exempt rule
-  may be suppressed on one line only with a reason, after the code
-  (`# noqa: S311 - demo, not crypto`) or on the line above (`# S314: ...`);
-  CI checks this. `# mypy:` comments and file-wide `# ruff: noqa` for those
+  may be suppressed on one line only with a reason of at least three words,
+  after the code (`# noqa: S311 - demo, not crypto`) or on the line above
+  starting with the rule (`# S314: expat blocks entity expansion`); CI checks
+  that a reason is there, reviewers check that it holds. `# mypy:` comments and file-wide `# ruff: noqa` for those
   rules are rejected.
 - **Warnings are errors** in tests (including unclosed files and pipes).
   Ignore a third-party warning only by its exact message in `filterwarnings`,

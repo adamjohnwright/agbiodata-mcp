@@ -118,7 +118,7 @@ class ConsoleFormatter(logging.Formatter):
 
     def __init__(self, use_colors: bool = True):
         super().__init__()
-        self.use_colors = use_colors and sys.stdout.isatty()
+        self.use_colors = use_colors and sys.stderr.isatty()
 
     def format(self, record: logging.LogRecord) -> str:
         """Format the log record with optional colors."""
@@ -178,8 +178,8 @@ def configure_logging(
     else:
         formatter = ConsoleFormatter()
 
-    # Console handler
-    console_handler = logging.StreamHandler(sys.stdout)
+    # Console handler: stderr, never stdout (stdout carries MCP messages)
+    console_handler = logging.StreamHandler(sys.stderr)
     console_handler.setFormatter(formatter)
     root_logger.addHandler(console_handler)
 
