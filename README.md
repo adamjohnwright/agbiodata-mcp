@@ -59,6 +59,10 @@ Add to your Claude Desktop configuration (`claude_desktop_config.json`):
 }
 ```
 
+The server is built on the official [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)
+and works with any MCP client (protocol versions 2024-11-05 through 2026-07-28). All tools are
+read-only. For Claude Code: `claude mcp add agbiodata -- python /path/to/agbiodata-mcp/mcp_server.py`.
+
 Then ask Claude questions like:
 - "Search for DREB1 drought tolerance genes in soybean"
 - "What do we know about gene Zm00001eb000010?"
