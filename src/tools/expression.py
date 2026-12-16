@@ -137,7 +137,7 @@ class FederatedExpression:
         conditions: Optional[List[str]] = None,
         databases: Optional[List[str]] = None,
         unit: ExpressionUnit = ExpressionUnit.TPM,
-        include_orthologs: bool = True,
+        include_orthologs: bool = False,
         privacy_mode: bool = False,
     ) -> FederatedExpressionResult:
         """
@@ -148,7 +148,8 @@ class FederatedExpression:
             conditions: Conditions/tissues to query (None = all available)
             databases: Databases to query (None = all with expression tools)
             unit: Desired expression unit
-            include_orthologs: Include ortholog expression from other species
+            include_orthologs: Also query each gene's 1:1 orthologs (Ensembl Compara;
+                adds one upstream lookup per gene)
             privacy_mode: If True, aggregate rather than show individual values
         """
         import secrets
@@ -181,7 +182,7 @@ class FederatedExpression:
 
         # If including orthologs, expand gene lists
         if include_orthologs:
-            gene_ids_by_db = self._expand_with_orthologs(gene_ids_by_db)
+            gene_ids_by_db = await self._expand_with_orthologs(gene_ids_by_db)
 
         # Run expression queries at each database (in parallel)
         tasks = []
@@ -239,16 +240,37 @@ class FederatedExpression:
         """
         return {db: list(gene_ids) for db in databases}
 
-    def _expand_with_orthologs(
+    MAX_ORTHOLOGS_PER_GENE = 10
+
+    async def _expand_with_orthologs(
         self,
         gene_ids_by_db: Dict[str, List[str]]
     ) -> Dict[str, List[str]]:
-        """Expand gene lists to include orthologs.
+        """Add each gene's 1:1 orthologs (Ensembl Compara) to every database's list."""
+        from ..core.orthologs import find_orthologs
 
-        TODO: not yet implemented; returns the input unchanged (this matches
-        the previous behaviour). Real expansion should use PANTHER orthologs.
-        """
-        return gene_ids_by_db
+        unique_ids = {g for ids in gene_ids_by_db.values() for g in ids}
+
+        async def one2one(gene_id: str) -> List[str]:
+            result = await asyncio.to_thread(
+                find_orthologs, gene_id, limit=self.MAX_ORTHOLOGS_PER_GENE
+            )
+            if not result.get("found"):
+                return []
+            return [
+                o["gene_id"] for o in result["orthologs"] if o["type"] == "ortholog_one2one"
+            ]
+
+        found = await asyncio.gather(*(one2one(g) for g in sorted(unique_ids)))
+        orthologs = dict(zip(sorted(unique_ids), found))
+
+        expanded = {}
+        for db_name, ids in gene_ids_by_db.items():
+            merged = list(ids)
+            for gene_id in ids:
+                merged.extend(o for o in orthologs[gene_id] if o not in merged)
+            expanded[db_name] = merged
+        return expanded
 
     async def _get_expression(
         self,

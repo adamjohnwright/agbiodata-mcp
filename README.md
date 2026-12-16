@@ -14,7 +14,7 @@ AgBioData MCP Server provides AI assistants like Claude with tools to query agri
 - **Federated Search** - Search across multiple agricultural databases with a single query
 - **Gene Search** - Find genes by name, symbol, or keyword in SoyBase and other databases
 - **Gene Lookup** - Get detailed information about specific genes from Ensembl Plants
-- **Ortholog Mapping** - Find equivalent genes across species using PANTHER
+- **Ortholog Mapping** - Find orthologs across plant species using Ensembl Compara (species, 1:1 vs 1:many, percent identity)
 - **Germplasm Search** - Search USDA GRIN for plant genetic resources
 - **Variant Studies** - Find SNP and GWAS studies in the European Variation Archive (EVA)
 - **Cross-Database ID Mapping** - Automatically resolve gene IDs across naming schemes
@@ -102,7 +102,7 @@ print(results)
 |------|-------------|
 | `search_genes` | Search for genes by name/keyword in SoyBase |
 | `lookup_gene` | Look up gene details in Ensembl Plants |
-| `find_orthologs` | Find orthologous genes across species |
+| `find_orthologs` | Find orthologs in other plant species (Ensembl Compara); optional `target_species` (e.g. "rice") and `limit` |
 | `search_germplasm` | Search GRIN for plant genetic resources |
 | `search_variant_studies` | Find variant studies in EVA |
 | `federated_search` | Search all databases with one query |
@@ -123,7 +123,7 @@ print(results)
 │                                                              │
 │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
 │  │ Tool Router │  │ ID Mapper   │  │ Result Formatter    │  │
-│  └─────────────┘  │ (PANTHER)   │  └─────────────────────┘  │
+│  └─────────────┘  │ (Compara)   │  └─────────────────────┘  │
 │                   └─────────────┘                            │
 └─────────────────────────────┬───────────────────────────────┘
                               │
@@ -200,5 +200,5 @@ MIT License - see [LICENSE](LICENSE) file.
 ## Acknowledgments
 
 - AgBioData Consortium for database access
-- PANTHER for ortholog mappings
+- Ensembl Compara for ortholog data
 - Anthropic for the Model Context Protocol specification

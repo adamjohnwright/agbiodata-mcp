@@ -2,7 +2,8 @@
 Core models for AgBioData MCP.
 
 - Entity definitions (genes, variants, accessions, phenotypes)
-- Cross-database ID mapping (PANTHER, Gramene, etc.)
+- Cross-database ID mapping (load PANTHER/Gramene files or register mappings)
+- Ortholog lookup via Ensembl Compara (orthologs.py)
 """
 
 from .entities import Accession, Entity, Gene, Phenotype, Variant

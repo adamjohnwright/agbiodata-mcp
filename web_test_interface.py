@@ -360,7 +360,7 @@ HTML_TEMPLATE = """
             </div>
             <div class="tool-card">
                 <h4>find_orthologs</h4>
-                <p>Find orthologous genes across species via PANTHER</p>
+                <p>Find orthologous genes across species via Ensembl Compara</p>
             </div>
             <div class="tool-card">
                 <h4>search_germplasm</h4>
@@ -511,7 +511,7 @@ HTML_TEMPLATE = """
                 html += `
                     <div class="db-result-card">
                         <div class="db-result-header">
-                            <h3><span class="db-badge panther">PANTHER</span> Cross-Species Orthologs</h3>
+                            <h3><span class="db-badge panther">Ensembl Compara</span> Cross-Species Orthologs</h3>
                         </div>
                         <div class="db-result-content">
                             <p style="margin: 0 0 15px 0; color: #666;">This gene has orthologs in other species:</p>
