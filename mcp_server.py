@@ -312,6 +312,7 @@ class AgBioDataMCP:
         "cultivar", "cultivars", "variety", "varieties", "line", "lines",
         "accession", "accessions", "landrace", "landraces", "inbred", "elite",
         "germplasm", "population", "populations", "breeding", "winter", "spring",
+        "l", "bread", "common", "cultivated",  # the crop-only qualifiers
     }  # fmt: skip
     # Maize types; "sweet" is only safe for maize (sweet potato is Ipomoea).
     _MAIZE_TYPES = {"sweet", "dent", "flint", "field", "waxy"}
@@ -339,7 +340,7 @@ class AgBioDataMCP:
             }
         try:
             limit = max(1, min(int(limit), 100))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return {
                 "success": False,
                 "source": self.EVA_SOURCE,

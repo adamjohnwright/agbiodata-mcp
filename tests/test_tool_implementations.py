@@ -468,14 +468,16 @@ def test_variant_no_crop_fallback_for_other_organisms(query):
     assert result["success"] and result["studies"] == [] and "note" not in result
 
 
-@pytest.mark.parametrize("query", ["winter wheat", "wheat cultivars", "maize inbred lines"])
+@pytest.mark.parametrize(
+    "query", ["winter wheat", "wheat cultivars", "maize inbred lines", "Zea mays L. inbred lines"]
+)
 def test_variant_crop_fallback_for_same_crop(query):
     install("eva", FakeEVA([study(3, "Panel", "Triticum aestivum"), study(4, "Panel", "Zea mays")]))
     result = AgBioDataMCP().search_variant_studies(query)
     assert result["count"] == 1 and "note" in result
 
 
-@pytest.mark.parametrize("limit", [None, "x"])
+@pytest.mark.parametrize("limit", [None, "x", float("inf")])
 def test_variant_bad_limit_is_an_error(limit):
     install("eva", FakeEVA([study(1, "Panel", "Glycine max")]))
     result = AgBioDataMCP().search_variant_studies("soybean", limit=limit)
