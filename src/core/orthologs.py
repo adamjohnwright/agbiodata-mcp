@@ -114,9 +114,11 @@ def _find_orthologs(
     client: Any = None,
 ) -> Dict[str, Any]:
     """Implementation of :func:`find_orthologs` (without ``normalized_id``)."""
-    from src.adapters.ensembl_client import EnsemblError, get_ensembl_plants_client
+    from src.adapters.ensembl_client import EnsemblError
 
-    client = client or get_ensembl_plants_client()
+    from .upstream import shared_ensembl_client
+
+    client = client or shared_ensembl_client()
     gene_id = normalize_gene_id(gene_id)
     source_species = resolve_species_name(species) if species else infer_species(gene_id)
     target = resolve_species_name(target_species) if target_species else None

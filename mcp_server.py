@@ -30,6 +30,7 @@ import json
 import logging
 import os
 import sys
+import time
 from typing import Any, Dict, List, Optional
 
 import anyio
@@ -40,9 +41,8 @@ from mcp.server.stdio import stdio_server
 
 __version__ = "0.2.0"
 
-# Add source paths
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src', 'adapters'))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src', 'core'))
+# Make the `src` package importable when run as a script from any directory
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 # Set up logging to stderr (stdout is for MCP protocol)
 logging.basicConfig(
@@ -241,10 +241,9 @@ class AgBioDataMCP:
             ),
         }
         try:
-            from ensembl_client import get_ensembl_plants_client
+            from src.core.upstream import shared_ensembl_client
 
-            with get_ensembl_plants_client() as client:
-                gene = client.lookup_gene(normalized)
+            gene = shared_ensembl_client().lookup_gene(normalized)
             if not gene:
                 return not_found
             return {
@@ -296,10 +295,9 @@ class AgBioDataMCP:
     def search_variant_studies(self, species: str, limit: int = 10) -> Dict[str, Any]:
         """Search EVA for variant studies."""
         try:
-            from eva_client import get_eva_client
+            from src.core.upstream import shared_eva_client
 
             # Map common names to search terms
-            species_keywords = []
             species_lower = species.lower()
             if 'maize' in species_lower or 'corn' in species_lower or 'zea' in species_lower:
                 species_keywords = ['zea', 'maize']
@@ -312,27 +310,27 @@ class AgBioDataMCP:
             else:
                 species_keywords = [species_lower]
 
-            with get_eva_client() as client:
-                all_studies = client.get_all_studies()
+            # One cached download of the study list serves every call (spec 007)
+            all_studies = shared_eva_client().get_all_studies()
 
-                matching = []
-                for study in all_studies:
-                    study_species = (study.species or '').lower()
-                    study_name = (study.name or '').lower()
-                    if any(kw in study_species or kw in study_name for kw in species_keywords):
-                        matching.append({
-                            "study_id": study.id,
-                            "name": study.name,
-                            "species": study.species
-                        })
-                        if len(matching) >= limit:
-                            break
+            matching = []
+            for study in all_studies:
+                study_species = (study.species or '').lower()
+                study_name = (study.name or '').lower()
+                if any(kw in study_species or kw in study_name for kw in species_keywords):
+                    matching.append({
+                        "study_id": study.id,
+                        "name": study.name,
+                        "species": study.species
+                    })
+                    if len(matching) >= limit:
+                        break
 
-                return {
-                    "success": True,
-                    "count": len(matching),
-                    "studies": matching
-                }
+            return {
+                "success": True,
+                "count": len(matching),
+                "studies": matching
+            }
 
         except Exception as e:
             return {"success": False, "error": str(e)}
@@ -343,8 +341,18 @@ class AgBioDataMCP:
 
         return federated_search(self, query)
 
+    STATUS_TTL = 300  # seconds; status checks touch every upstream, so reuse them
+
     def get_database_status(self) -> Dict[str, Any]:
-        """Check connectivity to all databases."""
+        """Check connectivity to all databases (result cached for STATUS_TTL seconds)."""
+        cached = getattr(self, "_status_cache", None)
+        if cached and time.monotonic() - cached[0] < self.STATUS_TTL:
+            return cached[1]
+        result = self._check_databases()
+        self._status_cache = (time.monotonic(), result)
+        return result
+
+    def _check_databases(self) -> Dict[str, Any]:
         status = {}
 
         # EBI Search (gene search)
@@ -357,31 +365,31 @@ class AgBioDataMCP:
             else {"online": False, "error": probe["error"][:80]}
         )
 
-        # Ensembl Plants
+        # Ensembl Plants (species list is cached per process)
         try:
-            from ensembl_client import get_ensembl_plants_client
-            with get_ensembl_plants_client() as client:
-                species = client.get_available_plant_species()
-                status["ensembl_plants"] = {"online": True, "species": len(species)}
-        except Exception as e:
-            status["ensembl_plants"] = {"online": False, "error": str(e)[:50]}
+            from src.core.gene_search import plant_species
 
-        # EVA
-        try:
-            from eva_client import get_eva_client
-            with get_eva_client() as client:
-                studies = client.get_all_studies()
-                status["eva"] = {"online": True, "studies": len(studies)}
+            status["ensembl_plants"] = {"online": True, "species": len(plant_species())}
         except Exception as e:
-            status["eva"] = {"online": False, "error": str(e)[:50]}
+            status["ensembl_plants"] = {"online": False, "error": str(e)[:80]}
+
+        # EVA (study list is cached by the shared client)
+        try:
+            from src.core.upstream import shared_eva_client
+
+            studies = shared_eva_client().get_all_studies()
+            status["eva"] = {"online": True, "studies": len(studies)}
+        except Exception as e:
+            status["eva"] = {"online": False, "error": str(e)[:80]}
 
         # GRIN
         try:
-            from grin_client import get_grin_client
+            from src.adapters.grin_client import get_grin_client
+
             with get_grin_client() as client:
                 status["grin"] = {"online": client.ping(), "search_available": False}
         except Exception as e:
-            status["grin"] = {"online": False, "search_available": False, "error": str(e)[:50]}
+            status["grin"] = {"online": False, "search_available": False, "error": str(e)[:80]}
 
         return {"success": True, "databases": status}
 
