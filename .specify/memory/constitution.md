@@ -1,6 +1,7 @@
 <!--
 Sync Impact Report
-- Version change: template → 1.0.0 (initial ratification)
+- Version change: 1.0.0 → 1.0.1 (PATCH: workflow wording — PR-only merges)
+- Previous: template → 1.0.0 (initial ratification)
 - Principles added: I–VI (all new)
 - Sections added: Technical Constraints, Development Workflow, Governance
 - Templates requiring updates: none (plan/spec/tasks templates reference the
@@ -64,6 +65,8 @@ must work with any MCP client, not only Claude. Agent instructions live in
   implement, with artifacts in `specs/NNN-feature-name/`.
 - Small fixes (typos, one-line bugs, dependency bumps) may skip Spec Kit but
   still require passing tests.
+- All changes reach `main` through pull requests (branch protection enforces
+  this); required CI checks MUST pass before merge.
 - CI (GitHub Actions) MUST be green on `main`.
 
 ## Governance
@@ -75,4 +78,4 @@ Plans produced by `/speckit-plan` MUST include a Constitution Check against
 these principles; any violation must be justified in the plan's Complexity
 Tracking table.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-15
+**Version**: 1.0.1 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-16
