@@ -17,7 +17,7 @@ from collections import OrderedDict
 from threading import Lock
 from typing import Any, Dict, Optional, Sequence, Tuple
 
-from urllib3.exceptions import MaxRetryError, ReadTimeoutError
+from urllib3.exceptions import ReadTimeoutError
 from urllib3.util.retry import Retry
 
 
@@ -33,7 +33,9 @@ class PoliteRetry(Retry):
         self, method=None, url=None, response=None, error=None, _pool=None, _stacktrace=None
     ):
         if isinstance(error, ReadTimeoutError):
-            raise MaxRetryError(_pool, url, reason=error) from error
+            # Re-raise as-is so requests reports a ReadTimeout (a slow server),
+            # not a ConnectionError ("failed to connect").
+            raise error
         return super().increment(method, url, response, error, _pool, _stacktrace)
 
 

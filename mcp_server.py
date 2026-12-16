@@ -311,10 +311,18 @@ class AgBioDataMCP:
             return {"success": False, "source": self.EVA_SOURCE, "error": "species is empty"}
         limit = max(1, min(int(limit), 100))
 
-        # A crop named anywhere in the query (whole words) -> every name for that
-        # crop, including the scientific name EVA stores in speciesScientificName.
-        crop, _ = detect_crop(query)
-        terms = _CROP_WORDS[crop["ensembl"]] if crop else [query]
+        # A query naming a major crop (and nothing else but a qualifier like
+        # "bread" or the authority "L.") -> every name for that crop, including
+        # the scientific name EVA stores. Anything else, e.g. a related species
+        # ("Glycine soja", "sweet potato"), is matched literally.
+        crop, rest = detect_crop(query)
+        crop_only = crop and set(rest.split()) <= {"l", "bread", "common", "cultivated"}
+        # Bare genus words ("glycine") would also match related species.
+        terms = (
+            [w for w in _CROP_WORDS[crop["ensembl"]] if w != crop["genus"].lower()]
+            if crop_only
+            else [query]
+        )
         pattern = re.compile(r"\b(" + "|".join(map(re.escape, terms)) + r")\b", re.I)
 
         try:
@@ -337,7 +345,9 @@ class AgBioDataMCP:
 
         matching = []
         for study in all_studies:
-            if pattern.search(study.species or "") or pattern.search(study.name or ""):
+            # Match the recorded species; use the study name only when EVA has
+            # no species (names mention other organisms, e.g. "sweet potato").
+            if pattern.search(study.species or study.name or ""):
                 matching.append(
                     {"study_id": study.id, "name": study.name, "species": study.species}
                 )

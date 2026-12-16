@@ -122,6 +122,11 @@ class FakeEVA:
         ("maize (Zea mays)", ["PRJEB1", "PRJEB2"]),
         ("bread wheat", ["PRJEB4"]),
         ("oryza_sativa", []),
+        # Re-review finding C: related species are matched literally, and the
+        # crop's own query doesn't pull them in via the bare genus.
+        ("Glycine soja", ["PRJEB10"]),
+        ("sweet potato", []),  # EVA has it as Ipomoea batatas; never potato studies
+        ("soybean", ["PRJEB3"]),
     ],
 )
 def test_variant_studies_keyword_matching(species, expected):
@@ -130,7 +135,7 @@ def test_variant_studies_keyword_matching(species, expected):
         FakeEVA(
             [
                 study(1, "Maize diversity", "Zea mays"),
-                study(2, "Zea landraces", None),
+                study(2, "Maize landraces", None),
                 study(3, "Soybean panel", "Glycine max"),
                 study(4, "SNP panel", "Triticum aestivum"),
                 study(5, "Pig genomes", "Sus scrofa"),
@@ -138,6 +143,8 @@ def test_variant_studies_keyword_matching(species, expected):
                 study(7, "Fruit size QTL", "Solanum lycopersicum"),
                 study(8, "Tuber panel", "Solanum tuberosum"),
                 study(9, "Buckwheat SNPs", "Fagopyrum esculentum"),
+                study(10, "Wild soybean panel", "Glycine soja"),
+                study(11, "Sweet potato diversity", "Ipomoea batatas"),
             ]
         ),
     )
@@ -352,7 +359,7 @@ def test_retry_policy_behaviour():
     from src.adapters._http_policy import polite_retry
 
     retry = polite_retry()
-    with pytest.raises(MaxRetryError):
+    with pytest.raises(ReadTimeoutError):  # re-raised as-is: surfaces as ReadTimeout
         retry.increment("GET", "/x", error=ReadTimeoutError(None, "/x", "timed out"))
     after_drop = retry.increment("GET", "/x", error=ProtocolError("Connection aborted."))
     with pytest.raises(MaxRetryError):

@@ -28,3 +28,19 @@ def _block_network(request, monkeypatch):
     monkeypatch.setattr(socket.socket, "connect_ex", _blocked)
     monkeypatch.setattr(socket, "create_connection", _blocked)
     monkeypatch.setattr(socket, "getaddrinfo", _blocked)
+
+
+@pytest.fixture(autouse=True)
+def _reset_upstream_state():
+    """Shared clients, host cooldowns and the cached species list are
+    process-wide; reset them so no test sees another test's state."""
+    from src.core import gene_search, upstream
+
+    def reset():
+        upstream.reset_shared()
+        gene_search._species_cache = None
+        gene_search._species_failed_at = 0.0
+
+    reset()
+    yield
+    reset()
