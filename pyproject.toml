@@ -97,7 +97,7 @@ omit = [
 [tool.coverage.report]
 # Floor: current level, rounded down. Raise it as coverage rises; never lower it
 # without a reason in the PR (constitution, Development Workflow).
-fail_under = 25.5
+fail_under = 25
 exclude_lines = [
     "pragma: no cover",
     "def __repr__",

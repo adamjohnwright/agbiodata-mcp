@@ -301,15 +301,20 @@ class AgBioDataMCP:
         """List EVA studies whose species or name matches ``species`` (whole words)."""
         import re
 
-        from src.core.federated import _CROP_WORDS
+        from src.core.federated import _CROP_WORDS, detect_crop
 
-        query = " ".join((species or "").lower().split())
+        # "zea_mays", "Zea mays L.", "maize (Zea mays)" -> "zea mays l maize zea mays"
+        query = " ".join(
+            re.sub(r"[^a-z0-9 ]", " ", (species or "").lower().replace("_", " ")).split()
+        )
         if not query:
             return {"success": False, "source": self.EVA_SOURCE, "error": "species is empty"}
+        limit = max(1, min(int(limit), 100))
 
-        # Common crop names -> every name for that crop, including the
-        # scientific name EVA stores in speciesScientificName.
-        terms = next((words for words in _CROP_WORDS.values() if query in words), [query])
+        # A crop named anywhere in the query (whole words) -> every name for that
+        # crop, including the scientific name EVA stores in speciesScientificName.
+        crop, _ = detect_crop(query)
+        terms = _CROP_WORDS[crop["ensembl"]] if crop else [query]
         pattern = re.compile(r"\b(" + "|".join(map(re.escape, terms)) + r")\b", re.I)
 
         try:

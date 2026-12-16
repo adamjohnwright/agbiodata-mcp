@@ -116,6 +116,12 @@ class FakeEVA:
         ("barley", ["PRJEB6"]),
         ("tomato", ["PRJEB7"]),
         ("potato", ["PRJEB8"]),
+        # PR review finding 1: spellings other tools produce must still match.
+        ("zea_mays", ["PRJEB1", "PRJEB2"]),
+        ("Zea mays L.", ["PRJEB1", "PRJEB2"]),
+        ("maize (Zea mays)", ["PRJEB1", "PRJEB2"]),
+        ("bread wheat", ["PRJEB4"]),
+        ("oryza_sativa", []),
     ],
 )
 def test_variant_studies_keyword_matching(species, expected):
@@ -126,7 +132,7 @@ def test_variant_studies_keyword_matching(species, expected):
                 study(1, "Maize diversity", "Zea mays"),
                 study(2, "Zea landraces", None),
                 study(3, "Soybean panel", "Glycine max"),
-                study(4, "Bread wheat SNPs", "Triticum aestivum"),
+                study(4, "SNP panel", "Triticum aestivum"),
                 study(5, "Pig genomes", "Sus scrofa"),
                 study(6, "PRJ diversity panel", "Hordeum vulgare"),
                 study(7, "Fruit size QTL", "Solanum lycopersicum"),
@@ -145,6 +151,12 @@ def test_variant_studies_limit():
     install("eva", FakeEVA([study(i, "maize", "Zea mays") for i in range(20)]))
     result = AgBioDataMCP().search_variant_studies("maize", limit=3)
     assert result["count"] == 3
+
+
+@pytest.mark.parametrize("limit,expected", [(0, 1), (-3, 1), (500, 20)])
+def test_variant_studies_limit_clamped(limit, expected):
+    install("eva", FakeEVA([study(i, "maize", "Zea mays") for i in range(20)]))
+    assert AgBioDataMCP().search_variant_studies("maize", limit=limit)["count"] == expected
 
 
 def test_variant_studies_error_reported():
@@ -332,13 +344,22 @@ def test_unbalanced_quote_is_dropped():
     assert _sanitise('"heat shock" protein') == '"heat shock" protein'
 
 
-def test_retry_policy_does_not_retry_read_timeouts_or_post():
-    """Review finding 2."""
+def test_retry_policy_behaviour():
+    """Review finding 2 / PR finding 3: read timeouts never retried; dropped
+    connections and 502/504 retried once; POST never retried."""
+    from urllib3.exceptions import MaxRetryError, ProtocolError, ReadTimeoutError
+
     from src.adapters._http_policy import polite_retry
 
     retry = polite_retry()
-    assert retry.read == 0
-    assert "POST" not in retry.allowed_methods
+    with pytest.raises(MaxRetryError):
+        retry.increment("GET", "/x", error=ReadTimeoutError(None, "/x", "timed out"))
+    after_drop = retry.increment("GET", "/x", error=ProtocolError("Connection aborted."))
+    with pytest.raises(MaxRetryError):
+        after_drop.increment("GET", "/x", error=ProtocolError("again"))
+    assert retry.is_retry("GET", 502) and retry.is_retry("GET", 504)
+    assert not retry.is_retry("GET", 503) and not retry.is_retry("GET", 429)
+    assert not retry.is_retry("POST", 502)
 
 
 def test_every_integer_limit_is_bounded():
@@ -360,3 +381,33 @@ def test_server_does_not_import_stdout_logging():
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "False"
+
+
+def test_find_orthologs_resolves_each_species_once_and_outage_is_negative_cached(monkeypatch):
+    """PR finding 2: no request storm for the species list during an outage."""
+    from src.core import gene_search
+
+    calls = []
+
+    class DownEnsembl(FakeEnsembl):
+        def get_species_list(self, division):
+            calls.append(division)
+            raise RuntimeError("Ensembl down")
+
+        def get_homology(self, *a, **k):
+            return []
+
+    monkeypatch.setattr(gene_search, "_species_cache", None)
+    monkeypatch.setattr(gene_search, "_species_failed_at", 0.0)
+    install("ensembl", DownEnsembl())
+    app = AgBioDataMCP()
+    app.find_orthologs("AT1G65480", species="arabidopsis", target_species="rice")
+    app.find_orthologs("AT1G65480", species="arabidopsis", target_species="rice")
+    assert len(calls) == 1
+
+
+def test_invalid_gene_id_handles_non_strings():
+    from src.core.orthologs import invalid_gene_id
+
+    assert invalid_gene_id(None)
+    assert invalid_gene_id(" AT1G65480 ") is None

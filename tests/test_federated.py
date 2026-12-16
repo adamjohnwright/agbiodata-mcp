@@ -138,3 +138,25 @@ def test_one_failing_source_is_isolated():
     assert "exploded" in result["databases"]["grin"]["error"]
     assert result["databases"]["genes"]["success"] is True
     assert result["databases"]["eva"]["success"] is True
+
+
+def test_unavailable_sources_are_not_failures():
+    """PR finding 4: germplasm is 'unavailable', not an outage."""
+
+    class App(RecordingApp):
+        def search_germplasm(self, *a, **k):
+            return {"success": False, "available": False, "error": "unavailable"}
+
+    result = federated_search(App(), "drought maize")
+    assert "grin" in result["sources_unavailable"]
+    assert "grin" not in result["sources_failed"]
+    assert result["success"] is True
+
+
+def test_all_sources_failing_sets_success_false():
+    class App(RecordingApp):
+        def _record(self, name, **kwargs):
+            raise RuntimeError("down")
+
+    result = federated_search(App(), "drought maize")
+    assert result["success"] is False and result["sources_failed"]

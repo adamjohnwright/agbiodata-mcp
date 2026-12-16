@@ -123,9 +123,19 @@ def federated_search(app: Any, query: str) -> Dict[str, Any]:
             target = target[part]
         target[key[-1]] = value
 
-    # Constitution IV: say which sources answered and which failed.
-    results["sources_queried"] = [key[-1] for key in outputs]
-    results["sources_failed"] = [
-        key[-1] for key, value in outputs.items() if not value.get("success", False)
+    # Constitution IV: say which sources answered, which failed, and which are
+    # known to be unavailable (e.g. germplasm search) rather than failing.
+    unavailable = [k[-1] for k, v in outputs.items() if v.get("available") is False]
+    failed = [
+        k[-1]
+        for k, v in outputs.items()
+        if not v.get("success", False) and v.get("available") is not False
     ]
+    results["sources_queried"] = [key[-1] for key in outputs]
+    results["sources_failed"] = failed
+    results["sources_unavailable"] = unavailable
+    answered = len(outputs) - len(failed) - len(unavailable)
+    if outputs and answered == 0:
+        results["success"] = False
+        results["error"] = "No source returned results; see sources_failed."
     return results

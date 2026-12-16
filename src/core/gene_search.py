@@ -6,6 +6,7 @@ Used by the ``search_genes`` and ``list_organisms`` MCP tools.
 """
 
 import re
+import time
 from typing import Any, Dict, List, Optional
 
 import requests
@@ -22,15 +23,27 @@ _SOURCE_SUFFIX = re.compile(r"\s*\[Source:[^\]]*\]\s*$")
 _ABBREV = re.compile(r"^([a-z])\.\s*([a-z]+)$")
 
 _species_cache: Optional[List[Dict[str, Any]]] = None
+_species_failed_at: float = 0.0
+SPECIES_RETRY_AFTER = 60.0  # seconds before retrying a failed species-list fetch
 
 
 def plant_species() -> List[Dict[str, Any]]:
-    """All Ensembl Plants genomes (cached per process)."""
-    global _species_cache
+    """All Ensembl Plants genomes (cached per process).
+
+    A failed fetch is remembered for SPECIES_RETRY_AFTER seconds so an outage
+    doesn't turn every call into another large ``info/species`` request.
+    """
+    global _species_cache, _species_failed_at
     if _species_cache is None:
+        if time.monotonic() - _species_failed_at < SPECIES_RETRY_AFTER and _species_failed_at:
+            raise RuntimeError("Ensembl species list unavailable (recent fetch failed)")
         from .upstream import shared_ensembl_client
 
-        _species_cache = shared_ensembl_client().get_species_list("EnsemblPlants")
+        try:
+            _species_cache = shared_ensembl_client().get_species_list("EnsemblPlants")
+        except Exception:
+            _species_failed_at = time.monotonic()
+            raise
     return _species_cache
 
 

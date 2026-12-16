@@ -51,7 +51,8 @@ _VALID_SPECIES = re.compile(r"^[a-z0-9_]{1,100}$")
 
 def invalid_gene_id(gene_id: str) -> Optional[str]:
     """An error message if ``gene_id`` can't be a gene ID, else None."""
-    if not _VALID_GENE_ID.match(gene_id.strip()) or ".." in gene_id:
+    candidate = gene_id.strip() if isinstance(gene_id, str) else ""
+    if not _VALID_GENE_ID.match(candidate) or ".." in candidate:
         return (
             f"Invalid gene ID {gene_id!r}: use an Ensembl Plants gene ID such as "
             "AT1G65480 (letters, digits, '.', '_', ':' and '-' only)."
@@ -153,8 +154,12 @@ def _find_orthologs(
     if bad_id:
         return {"success": False, "query_gene": gene_id, "source": SOURCE, "error": bad_id}
     gene_id = normalize_gene_id(gene_id)
+    resolved: Dict[str, Optional[str]] = {}
     for label, name in (("species", species), ("target_species", target_species)):
-        if name and resolve_species(name) is None:
+        if not name:
+            continue
+        resolved[label] = resolve_species(name)  # one resolution per name
+        if resolved[label] is None:
             return {
                 "success": False,
                 "query_gene": gene_id,
@@ -165,8 +170,8 @@ def _find_orthologs(
                 ),
             }
     client = client or shared_ensembl_client()
-    source_species = resolve_species(species) if species else infer_species(gene_id)
-    target = resolve_species(target_species) if target_species else None
+    source_species = resolved["species"] if species else infer_species(gene_id)
+    target = resolved.get("target_species")
 
     try:
         homologies = client.get_homology(
