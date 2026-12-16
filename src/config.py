@@ -211,6 +211,7 @@ class Config:
             "soybase": DatabaseConfig(
                 name="SoyBase (GlycineMine)",
                 base_url="https://mines.legumeinfo.org/glycinemine",
+                enabled=False,  # Blocked by Cloudflare (spec 009)
                 rate_limit=self.intermine_rate_limit,
                 timeout=self.default_timeout,
                 max_retries=self.default_max_retries,
