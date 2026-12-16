@@ -14,6 +14,7 @@ SOURCE = "UniProtKB"
 SEARCH_URL = "https://rest.uniprot.org/uniprotkb/search"
 ENTRY_URL = "https://www.uniprot.org/uniprotkb/{}/entry"
 SEARCH_SIZE = 25  # room to drop unverified hits without a second request
+PLANT_TAXON = 33090  # Viridiplantae: keeps fungal/animal entries out of the search
 MAX_LIMIT = 20
 FIELDS = ",".join(
     [
@@ -37,71 +38,87 @@ _GO_ASPECTS = {"F": "molecular_function", "P": "biological_process", "C": "cellu
 _GENE_XREF_DBS = {"EnsemblPlants", "Gramene"}
 
 
-def _values(items: Optional[List[Dict[str, Any]]]) -> List[str]:
-    return [i["value"] for i in items or [] if isinstance(i, dict) and i.get("value")]
+def _values(items: Any) -> List[str]:
+    if not isinstance(items, list):
+        return []
+    return [i["value"] for i in items if isinstance(i, dict) and isinstance(i.get("value"), str)]
+
+
+def _dicts(items: Any) -> List[Dict[str, Any]]:
+    return [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
 
 
 def _gene_ids(entry: Dict[str, Any]) -> List[str]:
-    """Every gene identifier UniProt records for the entry."""
+    """Gene identifiers UniProt records for the entry: locus and ORF names and
+    Ensembl Plants/Gramene gene IDs. Gene names and synonyms are left out: they
+    are symbols ("PHYB") shared by many genes and species."""
     ids: List[str] = []
-    for gene in entry.get("genes") or []:
-        if gene.get("geneName", {}).get("value"):
-            ids.append(gene["geneName"]["value"])
-        for key in ("synonyms", "orderedLocusNames", "orfNames"):
+    for gene in _dicts(entry.get("genes")):
+        for key in ("orderedLocusNames", "orfNames"):
             ids.extend(_values(gene.get(key)))
-    for xref in entry.get("uniProtKBCrossReferences") or []:
+    for xref in _dicts(entry.get("uniProtKBCrossReferences")):
         if xref.get("database") in _GENE_XREF_DBS:
             ids.extend(
                 p["value"]
-                for p in xref.get("properties") or []
-                if p.get("key") == "GeneId" and p.get("value")
+                for p in _dicts(xref.get("properties"))
+                if p.get("key") == "GeneId" and isinstance(p.get("value"), str)
             )
     return ids
 
 
 def _protein_name(entry: Dict[str, Any]) -> Optional[str]:
-    desc = entry.get("proteinDescription") or {}
-    name = desc.get("recommendedName") or next(iter(desc.get("submissionNames") or []), {})
-    return (name.get("fullName") or {}).get("value")
+    desc = _dict(entry.get("proteinDescription"))
+    name = _dict(desc.get("recommendedName")) or next(iter(_dicts(desc.get("submissionNames"))), {})
+    value = _dict(name.get("fullName")).get("value")
+    return value if isinstance(value, str) else None
+
+
+def _dict(value: Any) -> Dict[str, Any]:
+    return value if isinstance(value, dict) else {}
 
 
 def _shape(entry: Dict[str, Any]) -> Dict[str, Any]:
     accession = entry.get("primaryAccession")
     go: Dict[str, List[Dict[str, str]]] = {aspect: [] for aspect in _GO_ASPECTS.values()}
-    for xref in entry.get("uniProtKBCrossReferences") or []:
+    for xref in _dicts(entry.get("uniProtKBCrossReferences")):
         if xref.get("database") != "GO":
             continue
-        props = {p.get("key"): p.get("value") for p in xref.get("properties") or []}
-        aspect, _, term = (props.get("GoTerm") or "").partition(":")
+        props = {p.get("key"): p.get("value") for p in _dicts(xref.get("properties"))}
+        go_term = props.get("GoTerm")
+        aspect, _, term = (go_term if isinstance(go_term, str) else "").partition(":")
         if aspect in _GO_ASPECTS and term:
             go[_GO_ASPECTS[aspect]].append(
                 {"id": xref.get("id"), "term": term, "evidence": props.get("GoEvidenceType")}
             )
-    organism = entry.get("organism") or {}
+    organism = _dict(entry.get("organism"))
     gene_names = [
         g["geneName"]["value"]
-        for g in entry.get("genes") or []
-        if g.get("geneName", {}).get("value")
+        for g in _dicts(entry.get("genes"))
+        if isinstance(_dict(g.get("geneName")).get("value"), str)
     ]
+    entry_type = entry.get("entryType")
+    score = entry.get("annotationScore")
     return {
         "accession": accession,
         "entry_name": entry.get("uniProtkbId"),
         # Swiss-Prot only when UniProt says so; missing/odd types count as unreviewed.
-        "reviewed": "reviewed (swiss-prot)" in (entry.get("entryType") or "").lower(),
+        "reviewed": isinstance(entry_type, str) and "reviewed (swiss-prot)" in entry_type.lower(),
         "protein_name": _protein_name(entry),
         "gene_names": gene_names,
         "organism": organism.get("scientificName"),
         "taxon_id": organism.get("taxonId"),
         "function": [
             text
-            for c in entry.get("comments") or []
+            for c in _dicts(entry.get("comments"))
             if c.get("commentType") == "FUNCTION"
             for text in _values(c.get("texts"))
         ],
         "go_terms": go,
-        "keywords": [k["name"] for k in entry.get("keywords") or [] if k.get("name")],
-        "annotation_score": entry.get("annotationScore"),
-        "length": (entry.get("sequence") or {}).get("length"),
+        "keywords": [
+            k["name"] for k in _dicts(entry.get("keywords")) if isinstance(k.get("name"), str)
+        ],
+        "annotation_score": score if isinstance(score, (int, float)) else None,
+        "length": _dict(entry.get("sequence")).get("length"),
         "url": ENTRY_URL.format(accession),
     }
 
@@ -123,7 +140,8 @@ def get_protein_function(gene_id: str, limit: int = 5) -> Dict[str, Any]:
     normalized = normalize_gene_id(gene_id)
     wanted = {gene_id.upper(), normalized.upper()}
     params = {
-        "query": f'"{normalized}"',  # quoted: ':' and '-' are query syntax
+        # Quoted: ':' and '-' are query syntax. Plants only.
+        "query": f'"{normalized}" AND taxonomy_id:{PLANT_TAXON}',
         "fields": FIELDS,
         "format": "json",
         "size": SEARCH_SIZE,
@@ -136,10 +154,14 @@ def get_protein_function(gene_id: str, limit: int = 5) -> Dict[str, Any]:
     if not isinstance(hits, list):
         return {"success": False, "source": SOURCE, "error": "Unexpected UniProt response"}
 
-    matched = [
-        e for e in hits if isinstance(e, dict) and wanted & {i.upper() for i in _gene_ids(e)}
-    ]
-    proteins = [_shape(e) for e in matched]
+    proteins = []
+    skipped = 0
+    for hit in hits:
+        try:
+            if isinstance(hit, dict) and wanted & {i.upper() for i in _gene_ids(hit)}:
+                proteins.append(_shape(hit))
+        except Exception:  # one malformed entry must not lose the others
+            skipped += 1
     proteins.sort(key=lambda p: (not p["reviewed"], -(p["annotation_score"] or 0)))
 
     result: Dict[str, Any] = {"success": True, "source": SOURCE, "gene_id": gene_id}
@@ -148,14 +170,20 @@ def get_protein_function(gene_id: str, limit: int = 5) -> Dict[str, Any]:
     result.update(
         {
             "count": len(proteins[:limit]),
-            "total_linked": len(proteins),
+            "linked_entries_found": len(proteins),
             "proteins": proteins[:limit],
         }
     )
+    if len(hits) >= SEARCH_SIZE:
+        # Only the first page of search hits was checked.
+        result["search_truncated"] = True
+    if skipped:
+        result["skipped_malformed"] = skipped
     if not proteins:
         result["message"] = (
-            f"No UniProtKB entry is linked to gene {normalized}. "
-            "Check the ID with lookup_gene, or use search_genes to find one."
+            f"No UniProtKB plant entry is linked to gene ID {normalized}. This tool needs a "
+            "gene ID (e.g. AT1G01010, GLYMA_06G202300), not a gene symbol or a transcript ID "
+            "(AT1G01010.1); search_genes finds gene IDs, lookup_gene checks one."
         )
         if hits:
             result["unlinked_hits"] = len(hits)

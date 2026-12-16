@@ -29,3 +29,9 @@ def test_linked_entries(gene_id, accession):
 def test_unknown_gene():
     result = get_protein_function("AT9G99999")
     assert result["success"] is True and result["count"] == 0
+
+
+def test_gene_symbol_is_not_treated_as_a_gene_id():
+    # Review finding: a symbol matched proteins from many species, incl. fungi.
+    result = get_protein_function("PHYB")
+    assert result["success"] is True and result["count"] == 0

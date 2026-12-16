@@ -103,7 +103,7 @@ class AgBioDataMCP:
             },
             {
                 "name": "get_protein_function",
-                "description": "Get what a plant gene's protein does, from UniProtKB: protein name, curated function text, GO terms (molecular function, biological process, cellular component), keywords and a link to each entry. Only entries UniProt links to the gene ID are returned; reviewed (Swiss-Prot) entries come first. Many crop genes have only unreviewed (TrEMBL) entries with little annotation.",
+                "description": "Get what a plant gene's protein does, from UniProtKB: protein name, curated function text, GO terms (molecular function, biological process, cellular component), keywords and a link to each entry. Needs a gene ID, not a gene symbol (use search_genes to find one) or a transcript ID. Only plant entries that UniProt links to that gene ID (locus name or Ensembl Plants gene ID) are returned; reviewed (Swiss-Prot) entries come first. Many crop genes have only unreviewed (TrEMBL) entries with little annotation.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {

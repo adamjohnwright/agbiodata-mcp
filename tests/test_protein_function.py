@@ -99,7 +99,7 @@ def test_returns_only_entries_linked_to_the_gene():
     result = pf.get_protein_function("GLYMA_06G202300")
     assert result["success"] is True
     assert [p["accession"] for p in result["proteins"]] == ["A1"]
-    assert result["count"] == result["total_linked"] == 1
+    assert result["count"] == result["linked_entries_found"] == 1
 
 
 def test_shapes_entry():
@@ -130,9 +130,20 @@ def test_shapes_entry():
     }
 
 
-def test_matches_gene_name_case_insensitively():
-    install(FakeFetcher({"results": [entry("Q1", name="NAC001")]}))
-    assert pf.get_protein_function("nac001")["count"] == 1
+def test_matches_locus_name_case_insensitively():
+    install(FakeFetcher({"results": [entry("Q1", locus="At1g01010")]}))
+    assert pf.get_protein_function("AT1G01010")["count"] == 1
+
+
+def test_gene_symbols_and_synonyms_never_match():
+    # Review finding: "PHYB" returned proteins from 9 species incl. fungi.
+    symbol = entry("P1", name="PHYB")
+    synonym = entry("P2", locus="At2g18790")
+    synonym["genes"][0]["synonyms"] = [{"value": "PHYB"}, {"value": "OUT OF PHASE 1"}]
+    install(FakeFetcher({"results": [symbol, synonym]}))
+    result = pf.get_protein_function("PHYB")
+    assert result["success"] is True and result["count"] == 0
+    assert "not a gene symbol" in result["message"]
 
 
 def test_reviewed_first_then_annotation_score_and_limit():
@@ -149,7 +160,7 @@ def test_reviewed_first_then_annotation_score_and_limit():
     )
     result = pf.get_protein_function("G1", limit=2)
     assert [p["accession"] for p in result["proteins"]] == ["R1", "U2"]
-    assert result["count"] == 2 and result["total_linked"] == 3
+    assert result["count"] == 2 and result["linked_entries_found"] == 3
 
 
 def test_soybean_dotted_id_is_normalised_and_quoted():
@@ -158,7 +169,7 @@ def test_soybean_dotted_id_is_normalised_and_quoted():
     assert result["normalized_id"] == "GLYMA_06G202300" and result["count"] == 1
     ((url, params),) = fetcher.calls
     assert url == pf.SEARCH_URL
-    assert params["query"] == '"GLYMA_06G202300"'
+    assert params["query"] == '"GLYMA_06G202300" AND taxonomy_id:33090'
     assert params["size"] == pf.SEARCH_SIZE and "fields" in params
 
 
@@ -166,7 +177,7 @@ def test_no_linked_entry_is_not_an_error():
     install(FakeFetcher({"results": [entry("C3", mention=True)]}))
     result = pf.get_protein_function("GLYMA_99G999999")
     assert result["success"] is True and result["count"] == 0
-    assert "No UniProtKB entry" in result["message"] and result["unlinked_hits"] == 1
+    assert "No UniProtKB plant entry" in result["message"] and result["unlinked_hits"] == 1
 
 
 def test_empty_results():
@@ -222,7 +233,7 @@ def test_odd_entries_do_not_crash():
                 "results": [
                     None,
                     "x",
-                    {"primaryAccession": "M1", "genes": [{"geneName": {"value": "G1"}}]},
+                    {"primaryAccession": "M1", "genes": [{"orderedLocusNames": [{"value": "G1"}]}]},
                 ]
             }
         )
@@ -249,3 +260,48 @@ def test_shared_fetcher_is_polite():
     assert fetcher is upstream.uniprot_fetcher()
     assert fetcher.cache is not None and fetcher.cache.ttl == upstream.UNIPROT_CACHE_TTL
     assert fetcher.session.headers["User-Agent"] == upstream.USER_AGENT
+
+
+def test_malformed_parts_do_not_lose_other_entries():
+    odd = entry("M1", gene_id="G1")
+    odd.update(
+        organism="Glycine max",
+        annotationScore="5",
+        comments=["x", {"commentType": "FUNCTION", "texts": "nope"}],
+        keywords=[None, {"name": 3}],
+        proteinDescription="x",
+        genes=["x", {"geneName": "PHYB", "synonyms": [{"value": 7}]}],
+    )
+    odd["uniProtKBCrossReferences"] += [
+        "x",
+        {"database": "GO", "properties": ["x", {"key": "GoTerm", "value": None}]},
+    ]
+    install(FakeFetcher({"results": [odd, entry("OK", gene_id="G1", reviewed=True)]}))
+    result = pf.get_protein_function("G1")
+    assert [p["accession"] for p in result["proteins"]] == ["OK", "M1"]
+    m1 = result["proteins"][1]
+    assert m1["organism"] is None and m1["annotation_score"] is None
+    assert m1["protein_name"] is None and m1["keywords"] == []
+
+
+def test_entry_that_raises_is_skipped_and_counted(monkeypatch):
+    real = pf._shape
+
+    def shape(e):
+        if e["primaryAccession"] == "BAD":
+            raise KeyError("boom")
+        return real(e)
+
+    monkeypatch.setattr(pf, "_shape", shape)
+    install(FakeFetcher({"results": [entry("BAD", gene_id="G1"), entry("OK", gene_id="G1")]}))
+    result = pf.get_protein_function("G1")
+    assert result["count"] == 1 and result["skipped_malformed"] == 1
+
+
+def test_full_first_page_is_flagged_truncated():
+    hits = [entry(f"A{i}", gene_id="OTHER") for i in range(pf.SEARCH_SIZE)]
+    install(FakeFetcher({"results": hits}))
+    result = pf.get_protein_function("G1")
+    assert result["search_truncated"] is True and result["count"] == 0
+    install(FakeFetcher({"results": hits[:3]}))
+    assert "search_truncated" not in pf.get_protein_function("G2")
