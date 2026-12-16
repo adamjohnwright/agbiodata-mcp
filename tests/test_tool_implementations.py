@@ -106,7 +106,7 @@ class FakeEVA:
 @pytest.mark.parametrize(
     "species,expected",
     [
-        ("corn", ["PRJEB1", "PRJEB2"]),
+        ("corn", ["PRJEB1", "PRJEB2", "PRJEB12"]),
         ("Glycine max", ["PRJEB3"]),
         ("wheat", ["PRJEB4"]),
         ("rice", []),
@@ -117,9 +117,9 @@ class FakeEVA:
         ("tomato", ["PRJEB7"]),
         ("potato", ["PRJEB8"]),
         # PR review finding 1: spellings other tools produce must still match.
-        ("zea_mays", ["PRJEB1", "PRJEB2"]),
-        ("Zea mays L.", ["PRJEB1", "PRJEB2"]),
-        ("maize (Zea mays)", ["PRJEB1", "PRJEB2"]),
+        ("zea_mays", ["PRJEB1", "PRJEB2", "PRJEB12"]),
+        ("Zea mays L.", ["PRJEB1", "PRJEB2", "PRJEB12"]),
+        ("maize (Zea mays)", ["PRJEB1", "PRJEB2", "PRJEB12"]),
         ("bread wheat", ["PRJEB4"]),
         ("oryza_sativa", []),
         # Re-review finding C: related species are matched literally, and the
@@ -127,6 +127,11 @@ class FakeEVA:
         ("Glycine soja", ["PRJEB10"]),
         ("sweet potato", []),  # EVA has it as Ipomoea batatas; never potato studies
         ("soybean", ["PRJEB3"]),
+        # Final-pass finding: punctuation in stored species; crop + extra words.
+        ("Zea mays subsp. mays", ["PRJEB12"]),
+        ("soybean cultivars", ["PRJEB3"]),
+        ("sweet corn", ["PRJEB1", "PRJEB2", "PRJEB12"]),
+        ("wild soybean", []),  # Glycine soja, not soybean: no crop fallback
     ],
 )
 def test_variant_studies_keyword_matching(species, expected):
@@ -145,6 +150,7 @@ def test_variant_studies_keyword_matching(species, expected):
                 study(9, "Buckwheat SNPs", "Fagopyrum esculentum"),
                 study(10, "Wild soybean panel", "Glycine soja"),
                 study(11, "Sweet potato diversity", "Ipomoea batatas"),
+                study(12, "Inbred lines", "Zea mays subsp. mays"),
             ]
         ),
     )
@@ -418,3 +424,9 @@ def test_invalid_gene_id_handles_non_strings():
 
     assert invalid_gene_id(None)
     assert invalid_gene_id(" AT1G65480 ") is None
+
+
+def test_variant_fallback_to_crop_is_flagged():
+    install("eva", FakeEVA([study(1, "Panel", "Glycine max")]))
+    result = AgBioDataMCP().search_variant_studies("soybean cultivars")
+    assert result["count"] == 1 and "note" in result

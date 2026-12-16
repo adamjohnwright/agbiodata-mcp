@@ -297,33 +297,53 @@ class AgBioDataMCP:
 
     EVA_SOURCE = "EVA (European Variation Archive)"
 
+    @staticmethod
+    def _norm_species(text: Optional[str]) -> str:
+        """Lower-case, '_'/punctuation -> spaces: "Zea mays subsp. mays" -> "zea mays subsp mays"."""
+        import re
+
+        return " ".join(re.sub(r"[^a-z0-9 ]", " ", (text or "").lower().replace("_", " ")).split())
+
+    # Words before a crop name usually name another species ("sweet potato",
+    # "wild soybean"); these are the exceptions that are the same species.
+    _SAME_SPECIES_PREFIXES = {"sweet", "dent", "flint", "field", "waxy"}
+
+    @classmethod
+    def _same_species_phrase(cls, query: str, crop: Dict[str, Any]) -> bool:
+        """True unless a word before the crop name may make it another species."""
+        import re
+
+        from src.core.federated import _CROP_WORDS
+
+        words = sorted(_CROP_WORDS[crop["ensembl"]], key=len, reverse=True)
+        m = re.search(r"\b(" + "|".join(map(re.escape, words)) + r")\b", query)
+        prefix = set(query[: m.start()].split()) if m else set()
+        # "sweet" is a maize type but sweet potato is Ipomoea, so only for maize.
+        allowed = cls._SAME_SPECIES_PREFIXES if crop["ensembl"] == "zea_mays" else set()
+        return prefix <= allowed
+
     def search_variant_studies(self, species: str, limit: int = 10) -> Dict[str, Any]:
-        """List EVA studies whose species or name matches ``species`` (whole words)."""
+        """List EVA studies whose species (or, if none, name) matches ``species``."""
         import re
 
         from src.core.federated import _CROP_WORDS, detect_crop
 
-        # "zea_mays", "Zea mays L.", "maize (Zea mays)" -> "zea mays l maize zea mays"
-        query = " ".join(
-            re.sub(r"[^a-z0-9 ]", " ", (species or "").lower().replace("_", " ")).split()
-        )
+        query = self._norm_species(species)
         if not query:
             return {"success": False, "source": self.EVA_SOURCE, "error": "species is empty"}
         limit = max(1, min(int(limit), 100))
 
-        # A query naming a major crop (and nothing else but a qualifier like
-        # "bread" or the authority "L.") -> every name for that crop, including
-        # the scientific name EVA stores. Anything else, e.g. a related species
-        # ("Glycine soja", "sweet potato"), is matched literally.
         crop, rest = detect_crop(query)
-        crop_only = crop and set(rest.split()) <= {"l", "bread", "common", "cultivated"}
-        # Bare genus words ("glycine") would also match related species.
-        terms = (
-            [w for w in _CROP_WORDS[crop["ensembl"]] if w != crop["genus"].lower()]
-            if crop_only
-            else [query]
+        # Every name for a detected crop (common + scientific); bare genus words
+        # ("glycine") are left out because they also match related species.
+        crop_terms = (
+            [w for w in _CROP_WORDS[crop["ensembl"]] if w != crop["genus"].lower()] if crop else []
         )
-        pattern = re.compile(r"\b(" + "|".join(map(re.escape, terms)) + r")\b", re.I)
+        # Just the crop (plus a qualifier such as "bread" or the authority "L.")
+        # -> search by the crop's names. Otherwise match the query literally
+        # first (related species such as "Glycine soja" stay distinct), and fall
+        # back to the crop's names only if that finds nothing.
+        crop_only = crop and set(rest.split()) <= {"l", "bread", "common", "cultivated"}
 
         try:
             from src.core.upstream import shared_eva_client
@@ -343,24 +363,33 @@ class AgBioDataMCP:
                 "error": "EVA returned an empty study list; try again later.",
             }
 
-        matching = []
-        for study in all_studies:
-            # Match the recorded species; use the study name only when EVA has
-            # no species (names mention other organisms, e.g. "sweet potato").
-            if pattern.search(study.species or study.name or ""):
-                matching.append(
-                    {"study_id": study.id, "name": study.name, "species": study.species}
-                )
-                if len(matching) >= limit:
-                    break
+        def find(terms: List[str]) -> List[Dict[str, Any]]:
+            pattern = re.compile(r"\b(" + "|".join(map(re.escape, terms)) + r")\b")
+            found = []
+            for study in all_studies:
+                # The recorded species; the name only when EVA has no species
+                # (names mention other organisms, e.g. "sweet potato").
+                if pattern.search(self._norm_species(study.species or study.name)):
+                    found.append(
+                        {"study_id": study.id, "name": study.name, "species": study.species}
+                    )
+                    if len(found) >= limit:
+                        break
+            return found
 
-        return {
-            "success": True,
-            "source": self.EVA_SOURCE,
-            "count": len(matching),
-            "matched_terms": terms,
-            "studies": matching,
-        }
+        terms = crop_terms if crop_only else [query]
+        matching = find(terms)
+        result: Dict[str, Any] = {"success": True, "source": self.EVA_SOURCE}
+        if not matching and crop and not crop_only and self._same_species_phrase(query, crop):
+            terms = crop_terms
+            matching = find(terms)
+            if matching:
+                result["note"] = (
+                    f"No studies matched '{species}' exactly; showing studies for "
+                    f"{crop['genus']} {crop['species']}."
+                )
+        result.update({"count": len(matching), "matched_terms": terms, "studies": matching})
+        return result
 
     def federated_search(self, query: str) -> Dict[str, Any]:
         """Search across all sources concurrently."""
