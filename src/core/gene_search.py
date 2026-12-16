@@ -28,9 +28,9 @@ def plant_species() -> List[Dict[str, Any]]:
     """All Ensembl Plants genomes (cached per process)."""
     global _species_cache
     if _species_cache is None:
-        from src.adapters.ensembl_client import get_ensembl_plants_client
+        from .upstream import shared_ensembl_client
 
-        _species_cache = get_ensembl_plants_client().get_species_list("EnsemblPlants")
+        _species_cache = shared_ensembl_client().get_species_list("EnsemblPlants")
     return _species_cache
 
 
@@ -100,11 +100,17 @@ def search_genes(
         "size": max(1, min(int(limit), MAX_LIMIT)),
         "fields": "name,description,species,system_name",
     }
-    session = session or requests
+    from .upstream import PoliteFetcher, UpstreamBusy, ebi_search_fetcher
+
+    fetcher = (
+        PoliteFetcher(session, cache_ttl=0, rate=1000, timeout=TIMEOUT)
+        if session is not None
+        else ebi_search_fetcher()
+    )
     try:
-        response = session.get(EBI_SEARCH_URL, params=params, timeout=TIMEOUT)
-        response.raise_for_status()
-        payload = response.json()
+        payload = fetcher.get_json(EBI_SEARCH_URL, params)
+    except UpstreamBusy as e:
+        return {"success": False, "source": SOURCE, "error": f"EBI Search is busy: {e}"}
     except (requests.RequestException, ValueError) as e:
         return {"success": False, "source": SOURCE, "error": f"EBI Search request failed: {e}"}
 

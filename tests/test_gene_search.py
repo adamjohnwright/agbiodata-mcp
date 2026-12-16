@@ -27,6 +27,7 @@ class FakeResponse:
     def __init__(self, payload, status=200):
         self.payload = payload
         self.status_code = status
+        self.headers = {}
 
     def json(self):
         return self.payload

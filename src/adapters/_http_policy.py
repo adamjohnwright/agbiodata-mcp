@@ -1,0 +1,137 @@
+"""
+Shared HTTP politeness policy for upstream clients (Ensembl, EVA, EBI Search).
+
+EBI services are under heavy load, so clients should:
+- retry at most once, and only on connection errors and 502/504 (never 429/503);
+- back off completely while a host has asked us to (429, or 503 with Retry-After);
+- cache responses with a bounded, TTL'd in-memory cache.
+
+Kept dependency-free (stdlib + requests/urllib3) so adapter modules can import
+it both as ``src.adapters._http_policy`` and, via sys.path, as ``_http_policy``.
+"""
+
+import hashlib
+import json
+import time
+from collections import OrderedDict
+from threading import Lock
+from typing import Any, Dict, Optional, Sequence, Tuple
+
+from urllib3.util.retry import Retry
+
+PROJECT_URL = "https://github.com/adamjohnwright/agbiodata-mcp"
+DEFAULT_429_COOLDOWN = 60.0
+CONNECT_TIMEOUT = 5.0
+
+
+def polite_retry(
+    max_retries: int = 1,
+    backoff: float = 1.0,
+    statuses: Sequence[int] = (502, 504),
+) -> Retry:
+    """Retry policy: few retries, gateway errors only, never wait on Retry-After."""
+    return Retry(
+        total=max_retries,
+        connect=max_retries,
+        read=max_retries,
+        status=max_retries,
+        backoff_factor=backoff,
+        status_forcelist=tuple(statuses),
+        allowed_methods=["GET", "POST"],
+        respect_retry_after_header=False,
+        raise_on_status=False,
+    )
+
+
+def timeouts(read_timeout: float) -> Tuple[float, float]:
+    """(connect, read) timeout tuple for requests."""
+    return (CONNECT_TIMEOUT, float(read_timeout))
+
+
+def retry_after_seconds(status_code: int, headers: Dict[str, str]) -> Optional[float]:
+    """How long a host asked us to back off, or None if it didn't.
+
+    429 always triggers a cooldown (default 60 s); 503 only when it carries
+    a Retry-After header.
+    """
+    value = headers.get("Retry-After")
+    seconds: Optional[float] = None
+    if value is not None:
+        try:
+            seconds = max(float(value), 0.0)
+        except ValueError:
+            seconds = None
+    if status_code == 429:
+        return seconds if seconds is not None else DEFAULT_429_COOLDOWN
+    if status_code == 503 and seconds is not None:
+        return seconds
+    return None
+
+
+class HostCooldowns:
+    """Thread-safe record of hosts that asked us to back off."""
+
+    def __init__(self):
+        self._until: Dict[str, float] = {}
+        self._lock = Lock()
+
+    def remaining(self, host: str) -> float:
+        """Seconds left in this host's cooldown (0 if none)."""
+        with self._lock:
+            left = self._until.get(host, 0.0) - time.monotonic()
+            if left <= 0:
+                self._until.pop(host, None)
+                return 0.0
+            return left
+
+    def trip(self, host: str, seconds: float) -> None:
+        with self._lock:
+            until = time.monotonic() + seconds
+            self._until[host] = max(until, self._until.get(host, 0.0))
+
+    def clear(self) -> None:
+        with self._lock:
+            self._until.clear()
+
+
+COOLDOWNS = HostCooldowns()
+
+
+class ResponseCache:
+    """Bounded in-memory TTL cache (least recently stored entries evicted first)."""
+
+    def __init__(self, ttl: int = 300, max_entries: int = 2000):
+        self.ttl = ttl
+        self.max_entries = max_entries
+        self.cache: "OrderedDict[str, Tuple[Any, float]]" = OrderedDict()
+        self.lock = Lock()
+
+    def _make_key(self, *args, **kwargs) -> str:
+        key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True, default=str)
+        return hashlib.sha256(key_data.encode()).hexdigest()
+
+    def get(self, key: str) -> Optional[Any]:
+        with self.lock:
+            item = self.cache.get(key)
+            if item is None:
+                return None
+            value, stored = item
+            if time.monotonic() - stored < self.ttl:
+                return value
+            del self.cache[key]
+            return None
+
+    def set(self, key: str, value: Any) -> None:
+        with self.lock:
+            self.cache[key] = (value, time.monotonic())
+            self.cache.move_to_end(key)
+            while len(self.cache) > self.max_entries:
+                self.cache.popitem(last=False)
+
+    def clear(self) -> None:
+        with self.lock:
+            self.cache.clear()
+
+    def stats(self) -> Dict[str, int]:
+        with self.lock:
+            return {"size": len(self.cache), "max_entries": self.max_entries}

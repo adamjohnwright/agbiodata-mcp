@@ -46,7 +46,18 @@ from enum import Enum
 from threading import Lock
 import requests
 from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
+from urllib.parse import urlsplit
+
+try:
+    from ._http_policy import (
+        COOLDOWNS, PROJECT_URL, ResponseCache, polite_retry,
+        retry_after_seconds, timeouts,
+    )
+except ImportError:  # imported as a bare module via sys.path
+    from _http_policy import (  # type: ignore[no-redef]
+        COOLDOWNS, PROJECT_URL, ResponseCache, polite_retry,
+        retry_after_seconds, timeouts,
+    )
 
 logger = logging.getLogger(__name__)
 
@@ -63,11 +74,13 @@ class EnsemblConfig:
     """Configuration for Ensembl client."""
     server: EnsemblServer
     base_url: str
-    rate_limit: float = 15.0  # requests per second (Ensembl limit)
+    # Ensembl allows 15 req/s, but EBI services are overloaded; stay well under.
+    rate_limit: float = 4.0  # requests per second
     cache_ttl: int = 300  # cache TTL in seconds (5 minutes)
-    timeout: int = 30  # request timeout in seconds
-    max_retries: int = 3
-    retry_backoff: float = 0.3
+    timeout: int = 25  # read timeout in seconds (connect timeout is 5 s)
+    max_retries: int = 1  # one retry, gateway errors (502/504) only
+    retry_backoff: float = 1.0
+    retry_statuses: Tuple[int, ...] = (502, 504)
 
 
 # Pre-configured server instances
@@ -76,19 +89,19 @@ SERVER_CONFIGS = {
     EnsemblServer.ENSEMBL_PLANTS: EnsemblConfig(
         server=EnsemblServer.ENSEMBL_PLANTS,
         base_url="https://rest.ensembl.org",
-        rate_limit=15.0,
+        rate_limit=4.0,
     ),
     EnsemblServer.GRAMENE: EnsemblConfig(
         server=EnsemblServer.GRAMENE,
         # Gramene data is now served through Ensembl Plants REST API
         # All plant species including rice, maize, etc. are accessible here
         base_url="https://rest.ensembl.org",
-        rate_limit=15.0,
+        rate_limit=4.0,
     ),
     EnsemblServer.ENSEMBL_MAIN: EnsemblConfig(
         server=EnsemblServer.ENSEMBL_MAIN,
         base_url="https://rest.ensembl.org",
-        rate_limit=15.0,
+        rate_limit=4.0,
     ),
 }
 
@@ -778,46 +791,6 @@ class RateLimiter:
             self.last_request_time = time.time()
 
 
-class ResponseCache:
-    """Simple in-memory cache for API responses with TTL."""
-
-    def __init__(self, ttl: int = 300):
-        self.ttl = ttl
-        self.cache: Dict[str, Tuple[Any, datetime]] = {}
-        self.lock = Lock()
-
-    def _make_key(self, *args, **kwargs) -> str:
-        """Create a cache key from arguments."""
-        key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True)
-        return hashlib.md5(key_data.encode()).hexdigest()
-
-    def get(self, key: str) -> Optional[Any]:
-        """Get a value from cache if not expired."""
-        with self.lock:
-            if key in self.cache:
-                value, timestamp = self.cache[key]
-                if datetime.now() - timestamp < timedelta(seconds=self.ttl):
-                    return value
-                else:
-                    del self.cache[key]
-        return None
-
-    def set(self, key: str, value: Any):
-        """Store a value in cache."""
-        with self.lock:
-            self.cache[key] = (value, datetime.now())
-
-    def clear(self):
-        """Clear all cached values."""
-        with self.lock:
-            self.cache.clear()
-
-    def stats(self) -> Dict[str, int]:
-        """Get cache statistics."""
-        with self.lock:
-            return {"size": len(self.cache)}
-
-
 class EnsemblError(Exception):
     """Base exception for Ensembl client errors."""
     pass
@@ -896,11 +869,10 @@ class EnsemblPlantsClient:
 
         # Set up HTTP session with retry logic
         self.session = requests.Session()
-        retry_strategy = Retry(
-            total=self.config.max_retries,
-            backoff_factor=self.config.retry_backoff,
-            status_forcelist=[500, 502, 503, 504],
-            allowed_methods=["GET", "POST"],
+        retry_strategy = polite_retry(
+            self.config.max_retries,
+            self.config.retry_backoff,
+            self.config.retry_statuses,
         )
         adapter = HTTPAdapter(max_retries=retry_strategy)
         self.session.mount("http://", adapter)
@@ -910,7 +882,7 @@ class EnsemblPlantsClient:
         self.session.headers.update({
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "AgBioData-MCP-EnsemblClient/1.0",
+            "User-Agent": f"agbiodata-mcp (+{PROJECT_URL})",
         })
 
         # Rate limiter
@@ -957,6 +929,14 @@ class EnsemblPlantsClient:
                 logger.debug(f"Cache hit for {endpoint}")
                 return cached
 
+        # Don't contact a host that has asked us to back off
+        host = urlsplit(url).netloc
+        wait = COOLDOWNS.remaining(host)
+        if wait > 0:
+            raise EnsemblRateLimitError(
+                f"{host} asked clients to back off; retry after {int(wait) + 1} seconds."
+            )
+
         # Respect rate limit
         self.rate_limiter.wait()
 
@@ -965,25 +945,28 @@ class EnsemblPlantsClient:
                 response = self.session.get(
                     url,
                     params=params,
-                    timeout=self.config.timeout,
+                    timeout=timeouts(self.config.timeout),
                 )
             else:
                 response = self.session.post(
                     url,
                     params=params,
                     json=data,
-                    timeout=self.config.timeout,
+                    timeout=timeouts(self.config.timeout),
+                )
+
+            # Back off from the whole host when it asks (429, or 503 + Retry-After)
+            backoff = retry_after_seconds(response.status_code, response.headers)
+            if backoff is not None:
+                COOLDOWNS.trip(host, backoff)
+                raise EnsemblRateLimitError(
+                    f"{host} returned {response.status_code}; "
+                    f"retry after {int(backoff)} seconds."
                 )
 
             # Handle specific status codes
             if response.status_code == 404:
                 raise EnsemblNotFoundError(f"Resource not found: {endpoint}")
-            elif response.status_code == 429:
-                # Rate limited - get retry-after header if available
-                retry_after = response.headers.get("Retry-After", "60")
-                raise EnsemblRateLimitError(
-                    f"Rate limit exceeded. Retry after {retry_after} seconds."
-                )
             elif response.status_code == 400:
                 # Bad request - try to get error message
                 try:
@@ -1012,7 +995,7 @@ class EnsemblPlantsClient:
             raise EnsemblConnectionError(f"Request timeout for {self.server.value}: {e}")
         except requests.exceptions.HTTPError as e:
             logger.error(f"HTTP error for {url}: {e}")
-            raise EnsemblAPIError(f"HTTP error: {e}", status_code=e.response.status_code if e.response else None)
+            raise EnsemblAPIError(f"HTTP error: {e}", status_code=e.response.status_code if e.response is not None else None)
         except json.JSONDecodeError as e:
             logger.error(f"JSON decode error for {url}: {e}")
             raise EnsemblAPIError(f"Invalid JSON response: {e}")
