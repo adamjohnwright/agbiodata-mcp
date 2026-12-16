@@ -95,7 +95,7 @@ class AgBioDataMCP:
                     "properties": {
                         "gene_id": {
                             "type": "string",
-                            "description": "Gene identifier (e.g., 'Zm00001eb000010' for maize, 'AT1G01010' for Arabidopsis)"
+                            "description": "Ensembl Plants gene ID (e.g., 'Zm00001eb000010' for maize, 'AT1G01010' for Arabidopsis, 'Glyma.06G202300' or 'GLYMA_06G202300' for soybean)"
                         }
                     },
                     "required": ["gene_id"]
@@ -226,34 +226,47 @@ class AgBioDataMCP:
 
     def lookup_gene(self, gene_id: str) -> Dict[str, Any]:
         """Look up a gene in Ensembl Plants."""
+        from src.core.orthologs import normalize_gene_id
+
+        normalized = normalize_gene_id(gene_id)
+        extra = {"normalized_id": normalized} if normalized != gene_id else {}
+        not_found = {
+            "success": True,
+            "found": False,
+            **extra,
+            "message": (
+                f"Gene {gene_id} not found in Ensembl Plants. Use an Ensembl Plants gene ID "
+                "(e.g. AT1G65480, Zm00001eb001000, GLYMA_06G202300, TraesCS5A02G391700, "
+                "Os01g0100100), or search_genes to find one by name."
+            ),
+        }
         try:
             from ensembl_client import get_ensembl_plants_client
 
             with get_ensembl_plants_client() as client:
-                gene = client.lookup_gene(gene_id)
-                if gene:
-                    return {
-                        "success": True,
-                        "found": True,
-                        "gene": {
-                            "id": gene.id,
-                            "species": gene.species,
-                            "biotype": gene.biotype,
-                            "chromosome": gene.seq_region_name,
-                            "start": gene.start,
-                            "end": gene.end,
-                            "strand": gene.strand,
-                            "description": gene.description
-                        }
-                    }
-                else:
-                    return {"success": True, "found": False, "message": f"Gene {gene_id} not found in Ensembl Plants"}
-
+                gene = client.lookup_gene(normalized)
+            if not gene:
+                return not_found
+            return {
+                "success": True,
+                "found": True,
+                **extra,
+                "gene": {
+                    "id": gene.id,
+                    "symbol": gene.display_name,
+                    "species": gene.species,
+                    "biotype": gene.biotype,
+                    "chromosome": gene.seq_region_name,
+                    "start": gene.start,
+                    "end": gene.end,
+                    "strand": gene.strand,
+                    "description": gene.description,
+                },
+            }
         except Exception as e:
-            error_str = str(e).lower()
-            if 'not found' in error_str:
-                return {"success": True, "found": False, "message": f"Gene {gene_id} not found in Ensembl Plants"}
-            return {"success": False, "error": str(e)}
+            if "not found" in str(e).lower():
+                return not_found
+            return {"success": False, **extra, "error": str(e)}
 
     def find_orthologs(
         self,
@@ -343,56 +356,10 @@ class AgBioDataMCP:
             return {"success": False, "error": str(e)}
 
     def federated_search(self, query: str) -> Dict[str, Any]:
-        """Search across all databases."""
-        results = {"query": query, "databases": {}}
+        """Search across all sources concurrently."""
+        from src.core.federated import federated_search
 
-        # Determine if query looks like a gene ID
-        q_upper = query.upper()
-        is_gene_id = any([
-            q_upper.startswith('ZM'),
-            q_upper.startswith('GLYMA'),
-            q_upper.startswith('GRMZM'),
-            q_upper.startswith('OS'),
-            q_upper.startswith('AT'),
-            q_upper.startswith('TRAES'),
-        ])
-
-        # Search for orthologs if gene ID
-        if is_gene_id:
-            results["orthologs"] = self.find_orthologs(query, limit=10)
-
-        # Search genes (EBI Search over Ensembl Plants)
-        results["databases"]["genes"] = self.search_genes(query, limit=5)
-
-        # Lookup in Ensembl if gene ID
-        if is_gene_id:
-            results["databases"]["ensembl"] = self.lookup_gene(query)
-
-        # Determine genus/species for GRIN/EVA
-        q_lower = query.lower()
-        genus, species, species_name = None, None, None
-        if 'soy' in q_lower or 'glycine' in q_lower or q_upper.startswith('GLYMA'):
-            genus, species, species_name = 'Glycine', 'max', 'soybean'
-        elif 'maize' in q_lower or 'corn' in q_lower or 'zea' in q_lower or q_upper.startswith('ZM'):
-            genus, species, species_name = 'Zea', 'mays', 'maize'
-        elif 'wheat' in q_lower or 'triticum' in q_lower:
-            genus, species, species_name = 'Triticum', 'aestivum', 'wheat'
-        elif 'rice' in q_lower or 'oryza' in q_lower:
-            genus, species, species_name = 'Oryza', 'sativa', 'rice'
-
-        # Search GRIN
-        if genus:
-            results["databases"]["grin"] = self.search_germplasm(genus, species, limit=5)
-        else:
-            results["databases"]["grin"] = {"note": "Include a crop name to search germplasm"}
-
-        # Search EVA
-        if species_name:
-            results["databases"]["eva"] = self.search_variant_studies(species_name, limit=5)
-        else:
-            results["databases"]["eva"] = {"note": "Include a crop name to search variant studies"}
-
-        return results
+        return federated_search(self, query)
 
     def get_database_status(self) -> Dict[str, Any]:
         """Check connectivity to all databases."""
