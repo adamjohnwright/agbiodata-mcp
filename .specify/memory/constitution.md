@@ -3,8 +3,10 @@ Sync Impact Report
 - Version change: 1.0.1 → 1.1.0 (MINOR: adversarial review on every PR,
   periodic whole-codebase review, tests with every change)
 - Previous: 1.0.0 → 1.0.1 (PATCH: PR-only merges); template → 1.0.0
-- Principles added: I–VI (all new)
-- Sections added: Technical Constraints, Development Workflow, Governance
+- Principles: unchanged (I–VI). Sections amended: Development Workflow.
+- Related files: AGENTS.md (review procedure, testing, periodic review),
+  .github/pull_request_template.md (new), pyproject.toml coverage `fail_under`,
+  CI measures `mcp_server` coverage.
 - Templates requiring updates: none (plan/spec/tasks templates reference the
   constitution generically) ✅
 - Follow-up TODOs: none

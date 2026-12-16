@@ -4,7 +4,11 @@
 
 ## Tests
 
-<!-- Which tests cover this change and would fail without it? Live checks run? -->
+<!-- Which tests cover this change and would fail without it? Live checks run?
+     Or "N/A: no behaviour change" (docs only). -->
+
+- [ ] Periodic review checked: newest `docs/reviews/` file is under a month old
+      and fewer than 5 PRs have merged since (otherwise run it now)
 
 ## Adversarial review
 

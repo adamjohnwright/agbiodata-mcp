@@ -84,13 +84,14 @@ tests must still pass.
    - **Record**: in the PR description (template provided), name the reviewer
      (human, or tool + model), list what was checked, and for each finding give
      the fix commit or the reason it was rejected. "No findings" still lists
-     what was checked. Re-review if the fixes change behaviour.
+     what was checked. Re-review (same independent reviewer, or a new one)
+     if the fixes change behaviour.
 5. Merge with a merge commit; the branch is deleted on merge.
 
 ## Testing and periodic review
 
-- Write the test first where you can; a change without a test that fails
-  without it is incomplete. Offline unit tests mock HTTP; live checks go in
+- Write the test first where you can; a behaviour change without a test that
+  fails without it is incomplete (docs-only changes need no test). Offline unit tests mock HTTP; live checks go in
   `tests/test_live_*.py` with `@pytest.mark.live`.
 - CI runs the suite with coverage and fails below the floors set in
   `pyproject.toml`. Raise a floor when coverage rises; don't lower one without
@@ -99,6 +100,10 @@ tests must still pass.
   whole codebase or one area of it with fresh eyes (same adversarial stance and
   checklist as PR reviews), then turn findings into specs, issues or fixes.
   Record the review in `docs/reviews/YYYY-MM-DD-<area>.md`.
+- **Whoever opens a PR checks whether the periodic review is due**: look at
+  the newest file in `docs/reviews/`; if it is over a month old, or 5+ PRs
+  have merged since (`gh pr list --state merged --search "merged:>YYYY-MM-DD"`),
+  run the periodic review before or alongside this PR.
 
 ## Rules (summary — the constitution is authoritative)
 
