@@ -43,11 +43,11 @@ async def demo_tool_registry():
     # Get summary
     summary = registry.get_tools_summary()
     print(f"Total registered tools: {summary['total_tools']}")
-    print(f"\nTools by category:")
+    print("\nTools by category:")
     for cat, count in sorted(summary["by_category"].items()):
         print(f"  - {cat}: {count}")
 
-    print(f"\nTools by database:")
+    print("\nTools by database:")
     for db, count in sorted(summary["by_database"].items()):
         print(f"  - {db}: {count}")
 
@@ -101,7 +101,7 @@ AALALRGRSACLNFADSAWRLGAAAAAAAAAPPAAAPVAPTPSSSS"""
     print(f"Total hits: {results.total_hits}")
     print(f"Best E-value: {results.best_evalue:.2e}")
 
-    print(f"\nTop hits across databases:")
+    print("\nTop hits across databases:")
     for i, hit in enumerate(results.top_hits[:10], 1):
         print(f"  {i}. {hit.subject_id} ({hit.database})")
         print(f"     {hit.subject_description}")
@@ -165,7 +165,7 @@ async def demo_federated_enrichment():
     print(f"Total enriched terms: {results.total_enriched_terms}")
     print(f"Terms in multiple databases: {results.terms_in_multiple_dbs}")
 
-    print(f"\nTop enriched GO terms:")
+    print("\nTop enriched GO terms:")
     for i, term in enumerate(results.top_terms[:10], 1):
         print(f"  {i}. {term['term_id']}: {term['term_name']}")
         print(
@@ -182,7 +182,7 @@ async def demo_federated_enrichment():
         p_value_threshold=0.05,
     )
 
-    print(f"\nTop enriched pathways:")
+    print("\nTop enriched pathways:")
     for i, term in enumerate(pathway_results.top_terms[:5], 1):
         print(f"  {i}. {term['term_id']}: {term['term_name']}")
         print(f"     P-value: {term['combined_p_value']:.4f}")
@@ -226,7 +226,7 @@ async def demo_federated_expression():
     print(f"Genes in multiple DBs: {results.genes_in_multiple_dbs}")
     print(f"Common conditions: {', '.join(results.common_conditions)}")
 
-    print(f"\nExpression profiles:")
+    print("\nExpression profiles:")
     for gene_id, profiles in results.gene_profiles.items():
         print(f"\n  Gene: {gene_id}")
         for profile in profiles:

@@ -597,7 +597,7 @@ class ResponseCache:
     def _make_key(self, *args, **kwargs) -> str:
         """Create a cache key from arguments."""
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True)
-        return hashlib.md5(key_data.encode()).hexdigest()
+        return hashlib.md5(key_data.encode(), usedforsecurity=False).hexdigest()
 
     def get(self, key: str) -> Optional[Any]:
         """Get a value from cache if not expired."""
@@ -1097,7 +1097,7 @@ class PulseDBClient:
         Returns:
             List of MarkerInfo objects
         """
-        logger.debug(f"Searching markers")
+        logger.debug("Searching markers")
 
         params = {
             "limit": limit,
@@ -2387,7 +2387,7 @@ class PulseDBClient:
             GFF3 formatted string
         """
         lines = ["##gff-version 3"]
-        lines.append(f"##source-database PulseDB")
+        lines.append("##source-database PulseDB")
         lines.append(f"##date {datetime.now().strftime('%Y-%m-%d')}")
 
         for gene_id in gene_ids:
@@ -2946,10 +2946,10 @@ class PulseDBClient:
         normalized_species = self._normalize_species(species)
 
         # Get various counts (note: these may need to be estimated)
-        genes = self.search_genes("", species=species, limit=1)
-        markers = self.search_markers(species=species, limit=1)
-        snps = self.search_snps(species=species, limit=1)
-        qtls = self.search_qtls(species=species, limit=1)
+        self.search_genes("", species=species, limit=1)
+        self.search_markers(species=species, limit=1)
+        self.search_snps(species=species, limit=1)
+        self.search_qtls(species=species, limit=1)
         experiments = self.list_experiments(species=species)
 
         # Common name mapping

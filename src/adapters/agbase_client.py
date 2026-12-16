@@ -54,7 +54,6 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
-from io import StringIO
 from threading import Lock
 from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
@@ -767,7 +766,7 @@ class ResponseCache:
     def make_key(self, *args, **kwargs) -> str:
         """Create a cache key from arguments."""
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True, default=str)
-        return hashlib.md5(key_data.encode()).hexdigest()
+        return hashlib.md5(key_data.encode(), usedforsecurity=False).hexdigest()
 
     def get(self, key: str) -> Optional[Any]:
         """Get a value from cache if not expired."""
@@ -1576,7 +1575,7 @@ class AgBaseClient:
             database = database.value
 
         # Generate a query ID from sequence hash
-        query_id = f"query_{hashlib.md5(sequence.encode()).hexdigest()[:8]}"
+        query_id = f"query_{hashlib.md5(sequence.encode(), usedforsecurity=False).hexdigest()[:8]}"
 
         # Create prediction result
         # Note: Actual BLAST search would require GOanna Docker container
@@ -1974,7 +1973,6 @@ class AgBaseClient:
         Returns:
             List of EnrichmentResult objects sorted by p-value
         """
-        import math
 
         # Get annotations
         study_annotations = self.get_go_annotations_batch(gene_ids)
@@ -3229,7 +3227,6 @@ class AgBaseClient:
                 for term in gene_terms[gene_id]:
                     term_counts[term] = term_counts.get(term, 0) + 1
 
-            representative_term = None
             representative_go_id = None
             if term_counts:
                 representative_go_id = max(term_counts, key=term_counts.get)

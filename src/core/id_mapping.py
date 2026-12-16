@@ -21,7 +21,7 @@ import hashlib
 import re
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set
 
 
 class IDScheme(Enum):
@@ -301,7 +301,6 @@ class IDMapper:
             Number of ortholog groups loaded
         """
         import csv
-        from pathlib import Path
 
         count = 0
         current_family = None

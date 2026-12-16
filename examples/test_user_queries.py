@@ -158,7 +158,7 @@ def query_3_germplasm():
                         response_parts.append(f"    - {acc.accession_id}")
 
                 response_parts.append(
-                    f"\nTo request germplasm, visit: https://npgsweb.ars-grin.gov/gringlobal/"
+                    "\nTo request germplasm, visit: https://npgsweb.ars-grin.gov/gringlobal/"
                 )
             else:
                 response_parts.append("No wild soybean accessions found in GRIN")

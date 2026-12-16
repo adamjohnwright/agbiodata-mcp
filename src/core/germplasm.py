@@ -9,13 +9,13 @@ Genesys, which needs registered credentials), the tool returns links a
 person can follow instead of results.
 """
 
-from typing import Any, Dict, Optional
+from typing import Any
 from urllib.parse import quote_plus
 
 GRIN_BASE = "https://npgsweb.ars-grin.gov/gringlobal"
 
 
-def germplasm_unavailable(genus: str, species: Optional[str] = None) -> Dict[str, Any]:
+def germplasm_unavailable(genus: str, species: str | None = None) -> dict[str, Any]:
     """Explain that automated germplasm search is unavailable and link to GRIN."""
     taxon = " ".join(part.strip() for part in (genus, species or "") if part and part.strip())
     return {

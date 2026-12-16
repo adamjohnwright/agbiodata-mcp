@@ -65,7 +65,6 @@ import logging
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from enum import Enum
 from threading import Lock
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -682,7 +681,7 @@ class ResponseCache:
     def make_key(self, *args, **kwargs) -> str:
         """Create a cache key from arguments."""
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True)
-        return hashlib.md5(key_data.encode()).hexdigest()
+        return hashlib.md5(key_data.encode(), usedforsecurity=False).hexdigest()
 
     def get(self, key: str) -> Optional[Any]:
         """Get a value from cache if not expired."""
@@ -2714,7 +2713,7 @@ class CropOntologyClient:
         logger.info(f"Exporting ontology {ontology_id} to OBO format")
 
         traits = self.get_traits_by_ontology(ontology_id)
-        ontology_name = CROP_ONTOLOGIES.get(ontology_id, ontology_id)
+        CROP_ONTOLOGIES.get(ontology_id, ontology_id)
 
         lines = [
             "format-version: 1.2",

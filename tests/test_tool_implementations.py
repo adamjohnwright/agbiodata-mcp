@@ -243,7 +243,7 @@ def test_database_status_all_online(monkeypatch):
         def ping(self):
             return True
 
-    monkeypatch.setattr(grin_client, "get_grin_client", lambda: FakeGrin())
+    monkeypatch.setattr(grin_client, "get_grin_client", FakeGrin)
     status = AgBioDataMCP().get_database_status()["databases"]
     assert status["ebi_search"]["online"] is True
     assert status["ensembl_plants"] == {"online": True, "species": 2}
@@ -410,8 +410,7 @@ def test_find_orthologs_resolves_each_species_once_and_outage_is_negative_cached
         def get_homology(self, *a, **k):
             return []
 
-    monkeypatch.setattr(gene_search, "_species_cache", None)
-    monkeypatch.setattr(gene_search, "_species_failed_at", 0.0)
+    gene_search._SPECIES.reset()
     install("ensembl", DownEnsembl())
     app = AgBioDataMCP()
     app.find_orthologs("AT1G65480", species="arabidopsis", target_species="rice")

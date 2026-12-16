@@ -6,7 +6,7 @@ Used by the ``find_orthologs`` MCP tool and by federated expression analysis.
 
 import re
 from collections import Counter
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 SOURCE = "Ensembl Compara (Ensembl Plants)"
 
@@ -49,7 +49,7 @@ _VALID_GENE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$")
 _VALID_SPECIES = re.compile(r"^[a-z0-9_]{1,100}$")
 
 
-def invalid_gene_id(gene_id: str) -> Optional[str]:
+def invalid_gene_id(gene_id: str) -> str | None:
     """An error message if ``gene_id`` can't be a gene ID, else None."""
     candidate = gene_id.strip() if isinstance(gene_id, str) else ""
     if not _VALID_GENE_ID.match(candidate) or ".." in candidate:
@@ -60,7 +60,7 @@ def invalid_gene_id(gene_id: str) -> Optional[str]:
     return None
 
 
-def resolve_species(name: str) -> Optional[str]:
+def resolve_species(name: str) -> str | None:
     """Resolve a species name the way search_genes does; None if unknown.
 
     Uses the Ensembl Plants species list (abbreviations, aliases, display
@@ -88,7 +88,7 @@ def normalize_gene_id(gene_id: str) -> str:
     return gene_id
 
 
-def infer_species(gene_id: str) -> Optional[str]:
+def infer_species(gene_id: str) -> str | None:
     """Return the Ensembl species name implied by a gene ID's prefix, if any."""
     for pattern, species in _SPECIES_PATTERNS:
         if pattern.match(gene_id.strip()):
@@ -110,11 +110,11 @@ def _is_not_found(error: Exception) -> bool:
 
 def find_orthologs(
     gene_id: str,
-    species: Optional[str] = None,
-    target_species: Optional[str] = None,
+    species: str | None = None,
+    target_species: str | None = None,
     limit: int = 20,
     client: Any = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Find orthologs of a gene in Ensembl Compara (plants).
 
@@ -140,11 +140,11 @@ def find_orthologs(
 
 def _find_orthologs(
     gene_id: str,
-    species: Optional[str] = None,
-    target_species: Optional[str] = None,
+    species: str | None = None,
+    target_species: str | None = None,
     limit: int = 20,
     client: Any = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Implementation of :func:`find_orthologs` (without ``normalized_id``)."""
     from src.adapters.ensembl_client import EnsemblError
 
@@ -154,7 +154,7 @@ def _find_orthologs(
     if bad_id:
         return {"success": False, "query_gene": gene_id, "source": SOURCE, "error": bad_id}
     gene_id = normalize_gene_id(gene_id)
-    resolved: Dict[str, Optional[str]] = {}
+    resolved: dict[str, str | None] = {}
     for label, name in (("species", species), ("target_species", target_species)):
         if not name:
             continue
@@ -209,7 +209,7 @@ def _find_orthologs(
         homologies,
         key=lambda h: (_TYPE_RANK.get(h.type, 3), -(h.perc_id or 0.0)),
     )
-    orthologs: List[Dict[str, Any]] = [
+    orthologs: list[dict[str, Any]] = [
         {
             "gene_id": h.target_id,
             "species": h.target_species,

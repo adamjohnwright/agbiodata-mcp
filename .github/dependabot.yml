@@ -1,0 +1,16 @@
+# Weekly dependency and GitHub Actions updates (spec 013). Each update is a PR
+# that goes through CI (tests, lint, type-check, audit) like any other change.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      quality-tools:
+        patterns: ["black", "isort", "ruff", "mypy", "pip-audit", "pre-commit", "types-*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

@@ -47,13 +47,10 @@ import json
 import logging
 import re
 import time
-from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from enum import Enum
 from threading import Lock
-from typing import Any, Dict, List, Optional, Set, Tuple, Union
-from urllib.parse import quote, urlencode
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -766,7 +763,7 @@ class ResponseCache:
     def make_key(self, *args, **kwargs) -> str:
         """Create a cache key from arguments."""
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True)
-        return hashlib.md5(key_data.encode()).hexdigest()
+        return hashlib.md5(key_data.encode(), usedforsecurity=False).hexdigest()
 
     def get(self, key: str) -> Optional[Any]:
         """Get a value from cache if not expired."""
@@ -895,7 +892,6 @@ class BARClient:
         Returns:
             True if valid AGI format
         """
-        import re
 
         pattern = r"^AT[1-5CM]G\d{5}$"
         return bool(re.match(pattern, gene_id.upper()))
@@ -1309,7 +1305,6 @@ class BARClient:
 
     def _extract_gene_from_mitab(self, field: str) -> Optional[str]:
         """Extract gene ID from MITAB identifier field."""
-        import re
 
         # Look for AGI pattern
         match = re.search(r"(AT[1-5CM]G\d{5})", field.upper())
@@ -2172,7 +2167,7 @@ class BARClient:
 
         try:
             result = self._make_request(
-                f"webservices/gene_family.php",
+                "webservices/gene_family.php",
                 params={"agi": gene_id},
             )
 
@@ -3750,7 +3745,7 @@ if __name__ == "__main__":
             if expression.max_expression:
                 print(f"   Max expression: {expression.max_expression:.2f}")
             if expression.expression_values:
-                print(f"   First few samples:")
+                print("   First few samples:")
                 for val in expression.expression_values[:3]:
                     print(f"     - {val.sample_name}: {val.expression_level:.2f}")
         except BARError as e:
@@ -3764,7 +3759,7 @@ if __name__ == "__main__":
             print(f"   Total interactions: {network.total_interactions}")
             print(f"   Nodes in network: {len(network.nodes)}")
             if network.interactions:
-                print(f"   First few interactions:")
+                print("   First few interactions:")
                 for interaction in network.interactions[:3]:
                     print(f"     - {interaction.source_gene} <-> {interaction.target_gene}")
         except BARError as e:
@@ -3779,7 +3774,7 @@ if __name__ == "__main__":
                 print(f"   Gene: {loc.gene_id}")
                 print(f"   Primary localization: {loc.primary_localization}")
                 if loc.localizations:
-                    print(f"   All localizations:")
+                    print("   All localizations:")
                     for compartment, score in sorted(
                         loc.localizations.items(), key=lambda x: -x[1]
                     )[:5]:

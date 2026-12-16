@@ -121,7 +121,7 @@ def test_usecase_gene_lookup():
                     "biotype": gene.biotype,
                     "description": gene.description,
                 }
-                print(f"Found in Ensembl Plants:")
+                print("Found in Ensembl Plants:")
                 print(f"  ID: {gene.id}")
                 print(f"  Location: {gene.seq_region_name}:{gene.start}-{gene.end}")
                 print(f"  Biotype: {gene.biotype}")
@@ -166,7 +166,6 @@ def test_usecase_functional_search():
     print_header("Use Case 2: Functional Gene Search")
     print("Query: 'Find drought tolerance genes'\n")
 
-    search_terms = ["drought", "drought tolerance", "dehydration response"]
     results = {}
 
     # Search SoyBase
@@ -271,7 +270,7 @@ def test_id_mapping():
         mapper = get_id_mapper()
         stats = mapper.get_statistics()
 
-        print(f"ID Mapper Statistics:")
+        print("ID Mapper Statistics:")
         print(f"  Total IDs mapped: {stats['total_ids_mapped']}")
         print(f"  Canonical groups: {stats['canonical_groups']}")
 

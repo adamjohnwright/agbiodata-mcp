@@ -692,7 +692,7 @@ if __name__ == "__main__":
 
     def unreliable_service():
         """Simulates an unreliable service."""
-        if random.random() < 0.7:  # 70% failure rate
+        if random.random() < 0.7:  # noqa: S311 - demo failure simulation, not crypto
             raise ConnectionError("Service unavailable")
         return "Success!"
 

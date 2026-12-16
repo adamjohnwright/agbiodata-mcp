@@ -4,7 +4,6 @@ Tests for Tool Registry and Federated Tools.
 Tests the ToolRegistry, FederatedBLAST, and FederatedEnrichment classes.
 """
 
-import asyncio
 import os
 import sys
 
@@ -13,10 +12,8 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.tools.blast import (
-    BlastDatabase,
     BlastHit,
     BlastProgram,
-    BlastResult,
     FederatedBLAST,
     FederatedBlastResult,
 )

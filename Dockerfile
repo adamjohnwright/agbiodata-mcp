@@ -66,6 +66,7 @@ USER agbiodata
 
 # Environment variables with defaults
 ENV AGBIODATA_ENV=production \
+    HOST=0.0.0.0 \
     LOG_LEVEL=INFO \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1

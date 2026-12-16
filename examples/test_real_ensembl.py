@@ -28,15 +28,11 @@ src_adapters_dir = os.path.join(script_dir, "..", "src", "adapters")
 sys.path.insert(0, src_adapters_dir)
 
 from ensembl_client import (
-    PLANT_SPECIES,
     EnsemblConnectionError,
     EnsemblError,
     EnsemblNotFoundError,
     EnsemblPlantsClient,
-    EnsemblServer,
     get_ensembl_plants_client,
-    get_gramene_client,
-    normalize_species_name,
 )
 
 
@@ -128,7 +124,7 @@ def test_maize_gene_lookup(client: EnsemblPlantsClient):
             print_gene_info(gene, indent=4)
             print()
         except EnsemblNotFoundError:
-            print(f"    Not found in current Ensembl release")
+            print("    Not found in current Ensembl release")
             print()
         except EnsemblError as e:
             print(f"    Error: {e}")
@@ -171,7 +167,7 @@ def test_arabidopsis_gene(client: EnsemblPlantsClient):
             print_gene_info(gene, indent=4)
             print()
         except EnsemblNotFoundError:
-            print(f"    Not found")
+            print("    Not found")
             print()
         except EnsemblError as e:
             print(f"    Error: {e}")
@@ -418,14 +414,14 @@ def test_sequence(client: EnsemblPlantsClient):
         # Get genomic sequence
         result = client.get_sequence(gene_id, seq_type="genomic")
         seq = result.get("seq", "")
-        print(f"\nGenomic sequence:")
+        print("\nGenomic sequence:")
         print(f"  Length: {len(seq)} bp")
         print(f"  First 100bp: {seq[:100]}...")
 
         # Get CDS sequence
         result = client.get_sequence(gene_id, seq_type="cds")
         seq = result.get("seq", "")
-        print(f"\nCDS sequence:")
+        print("\nCDS sequence:")
         print(f"  Length: {len(seq)} bp")
         print(f"  First 100bp: {seq[:100]}...")
 
@@ -465,7 +461,7 @@ def test_caching(client: EnsemblPlantsClient):
     print("\nClearing cache and querying again...")
     client.clear_cache()
     start = time.time()
-    gene3 = client.lookup_gene(gene_id)
+    client.lookup_gene(gene_id)
     time3 = time.time() - start
     print(f"  After cache clear: {time3:.3f}s")
 

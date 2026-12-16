@@ -9,13 +9,14 @@ Production-ready metrics with:
 - Circuit breaker state metrics
 """
 
-import math
+import logging
 import threading
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Optional
+
+logger = logging.getLogger(__name__)
 
 # =============================================================================
 # Metric Types
@@ -347,7 +348,7 @@ class MetricsRegistry:
         except ImportError:
             pass  # psutil not available
         except Exception:
-            pass  # Ignore errors in metrics collection
+            logger.debug("Process metrics collection failed", exc_info=True)
 
 
 # =============================================================================

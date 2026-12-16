@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
-from typing import Any, Dict, List, Optional, Set, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -965,7 +965,7 @@ class ResponseCache:
     def make_key(self, *args, **kwargs) -> str:
         """Create a cache key from arguments."""
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True)
-        return hashlib.md5(key_data.encode()).hexdigest()
+        return hashlib.md5(key_data.encode(), usedforsecurity=False).hexdigest()
 
     def get(self, key: str) -> Optional[Any]:
         """Get a value from cache if not expired."""
@@ -2471,7 +2471,7 @@ class AgroPortalClient:
         # Filter by category if specified
         if trait_category and trait_category in TO_TRAIT_CATEGORIES:
             # This is a simplified filter - full implementation would check ancestry
-            category_info = TO_TRAIT_CATEGORIES[trait_category]
+            TO_TRAIT_CATEGORIES[trait_category]
             # For now, return all results (proper filtering would require ancestry checks)
             pass
 
@@ -2838,7 +2838,6 @@ class AgroPortalClient:
 
         # Find lowest common ancestor
         common_ancestor = None
-        common_ancestor_label = None
         if intersection:
             # The LCA is the most specific common ancestor
             common_ancestor = list(intersection)[0] if intersection else None
@@ -2876,7 +2875,6 @@ class AgroPortalClient:
 
         # Build path by getting parent terms
         path = []
-        current_id = term_id
 
         for ancestor_id in term.ancestors:
             ancestor = self.get_term(ontology, ancestor_id)

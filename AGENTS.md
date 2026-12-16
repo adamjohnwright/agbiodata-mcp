@@ -57,9 +57,9 @@ tests must still pass.
 1. Branch from up-to-date `main` (Spec Kit features use the `NNN-short-name`
    branch matching their `specs/` folder).
 2. Commit, push the branch, open a pull request against `main`.
-3. CI must pass (`test (3.10)`, `test (3.11)`, `test (3.12)`, `lint`) before
-   merging. `lint` fails on unformatted code: run `isort . && black .` before
-   committing (versions pinned in the `dev` extra).
+3. CI must pass (`test (3.10)`, `test (3.11)`, `test (3.12)`, `lint`,
+   `type-check`, `audit`) before merging. See "Code quality" below; run the
+   same checks locally before pushing.
 4. **Adversarial review before merging** (constitution: required for every PR,
    small fixes included; scale the depth to the change). The reviewer's job is
    to break the change, not approve it.
@@ -105,6 +105,49 @@ tests must still pass.
   have merged since (`gh pr list --state merged --search "merged:>YYYY-MM-DD"`),
   run the periodic review before or alongside this PR.
 
+## Code quality (strict gates, spec 013)
+
+All blocking in CI; tool versions pinned in the `dev` extra so local results
+match CI. Run them before every push (or `pre-commit install` once):
+
+```bash
+.venv/bin/isort . && .venv/bin/black .                  # format
+.venv/bin/ruff check .                                  # lint (strict rules)
+.venv/bin/mypy                                          # types (strict)
+.venv/bin/python scripts/quality_baseline.py check      # baseline + stray print()
+.venv/bin/pytest --cov && scripts/check_coverage.sh     # tests (warnings are errors) + coverage floors
+.venv/bin/pip-audit --skip-editable                     # known-vulnerable dependencies
+```
+
+- **Strict for new code.** Ruff runs pycodestyle, pyflakes, bugbear, bandit
+  (security), print, pyupgrade, simplify, complexity (max 10), ruff and pylint
+  error/warning rules; mypy runs `--strict`. New files and the product path
+  (`mcp_server.py`, `src/core/{gene_search,orthologs,federated,germplasm,
+  protein_function,upstream}.py`, `src/adapters/_http_policy.py`) get no
+  exemptions.
+- **Legacy baseline, shrink only.** Older files that don't meet the rules yet
+  are listed in `pyproject.toml` between `BEGIN-LEGACY-RUFF`/`END-LEGACY-RUFF`
+  (file → rules) and `BEGIN-LEGACY-MYPY`/`END-LEGACY-MYPY` (modules). The list
+  is generated (`scripts/quality_baseline.py update`), never hand-edited. CI
+  fails if a PR adds a file, rule or module to it, or if an entry is no longer
+  needed (fix the code, rerun `update`, commit). When you touch a legacy file,
+  prefer fixing its entry away.
+- **Never exempt:** pyflakes (`F`: unused/undefined names, duplicate
+  definitions), syntax (`E9`), pylint errors (`PLE`), bandit security (`S`),
+  mutable/call defaults and loop closures (`B006`, `B008`, `B023`), blanket
+  suppressions (`PGH`), and
+  `print()` outside `if __name__ == "__main__"`/demo functions in `src/` and
+  `mcp_server.py` (stdout carries MCP messages).
+- **Suppressions** are inline, name the rule and say why, e.g.
+  `# noqa: S314` with the reason on the line above, or
+  `# type: ignore[attr-defined]  # reason`. No blanket `# noqa` or
+  `# type: ignore`.
+- **Warnings are errors** in tests. Ignore a third-party warning only by its
+  exact message in `filterwarnings`, with a comment; never our own.
+- **Dependencies**: `pip-audit` blocks known-vulnerable versions; Dependabot
+  opens weekly update PRs, which get the same CI and review as any change.
+- **Coverage** floors as in "Testing and periodic review".
+
 ## Rules (summary — the constitution is authoritative)
 
 - Return only real database results; never present simulated data as real.
@@ -117,6 +160,8 @@ tests must still pass.
 - No secrets in git. Credentials come from env vars (`NCBI_API_KEY`, etc.).
 - Every PR gets an adversarial review (see Git workflow); every behaviour
   change ships with tests that would fail without it.
+- Strict quality gates (lint, `mypy --strict`, warnings as errors, audit) are
+  blocking; the legacy baseline only shrinks (see "Code quality").
 - Use public APIs that need no credentials. Don't add features that need API
   keys or OAuth (e.g. Genesys) unless the maintainers decide otherwise.
 
@@ -127,5 +172,6 @@ uv venv .venv && uv pip install -p .venv -e ".[dev]"    # set up
 .venv/bin/pytest                                        # offline tests
 .venv/bin/pytest -m live                                # live API tests
 .venv/bin/isort . && .venv/bin/black .                  # format (CI enforces)
+.venv/bin/ruff check . && .venv/bin/mypy                # lint + types (CI enforces)
 .venv/bin/python mcp_server.py                          # run MCP server (stdio)
 ```

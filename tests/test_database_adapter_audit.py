@@ -8,7 +8,6 @@ from src.adapters.database_adapter import (
     DATABASE_ADAPTERS,
     INACTIVE_DATABASES,
     DatabaseAdapter,
-    DatabaseType,
     inactive_reason,
 )
 

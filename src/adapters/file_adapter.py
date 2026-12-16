@@ -12,7 +12,7 @@ import csv
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional, TextIO
+from typing import Any, Dict, List, Optional
 
 from ..core.entities import Accession, Entity, EntityType, Gene, Organism, Phenotype, Variant
 from .base import AdapterConfig, AdapterRegistry, AdapterType, DatabaseAdapter

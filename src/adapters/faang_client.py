@@ -53,7 +53,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from threading import Lock
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -927,7 +927,7 @@ class ResponseCache:
     def _make_key(self, *args, **kwargs) -> str:
         """Create a cache key from arguments."""
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True)
-        return hashlib.md5(key_data.encode()).hexdigest()
+        return hashlib.md5(key_data.encode(), usedforsecurity=False).hexdigest()
 
     def get(self, key: str) -> Optional[Any]:
         """Get a value from cache if not expired."""
@@ -1294,14 +1294,14 @@ class FAANGClient:
 
         # Add filter clauses
         if filters:
-            for field, value in filters.items():
+            for field_name, value in filters.items():
                 if value is not None:
                     if isinstance(value, list):
                         # Multiple values - use terms query
-                        must_clauses.append({"terms": {field: value}})
+                        must_clauses.append({"terms": {field_name: value}})
                     else:
                         # Single value - use term query
-                        must_clauses.append({"term": {field: value}})
+                        must_clauses.append({"term": {field_name: value}})
 
         if not must_clauses:
             return {"match_all": {}}

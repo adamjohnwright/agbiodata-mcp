@@ -6,7 +6,6 @@ Tests the AuthManager, APIKey, and related authentication functionality.
 
 import os
 import sys
-import time
 from datetime import timedelta
 
 import pytest
@@ -20,7 +19,6 @@ from src.core.auth import (
     AuditLogger,
     AuthManager,
     Permission,
-    RateLimitEntry,
     Role,
     utcnow,
 )
@@ -303,14 +301,14 @@ class TestAuthManager:
 
     def test_check_rate_limit_within_limit(self, auth):
         """Test rate limit within allowed requests."""
-        for i in range(5):
+        for _i in range(5):
             result = auth.check_rate_limit("test_key", limit=10)
             assert result is True
 
     def test_check_rate_limit_exceeded(self, auth):
         """Test rate limit when exceeded."""
         # Make 10 requests (at limit)
-        for i in range(10):
+        for _i in range(10):
             auth.check_rate_limit("test_key", limit=10)
 
         # 11th request should be denied
@@ -553,7 +551,7 @@ class TestAuditLogger:
 
     def test_get_entries_with_limit(self, logger):
         """Test limiting number of entries returned."""
-        for i in range(10):
+        for _i in range(10):
             logger.log(
                 user_id="user@example.com",
                 action="query",
@@ -568,7 +566,7 @@ class TestAuditLogger:
     def test_get_entries_since_time(self, logger):
         """Test filtering entries by time."""
         # Log some entries
-        for i in range(3):
+        for _i in range(3):
             logger.log(
                 user_id="user@example.com",
                 action="query",

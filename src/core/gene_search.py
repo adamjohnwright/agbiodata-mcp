@@ -7,7 +7,7 @@ Used by the ``search_genes`` and ``list_organisms`` MCP tools.
 
 import re
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import requests
 
@@ -22,35 +22,49 @@ _SPECIAL = re.compile(r"[:()\[\]{}^~*?\\/!]")
 _SOURCE_SUFFIX = re.compile(r"\s*\[Source:[^\]]*\]\s*$")
 _ABBREV = re.compile(r"^([a-z])\.\s*([a-z]+)$")
 
-_species_cache: Optional[List[Dict[str, Any]]] = None
-_species_failed_at: float = 0.0
 SPECIES_RETRY_AFTER = 60.0  # seconds before retrying a failed species-list fetch
 
 
-def plant_species() -> List[Dict[str, Any]]:
+class _SpeciesList:
+    """Process-wide cache of the Ensembl Plants species list."""
+
+    def __init__(self) -> None:
+        self.species: list[dict[str, Any]] | None = None
+        self.failed_at = 0.0
+
+    def reset(self) -> None:
+        """Forget the cached list and any recent failure (for tests)."""
+        self.species = None
+        self.failed_at = 0.0
+
+
+_SPECIES = _SpeciesList()
+
+
+def plant_species() -> list[dict[str, Any]]:
     """All Ensembl Plants genomes (cached per process).
 
     A failed fetch is remembered for SPECIES_RETRY_AFTER seconds so an outage
     doesn't turn every call into another large ``info/species`` request.
     """
-    global _species_cache, _species_failed_at
-    if _species_cache is None:
-        if time.monotonic() - _species_failed_at < SPECIES_RETRY_AFTER and _species_failed_at:
+    if _SPECIES.species is None:
+        failed_at = _SPECIES.failed_at
+        if failed_at and time.monotonic() - failed_at < SPECIES_RETRY_AFTER:
             raise RuntimeError("Ensembl species list unavailable (recent fetch failed)")
         from .upstream import shared_ensembl_client
 
         try:
-            _species_cache = shared_ensembl_client().get_species_list("EnsemblPlants")
+            _SPECIES.species = shared_ensembl_client().get_species_list("EnsemblPlants")
         except Exception:
-            _species_failed_at = time.monotonic()
+            _SPECIES.failed_at = time.monotonic()
             raise
-    return _species_cache
+    return _SPECIES.species
 
 
-def resolve_organism(name: str) -> Optional[str]:
+def resolve_organism(name: str) -> str | None:
     """Resolve a common/scientific/Ensembl/abbreviated name to an Ensembl species name."""
     species = plant_species()
-    names = {s["name"] for s in species}
+    names: set[str] = {str(s["name"]) for s in species}
     key = name.strip().lower()
 
     match = _ABBREV.match(key)
@@ -61,7 +75,8 @@ def resolve_organism(name: str) -> Optional[str]:
         )
         # Prefer the reference genome (no strain/cultivar suffix).
         exact = [n for n in candidates if n.count("_") == 1]
-        return (exact or candidates or [None])[0]
+        found = exact or candidates
+        return found[0] if found else None
 
     resolved = resolve_species_name(key)
     if resolved in names:
@@ -71,7 +86,7 @@ def resolve_organism(name: str) -> Optional[str]:
             (s.get("display_name") or "").lower(),
             *(a.lower() for a in s.get("aliases") or []),
         }:
-            return s["name"]
+            return str(s["name"])
     return None
 
 
@@ -82,17 +97,17 @@ def _sanitise(query: str) -> str:
     return " ".join(cleaned.split())
 
 
-def _first(fields: Dict[str, Any], key: str) -> Optional[str]:
+def _first(fields: dict[str, Any], key: str) -> str | None:
     values = fields.get(key) or []
     return values[0] if values else None
 
 
 def search_genes(
     query: str,
-    organism: Optional[str] = None,
+    organism: str | None = None,
     limit: int = 10,
     session: Any = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Search Ensembl Plants genes by symbol, name or keyword."""
     terms = _sanitise(query)
     if not terms.strip('"'):
@@ -156,7 +171,7 @@ def search_genes(
             }
         )
 
-    result: Dict[str, Any] = {
+    result: dict[str, Any] = {
         "success": True,
         "source": SOURCE,
         "query": query,
@@ -173,7 +188,7 @@ def search_genes(
     return result
 
 
-def list_organisms(filter: Optional[str] = None) -> Dict[str, Any]:
+def list_organisms(filter: str | None = None) -> dict[str, Any]:
     """List Ensembl Plants genomes, optionally filtered by a substring."""
     try:
         species = plant_species()

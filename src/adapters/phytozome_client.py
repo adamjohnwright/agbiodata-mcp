@@ -35,7 +35,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from threading import Lock
-from typing import Any, Dict, List, Optional, Set, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -917,7 +917,7 @@ class ResponseCache:
     def _make_key(self, *args, **kwargs) -> str:
         """Create a cache key from arguments."""
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True)
-        return hashlib.md5(key_data.encode()).hexdigest()
+        return hashlib.md5(key_data.encode(), usedforsecurity=False).hexdigest()
 
     def get(self, key: str) -> Optional[Any]:
         """Get a value from cache if not expired."""
@@ -2227,48 +2227,6 @@ class PhytozomeClient:
 
         return analysis
 
-    def find_conserved_genes(
-        self,
-        gene_list: List[str],
-        min_organisms: int = 3,
-        source_organism: Optional[str] = None,
-    ) -> List[Dict[str, Any]]:
-        """
-        Find genes conserved across multiple organisms.
-
-        Args:
-            gene_list: List of gene IDs to check
-            min_organisms: Minimum number of organisms for conservation
-            source_organism: Source organism
-
-        Returns:
-            List of conserved gene information
-        """
-        conserved = []
-
-        for gene_id in gene_list:
-            try:
-                orthologs = self.get_orthologs(gene_id)
-
-                # Count unique organisms
-                organisms = set(o.organism for o in orthologs)
-
-                if len(organisms) >= min_organisms:
-                    conserved.append(
-                        {
-                            "gene_id": gene_id,
-                            "organism_count": len(organisms),
-                            "organisms": list(organisms),
-                            "total_orthologs": len(orthologs),
-                        }
-                    )
-            except PhytozomeError:
-                pass
-
-        # Sort by organism count
-        conserved.sort(key=lambda x: -x["organism_count"])
-        return conserved
-
     def get_organism_extended_info(
         self,
         organism: str,
@@ -2936,7 +2894,7 @@ class PhytozomeClient:
         """
         lines = [
             "##gff-version 3",
-            f"##source-version Phytozome-Client 1.0",
+            "##source-version Phytozome-Client 1.0",
             f"##date {datetime.now().strftime('%Y-%m-%d')}",
         ]
 
@@ -3024,7 +2982,7 @@ class PhytozomeClient:
         """
         lines = [
             "!gaf-version: 2.2",
-            f"!Generated from Phytozome via AgBioData-MCP",
+            "!Generated from Phytozome via AgBioData-MCP",
             f"!Date: {datetime.now().strftime('%Y-%m-%d')}",
         ]
 
@@ -3167,7 +3125,7 @@ class PhytozomeClient:
         Returns:
             BioMart query URL
         """
-        return f"https://phytozome-next.jgi.doe.gov/biomart/martservice"
+        return "https://phytozome-next.jgi.doe.gov/biomart/martservice"
 
     # =========================================================================
     # Statistics and Summary Methods

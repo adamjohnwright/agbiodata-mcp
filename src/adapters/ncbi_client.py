@@ -29,9 +29,8 @@ import xml.etree.ElementTree as ET
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from functools import wraps
 from threading import Lock
-from typing import Any, Dict, List, Optional, Set, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -734,7 +733,7 @@ class ResponseCache:
         import json
 
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True)
-        return hashlib.md5(key_data.encode()).hexdigest()
+        return hashlib.md5(key_data.encode(), usedforsecurity=False).hexdigest()
 
     def get(self, key: str) -> Optional[Any]:
         """Get a value from cache if not expired."""
@@ -917,7 +916,8 @@ class NCBIClient:
             # Parse response
             if parse_xml:
                 try:
-                    root = ET.fromstring(response.content)
+                    # S314: expat>=2.4.1 blocks entity expansion; no external entities.
+                    root = ET.fromstring(response.content)  # noqa: S314
                 except ET.ParseError as e:
                     logger.error(f"XML parse error for {url}: {e}")
                     raise NCBIParseError(f"Failed to parse XML response: {e}")

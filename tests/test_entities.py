@@ -16,7 +16,6 @@ from src.core.entities import (
     EntityType,
     Gene,
     Organism,
-    Phenotype,
     Variant,
 )
 
