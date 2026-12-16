@@ -50,6 +50,17 @@ How to run the steps depends on your agent:
 Small fixes (typos, one-line bugs, dependency bumps) can skip Spec Kit, but
 tests must still pass.
 
+## Git workflow: pull requests only
+
+`main` is protected: direct pushes are rejected. Every change, however small:
+
+1. Branch from up-to-date `main` (Spec Kit features use the `NNN-short-name`
+   branch matching their `specs/` folder).
+2. Commit, push the branch, open a pull request against `main`.
+3. CI must pass (`test (3.10)`, `test (3.11)`, `test (3.12)`, `lint`) before
+   merging. Formatting checks are report-only for now.
+4. Merge with a merge commit; the branch is deleted on merge.
+
 ## Rules (summary — the constitution is authoritative)
 
 - Return only real database results; never present simulated data as real.
