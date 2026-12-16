@@ -31,9 +31,17 @@ Sources the MCP tools query live:
 | USDA GRIN | `search_germplasm` | Links only (see note) |
 | EVA | `search_variant_studies` | Multiple species |
 
-`src/adapters/` also contains clients for other AgBioData resources (MaizeGDB,
-GrainGenes, SoyBase InterMine, etc.) that are not wired to MCP tools. SoyBase's
-InterMine (`mines.legumeinfo.org`) currently blocks automated clients.
+`src/adapters/` also has clients used by the optional REST API (`src/api`).
+Active: UniProt, NCBI E-utilities, Planteome, Tripal sites (CottonGen etc.),
+Crop Ontology, FAIDARE/WheatIS, FAANG and Ensembl livestock genomes.
+
+**Inactive** (code kept, not routed to): sources that need a login (Breedbase
+BrAPI, T3, BioCyc/PMN, AgroPortal), block automated clients (SoyBase/MaizeGDB/
+LIS InterMine) or whose endpoints no longer answer (AgBase, AnimalQTLdb, BAR,
+GrainGenes, i5k, KnowPulse, PulseDB, SGN, Phytozome). See
+`INACTIVE_DATABASES` in `src/adapters/database_adapter.py` for the reason per
+source and `specs/009-adapter-audit` for the audit. To try one again (e.g.
+with credentials), set `AGBIODATA_ENABLE=t3,brapi,...`.
 
 **Germplasm:** USDA GRIN-Global has no public machine-readable search (its
 search page is an ASP.NET form), so `search_germplasm` returns links rather than
@@ -141,14 +149,14 @@ print(results)
         ▼                     ▼                     ▼
 ┌───────────────┐    ┌───────────────┐    ┌───────────────┐
 │  EBI Search   │    │ Ensembl Plants│    │     GRIN      │
-│  (InterMine)  │    │   (REST API)  │    │ (Germplasm)   │
+│ (gene search) │    │ REST+Compara  │    │ (links only)  │
 └───────────────┘    └───────────────┘    └───────────────┘
-        │                     │                     │
-        ▼                     ▼                     ▼
-┌───────────────┐    ┌───────────────┐    ┌───────────────┐
-│     EVA       │    │   MaizeGDB    │    │  GrainGenes   │
-│  (Variants)   │    │  (InterMine)  │    │  (InterMine)  │
-└───────────────┘    └───────────────┘    └───────────────┘
+                              │
+                              ▼
+                     ┌───────────────┐
+                     │      EVA      │
+                     │  (Variants)   │
+                     └───────────────┘
 ```
 
 ## Example Queries

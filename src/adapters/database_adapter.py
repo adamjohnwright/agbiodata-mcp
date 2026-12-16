@@ -21,6 +21,7 @@ Features:
 """
 
 import logging
+import os
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import Enum
@@ -249,6 +250,45 @@ DATABASE_ADAPTERS: Dict[str, DatabaseType] = {
     "medicagoportal": DatabaseType.INTERMINE,
 }
 
+# Databases whose clients could not return real data in the live audit of
+# 2026-12-16 (specs/009-adapter-audit). The clients stay in the repo, but the
+# adapter does not route to them, so callers get "not supported" (with the
+# reason) instead of empty results that look like "no data". To try one again,
+# e.g. once credentials or a working endpoint exist, list its type in the
+# AGBIODATA_ENABLE environment variable (comma-separated, e.g. "t3,brapi").
+INACTIVE_DATABASES: Dict[DatabaseType, str] = {
+    DatabaseType.INTERMINE: (
+        "SoyBase/MaizeGDB/LIS InterMine sites block automated clients (Cloudflare)"
+    ),
+    DatabaseType.PHYTOZOME: "Phytozome has no public API this client can use",
+    DatabaseType.BRAPI: "Breedbase BrAPI servers require a login",
+    DatabaseType.SGN: "SGN endpoints used by the client return 404/405",
+    DatabaseType.BAR: "BAR endpoints used by the client have changed and return no data",
+    DatabaseType.PMN: "BioCyc/PMN web services require an account",
+    DatabaseType.GRAINGENES: "GrainGenes web-service endpoints return 404",
+    DatabaseType.AGBASE: "AgBase web-service endpoints return 404",
+    DatabaseType.ANIMALQTLDB: "AnimalQTLdb endpoint returns an HTML page, not data",
+    DatabaseType.T3: "Triticeae Toolbox BrAPI requires a login",
+    DatabaseType.AGROPORTAL: "AgroPortal requires an API key",
+    DatabaseType.I5K: "i5k Apollo/JBrowse endpoints return 404",
+    DatabaseType.PULSEDB: "PulseDB API endpoints return 404",
+    DatabaseType.KNOWPULSE: "KnowPulse did not respond",
+}
+
+
+def _enabled_overrides() -> Set[str]:
+    raw = os.environ.get("AGBIODATA_ENABLE", "")
+    return {x.strip().lower() for x in raw.split(",") if x.strip()}
+
+
+def inactive_reason(database: str) -> Optional[str]:
+    """Why a known database is switched off, or None if it is active/unknown."""
+    db_type = DATABASE_ADAPTERS.get(database.lower().replace(" ", "_").replace("-", "_"))
+    if db_type in INACTIVE_DATABASES and db_type.value not in _enabled_overrides():
+        return INACTIVE_DATABASES[db_type]
+    return None
+
+
 # Species mapping for Ensembl
 SPECIES_TO_ENSEMBL = {
     "glycine max": "glycine_max",
@@ -340,7 +380,12 @@ class DatabaseAdapter:
     def _get_adapter_type(self, database: str) -> DatabaseType:
         """Get the adapter type for a database."""
         db_lower = database.lower().replace(" ", "_").replace("-", "_")
-        return DATABASE_ADAPTERS.get(db_lower, DatabaseType.UNKNOWN)
+        db_type = DATABASE_ADAPTERS.get(db_lower, DatabaseType.UNKNOWN)
+        reason = inactive_reason(db_lower)
+        if reason:
+            logger.warning(f"Database {database} is inactive: {reason}")
+            return DatabaseType.UNKNOWN
+        return db_type
 
     def _get_intermine_client(self, database: str):
         """Get or create InterMine client for a database."""
@@ -1578,8 +1623,8 @@ class DatabaseAdapter:
             return []
 
     def get_supported_databases(self) -> List[str]:
-        """Get list of databases with real API support."""
-        return list(DATABASE_ADAPTERS.keys())
+        """Get list of databases with real API support (inactive ones excluded)."""
+        return [name for name in DATABASE_ADAPTERS if inactive_reason(name) is None]
 
     def is_database_supported(self, database: str) -> bool:
         """Check if a database has real API support."""

@@ -617,9 +617,8 @@ async def list_databases():
                 DatabaseInfo(name="ensembl", enabled=True, has_real_api=True),
                 DatabaseInfo(name="uniprot", enabled=True, has_real_api=True),
                 DatabaseInfo(name="ncbi", enabled=True, has_real_api=True),
-                DatabaseInfo(name="soybase", enabled=True, has_real_api=True),
             ],
-            total=4,
+            total=3,
         )
 
 

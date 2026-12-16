@@ -1140,28 +1140,12 @@ class PhytozomeClient:
         Returns:
             PhytozomeGene object
         """
-        # Phytozome's API is not fully public REST
-        # We construct gene info from available data
-
-        # Try to determine organism from gene ID prefix
-        detected_organism = None
-        if gene_id.startswith("AT"):
-            detected_organism = "Athaliana"
-        elif gene_id.startswith("Glyma"):
-            detected_organism = "Gmax"
-        elif gene_id.startswith("Zm"):
-            detected_organism = "Zmays"
-        elif gene_id.startswith("LOC_Os") or gene_id.startswith("Os"):
-            detected_organism = "Osativa"
-        elif gene_id.startswith("Potri"):
-            detected_organism = "Ptrichocarpa"
-
-        org = organism or detected_organism
-
-        return PhytozomeGene(
-            gene_id=gene_id,
-            organism=org,
-            description=f"Gene from Phytozome database",
+        # Phytozome has no public gene-lookup API. This method used to return a
+        # placeholder record built only from the ID; that looked like real data,
+        # so it now fails explicitly (spec 009).
+        raise PhytozomeAPIError(
+            f"Phytozome gene lookup for {gene_id} is not available: Phytozome has no "
+            "public gene API. Use Ensembl Plants (lookup_gene) instead."
         )
 
     def search_genes(
