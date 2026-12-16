@@ -1004,6 +1004,29 @@ class FAANGValidationError(FAANGError):
 # =============================================================================
 
 
+def _field(value: Any, key: str) -> Any:
+    """``value[key]`` for FAANG fields that may be an object, a bare string or null."""
+    if isinstance(value, dict):
+        return value.get(key)
+    if isinstance(value, str) and key == "text":
+        return value
+    return None
+
+
+def _record_source(result: Any) -> Dict[str, Any]:
+    """The `_source` of a get-by-id response.
+
+    The API wraps single records in a search envelope
+    (``{"hits": {"hits": [{"_source": ...}]}}``); accept a bare document too.
+    """
+    if not isinstance(result, dict):
+        return {}
+    if "_source" in result:
+        return result["_source"] or {}
+    hits = _field(result.get("hits"), "hits") or []
+    return (hits[0].get("_source") or {}) if hits else {}
+
+
 class FAANGClient:
     """
     FAANG Data Portal API client.
@@ -1213,8 +1236,14 @@ class FAANGClient:
         Returns:
             Raw Elasticsearch response
         """
-        endpoint = f"{data_type}/_search"
-        params = {}
+        # The FAANG API is an Elasticsearch proxy: the path needs the trailing
+        # slash (without it a POST gets an HTML "method not allowed" page), and
+        # size/from are only honoured as URL parameters.
+        endpoint = f"{data_type}/_search/"
+        size = self.config.default_size if size is None else size
+        params: Dict[str, Any] = {"size": size}
+        if from_ > 0:
+            params["from"] = from_
 
         # Build request body
         body: Dict[str, Any] = {}
@@ -1234,7 +1263,7 @@ class FAANGClient:
         if aggregations:
             body["aggs"] = aggregations
 
-        return self._make_request(endpoint, method="POST", data=body)
+        return self._make_request(endpoint, params=params, method="POST", data=body)
 
     def _build_query(
         self,
@@ -1298,7 +1327,9 @@ class FAANGClient:
         """
         try:
             result = self._make_request(f"organism/{biosample_id}")
-            source = result.get("_source", {})
+            source = _record_source(result)
+            if not source:
+                return None
             return self._parse_organism(source, biosample_id)
         except FAANGNotFoundError:
             return None
@@ -1346,13 +1377,13 @@ class FAANGClient:
         result = self._search("organism", query=query, size=size, from_=from_)
 
         organisms = []
-        hits = result.get("hits", {})
-        for hit in hits.get("hits", []):
-            source = hit.get("_source", {})
+        hits = result.get("hits") or {}
+        for hit in hits.get("hits") or []:
+            source = hit.get("_source") or {}
             org = self._parse_organism(source, hit.get("_id"))
             organisms.append(org)
 
-        total = hits.get("total", {})
+        total = hits.get("total") or {}
         total_count = total.get("value", 0) if isinstance(total, dict) else total
 
         return SearchResult(total=total_count, items=organisms)
@@ -1397,9 +1428,9 @@ class FAANGClient:
             biosample_id=source.get("biosampleId") or biosample_id or "",
             id_number=source.get("idNumber"),
             name=source.get("name"),
-            organism=source.get("organism", {}).get("text"),
-            sex=source.get("sex", {}).get("text"),
-            breed=source.get("breed", {}).get("text"),
+            organism=_field(source.get("organism"), "text"),
+            sex=_field(source.get("sex"), "text"),
+            breed=_field(source.get("breed"), "text"),
             health_status=(
                 source.get("healthStatus", [{}])[0].get("text")
                 if source.get("healthStatus")
@@ -1410,18 +1441,18 @@ class FAANGClient:
                 if source.get("healthStatus")
                 else None
             ),
-            birth_date=source.get("birthDate", {}).get("text"),
-            birth_location=source.get("birthLocation", {}).get("text"),
-            birth_location_longitude=source.get("birthLocationLongitude", {}).get("value"),
-            birth_location_latitude=source.get("birthLocationLatitude", {}).get("value"),
-            material=source.get("material", {}).get("text"),
+            birth_date=_field(source.get("birthDate"), "text"),
+            birth_location=_field(source.get("birthLocation"), "text"),
+            birth_location_longitude=_field(source.get("birthLocationLongitude"), "value"),
+            birth_location_latitude=_field(source.get("birthLocationLatitude"), "value"),
+            material=_field(source.get("material"), "text"),
             project=source.get("project"),
             organization=(
                 source.get("organization", [{}])[0].get("name")
                 if source.get("organization")
                 else None
             ),
-            specimens=[sp.get("biosampleId") for sp in source.get("specimens", [])],
+            specimens=[sp.get("biosampleId") for sp in (source.get("specimens") or [])],
             raw_data=source,
         )
 
@@ -1441,7 +1472,9 @@ class FAANGClient:
         """
         try:
             result = self._make_request(f"specimen/{biosample_id}")
-            source = result.get("_source", {})
+            source = _record_source(result)
+            if not source:
+                return None
             return self._parse_specimen(source, biosample_id)
         except FAANGNotFoundError:
             return None
@@ -1505,13 +1538,13 @@ class FAANGClient:
         result = self._search("specimen", query=query, size=size, from_=from_)
 
         specimens = []
-        hits = result.get("hits", {})
-        for hit in hits.get("hits", []):
-            source = hit.get("_source", {})
+        hits = result.get("hits") or {}
+        for hit in hits.get("hits") or []:
+            source = hit.get("_source") or {}
             spec = self._parse_specimen(source, hit.get("_id"))
             specimens.append(spec)
 
-        total = hits.get("total", {})
+        total = hits.get("total") or {}
         total_count = total.get("value", 0) if isinstance(total, dict) else total
 
         return SearchResult(total=total_count, items=specimens)
@@ -1543,31 +1576,31 @@ class FAANGClient:
             biosample_id=source.get("biosampleId") or biosample_id or "",
             id_number=source.get("idNumber"),
             name=source.get("name"),
-            organism=source.get("organism", {}).get("text"),
+            organism=_field(source.get("organism"), "text"),
             derived_from=source.get("derivedFrom"),
-            material=source.get("material", {}).get("text"),
-            organism_part=source.get("organismPart", {}).get("text"),
-            organism_part_ontology=source.get("organismPart", {}).get("ontologyTerms"),
-            cell_type=source.get("cellType", {}).get("text"),
-            cell_type_ontology=source.get("cellType", {}).get("ontologyTerms"),
-            collection_date=source.get("collectionDate", {}).get("text"),
-            collection_place=source.get("collectionPlace", {}).get("text"),
-            collection_protocol=source.get("collectionProtocol", {}).get("url"),
-            specimen_volume=source.get("specimenVolume", {}).get("text"),
-            specimen_size=source.get("specimenSize", {}).get("text"),
-            specimen_weight=source.get("specimenWeight", {}).get("text"),
+            material=_field(source.get("material"), "text"),
+            organism_part=_field(source.get("organismPart"), "text"),
+            organism_part_ontology=_field(source.get("organismPart"), "ontologyTerms"),
+            cell_type=_field(source.get("cellType"), "text"),
+            cell_type_ontology=_field(source.get("cellType"), "ontologyTerms"),
+            collection_date=_field(source.get("collectionDate"), "text"),
+            collection_place=_field(source.get("collectionPlace"), "text"),
+            collection_protocol=_field(source.get("collectionProtocol"), "url"),
+            specimen_volume=_field(source.get("specimenVolume"), "text"),
+            specimen_size=_field(source.get("specimenSize"), "text"),
+            specimen_weight=_field(source.get("specimenWeight"), "text"),
             specimen_picture_url=source.get("specimenPictureUrl"),
             health_status_at_collection=(
                 source.get("healthStatusAtCollection", [{}])[0].get("text")
                 if source.get("healthStatusAtCollection")
                 else None
             ),
-            developmental_stage=source.get("developmentalStage", {}).get("text"),
-            developmental_stage_ontology=source.get("developmentalStage", {}).get("ontologyTerms"),
-            physiological_stage=source.get("physiologicalStage", {}).get("text"),
-            physiological_stage_ontology=source.get("physiologicalStage", {}).get("ontologyTerms"),
-            storage=source.get("storage", {}).get("text"),
-            storage_processing=source.get("storageProcessing", {}).get("text"),
+            developmental_stage=_field(source.get("developmentalStage"), "text"),
+            developmental_stage_ontology=_field(source.get("developmentalStage"), "ontologyTerms"),
+            physiological_stage=_field(source.get("physiologicalStage"), "text"),
+            physiological_stage_ontology=_field(source.get("physiologicalStage"), "ontologyTerms"),
+            storage=_field(source.get("storage"), "text"),
+            storage_processing=_field(source.get("storageProcessing"), "text"),
             project=source.get("project"),
             organization=(
                 source.get("organization", [{}])[0].get("name")
@@ -1593,7 +1626,9 @@ class FAANGClient:
         """
         try:
             result = self._make_request(f"experiment/{accession}")
-            source = result.get("_source", {})
+            source = _record_source(result)
+            if not source:
+                return None
             return self._parse_experiment(source, accession)
         except FAANGNotFoundError:
             return None
@@ -1657,13 +1692,13 @@ class FAANGClient:
         result = self._search("experiment", query=query, size=size, from_=from_)
 
         experiments = []
-        hits = result.get("hits", {})
-        for hit in hits.get("hits", []):
-            source = hit.get("_source", {})
+        hits = result.get("hits") or {}
+        for hit in hits.get("hits") or []:
+            source = hit.get("_source") or {}
             exp = self._parse_experiment(source, hit.get("_id"))
             experiments.append(exp)
 
-        total = hits.get("total", {})
+        total = hits.get("total") or {}
         total_count = total.get("value", 0) if isinstance(total, dict) else total
 
         return SearchResult(total=total_count, items=experiments)
@@ -1697,9 +1732,9 @@ class FAANGClient:
             experiment_target=source.get("experimentTarget"),
             sample_accession=source.get("sampleAccession"),
             sample_name=source.get("sampleName"),
-            organism=source.get("organism", {}).get("text"),
-            breed=source.get("breed", {}).get("text"),
-            tissue=source.get("tissue", {}).get("text"),
+            organism=_field(source.get("organism"), "text"),
+            breed=_field(source.get("breed"), "text"),
+            tissue=_field(source.get("tissue"), "text"),
             study_accession=source.get("studyAccession"),
             study_title=source.get("studyTitle"),
             archive=source.get("archive"),
@@ -1733,7 +1768,9 @@ class FAANGClient:
         """
         try:
             result = self._make_request(f"analysis/{accession}")
-            source = result.get("_source", {})
+            source = _record_source(result)
+            if not source:
+                return None
             return self._parse_analysis(source, accession)
         except FAANGNotFoundError:
             return None
@@ -1785,13 +1822,13 @@ class FAANGClient:
         result = self._search("analysis", query=query, size=size, from_=from_)
 
         analyses = []
-        hits = result.get("hits", {})
-        for hit in hits.get("hits", []):
-            source = hit.get("_source", {})
+        hits = result.get("hits") or {}
+        for hit in hits.get("hits") or []:
+            source = hit.get("_source") or {}
             analysis = self._parse_analysis(source, hit.get("_id"))
             analyses.append(analysis)
 
-        total = hits.get("total", {})
+        total = hits.get("total") or {}
         total_count = total.get("value", 0) if isinstance(total, dict) else total
 
         return SearchResult(total=total_count, items=analyses)
@@ -1824,14 +1861,14 @@ class FAANGClient:
             analysis_type=source.get("analysisType"),
             title=source.get("title"),
             description=source.get("description"),
-            organism=source.get("organism", {}).get("text"),
+            organism=_field(source.get("organism"), "text"),
             sample_accession=source.get("sampleAccession"),
             dataset_accession=source.get("datasetAccession"),
-            experiment_accessions=source.get("experimentAccessions", []),
+            experiment_accessions=(source.get("experimentAccessions") or []),
             analysis_protocol=source.get("analysisProtocol"),
             analysis_code_repository=source.get("analysisCodeRepository"),
             reference_genome=source.get("referenceGenome"),
-            files=source.get("files", []),
+            files=(source.get("files") or []),
             standard_met=source.get("standardMet"),
             project=source.get("project"),
             raw_data=source,
@@ -1853,7 +1890,9 @@ class FAANGClient:
         """
         try:
             result = self._make_request(f"dataset/{accession}")
-            source = result.get("_source", {})
+            source = _record_source(result)
+            if not source:
+                return None
             return self._parse_dataset(source, accession)
         except FAANGNotFoundError:
             return None
@@ -1897,13 +1936,13 @@ class FAANGClient:
         result = self._search("dataset", query=query, size=size, from_=from_)
 
         datasets = []
-        hits = result.get("hits", {})
-        for hit in hits.get("hits", []):
-            source = hit.get("_source", {})
+        hits = result.get("hits") or {}
+        for hit in hits.get("hits") or []:
+            source = hit.get("_source") or {}
             ds = self._parse_dataset(source, hit.get("_id"))
             datasets.append(ds)
 
-        total = hits.get("total", {})
+        total = hits.get("total") or {}
         total_count = total.get("value", 0) if isinstance(total, dict) else total
 
         return SearchResult(total=total_count, items=datasets)
@@ -1932,7 +1971,7 @@ class FAANGClient:
     ) -> DatasetInfo:
         """Parse dataset data from API response."""
         # Extract species list
-        species_data = source.get("species", [])
+        species_data = source.get("species") or []
         species_list = []
         for sp in species_data:
             if isinstance(sp, dict):
@@ -1941,7 +1980,7 @@ class FAANGClient:
                 species_list.append(sp)
 
         # Extract assay types
-        assay_types = source.get("assayType", [])
+        assay_types = source.get("assayType") or []
         if isinstance(assay_types, str):
             assay_types = [assay_types]
 
@@ -1975,7 +2014,9 @@ class FAANGClient:
         """
         try:
             result = self._make_request(f"file/{name}")
-            source = result.get("_source", {})
+            source = _record_source(result)
+            if not source:
+                return None
             return self._parse_file(source, name)
         except FAANGNotFoundError:
             return None
@@ -2027,13 +2068,13 @@ class FAANGClient:
         result = self._search("file", query=query, size=size, from_=from_)
 
         files = []
-        hits = result.get("hits", {})
-        for hit in hits.get("hits", []):
-            source = hit.get("_source", {})
+        hits = result.get("hits") or {}
+        for hit in hits.get("hits") or []:
+            source = hit.get("_source") or {}
             f = self._parse_file(source, hit.get("_id"))
             files.append(f)
 
-        total = hits.get("total", {})
+        total = hits.get("total") or {}
         total_count = total.get("value", 0) if isinstance(total, dict) else total
 
         return SearchResult(total=total_count, items=files)
@@ -2073,7 +2114,7 @@ class FAANGClient:
             run_accession=source.get("runAccession"),
             study_accession=source.get("studyAccession"),
             sample_accession=source.get("sampleAccession"),
-            organism=source.get("organism", {}).get("text"),
+            organism=_field(source.get("organism"), "text"),
             raw_data=source,
         )
 
@@ -2104,9 +2145,9 @@ class FAANGClient:
         result = self._search(protocol_type, query=query, size=size, from_=from_)
 
         protocols = []
-        hits = result.get("hits", {})
-        for hit in hits.get("hits", []):
-            source = hit.get("_source", {})
+        hits = result.get("hits") or {}
+        for hit in hits.get("hits") or []:
+            source = hit.get("_source") or {}
             proto = ProtocolInfo(
                 name=source.get("name") or hit.get("_id") or "",
                 protocol_type=protocol_type,
@@ -2117,7 +2158,7 @@ class FAANGClient:
             )
             protocols.append(proto)
 
-        total = hits.get("total", {})
+        total = hits.get("total") or {}
         total_count = total.get("value", 0) if isinstance(total, dict) else total
 
         return SearchResult(total=total_count, items=protocols)
@@ -2161,7 +2202,7 @@ class FAANGClient:
         result = self._search("organism", size=0, aggregations=aggregations)
 
         counts = {}
-        buckets = result.get("aggregations", {}).get("species", {}).get("buckets", [])
+        buckets = (result.get("aggregations") or {}).get(("species", {}).get("buckets") or [])
         for bucket in buckets:
             counts[bucket.get("key", "")] = bucket.get("doc_count", 0)
 
@@ -2186,7 +2227,7 @@ class FAANGClient:
         result = self._search("specimen", size=0, aggregations=aggregations)
 
         counts = {}
-        buckets = result.get("aggregations", {}).get("species", {}).get("buckets", [])
+        buckets = (result.get("aggregations") or {}).get(("species", {}).get("buckets") or [])
         for bucket in buckets:
             counts[bucket.get("key", "")] = bucket.get("doc_count", 0)
 
@@ -2211,7 +2252,7 @@ class FAANGClient:
         result = self._search("experiment", size=0, aggregations=aggregations)
 
         counts = {}
-        buckets = result.get("aggregations", {}).get("assay_type", {}).get("buckets", [])
+        buckets = (result.get("aggregations") or {}).get(("assay_type", {}).get("buckets") or [])
         for bucket in buckets:
             counts[bucket.get("key", "")] = bucket.get("doc_count", 0)
 
@@ -2229,7 +2270,7 @@ class FAANGClient:
         for data_type in ["organism", "specimen", "experiment", "analysis", "dataset", "file"]:
             try:
                 result = self._search(data_type, size=0)
-                total = result.get("hits", {}).get("total", {})
+                total = _field(result.get("hits"), "total") or {}
                 stats[data_type] = total.get("value", 0) if isinstance(total, dict) else total
             except FAANGError:
                 stats[data_type] = 0
@@ -2293,7 +2334,7 @@ class FAANGClient:
         result = self._search("organism", size=0, aggregations=aggregations)
 
         counts = {}
-        buckets = result.get("aggregations", {}).get("breeds", {}).get("buckets", [])
+        buckets = (result.get("aggregations") or {}).get(("breeds", {}).get("buckets") or [])
         for bucket in buckets:
             counts[bucket.get("key", "")] = bucket.get("doc_count", 0)
 
@@ -2318,7 +2359,7 @@ class FAANGClient:
         result = self._search("specimen", size=0, aggregations=aggregations)
 
         counts = {}
-        buckets = result.get("aggregations", {}).get("tissues", {}).get("buckets", [])
+        buckets = (result.get("aggregations") or {}).get(("tissues", {}).get("buckets") or [])
         for bucket in buckets:
             counts[bucket.get("key", "")] = bucket.get("doc_count", 0)
 
@@ -2343,7 +2384,7 @@ class FAANGClient:
         result = self._search("organism", size=0, aggregations=aggregations)
 
         counts = {}
-        buckets = result.get("aggregations", {}).get("projects", {}).get("buckets", [])
+        buckets = (result.get("aggregations") or {}).get(("projects", {}).get("buckets") or [])
         for bucket in buckets:
             counts[bucket.get("key", "")] = bucket.get("doc_count", 0)
 
@@ -2371,7 +2412,9 @@ class FAANGClient:
 
                 result = self._search(data_type, size=0, aggregations=aggregations)
 
-                buckets = result.get("aggregations", {}).get("standards", {}).get("buckets", [])
+                buckets = (result.get("aggregations") or {}).get(
+                    ("standards", {}).get("buckets") or []
+                )
                 for bucket in buckets:
                     key = bucket.get("key", "")
                     if key:
@@ -2412,7 +2455,7 @@ class FAANGClient:
         result = self._search("organism", query=query, size=0, aggregations=aggregations)
 
         breeds = []
-        buckets = result.get("aggregations", {}).get("breeds", {}).get("buckets", [])
+        buckets = (result.get("aggregations") or {}).get(("breeds", {}).get("buckets") or [])
         for bucket in buckets:
             breeds.append(
                 BreedInfo(
@@ -2454,7 +2497,7 @@ class FAANGClient:
         result = self._search("specimen", query=query, size=0, aggregations=aggregations)
 
         tissues = []
-        buckets = result.get("aggregations", {}).get("tissues", {}).get("buckets", [])
+        buckets = (result.get("aggregations") or {}).get(("tissues", {}).get("buckets") or [])
         for bucket in buckets:
             tissues.append(
                 TissueInfo(
@@ -2593,9 +2636,9 @@ class FAANGClient:
                 response = self._search(data_type, query=es_query, size=size)
 
                 items = []
-                hits = response.get("hits", {})
-                for hit in hits.get("hits", []):
-                    source = hit.get("_source", {})
+                hits = response.get("hits") or {}
+                for hit in hits.get("hits") or []:
+                    source = hit.get("_source") or {}
                     if data_type == "organism":
                         items.append(self._parse_organism(source, hit.get("_id")))
                     elif data_type == "specimen":
@@ -2603,7 +2646,7 @@ class FAANGClient:
                     elif data_type == "experiment":
                         items.append(self._parse_experiment(source, hit.get("_id")))
 
-                total = hits.get("total", {})
+                total = hits.get("total") or {}
                 total_count = total.get("value", 0) if isinstance(total, dict) else total
 
                 results[query] = SearchResult(total=total_count, items=items)
@@ -2738,9 +2781,9 @@ class FAANGClient:
         result = self._search("analysis", query=query, size=1000)
 
         analyses = []
-        hits = result.get("hits", {})
-        for hit in hits.get("hits", []):
-            source = hit.get("_source", {})
+        hits = result.get("hits") or {}
+        for hit in hits.get("hits") or []:
+            source = hit.get("_source") or {}
             analyses.append(self._parse_analysis(source, hit.get("_id")))
 
         return analyses
@@ -2962,15 +3005,15 @@ class FAANGClient:
         result = self._search(data_type, query=query, size=size)
 
         items = []
-        hits = result.get("hits", {})
-        for hit in hits.get("hits", []):
-            source = hit.get("_source", {})
+        hits = result.get("hits") or {}
+        for hit in hits.get("hits") or []:
+            source = hit.get("_source") or {}
             if data_type == "specimen":
                 items.append(self._parse_specimen(source, hit.get("_id")))
             elif data_type == "organism":
                 items.append(self._parse_organism(source, hit.get("_id")))
 
-        total = hits.get("total", {})
+        total = hits.get("total") or {}
         total_count = total.get("value", 0) if isinstance(total, dict) else total
 
         return SearchResult(total=total_count, items=items)
@@ -3000,25 +3043,25 @@ class FAANGClient:
         result = self._search("article", query=query, size=size, from_=from_)
 
         articles = []
-        hits = result.get("hits", {})
-        for hit in hits.get("hits", []):
-            source = hit.get("_source", {})
+        hits = result.get("hits") or {}
+        for hit in hits.get("hits") or []:
+            source = hit.get("_source") or {}
             articles.append(
                 ArticleInfo(
                     article_id=source.get("articleId") or hit.get("_id") or "",
                     title=source.get("title"),
-                    authors=source.get("authors", []),
+                    authors=(source.get("authors") or []),
                     journal=source.get("journal"),
                     year=source.get("year"),
                     doi=source.get("doi"),
                     pmid=source.get("pmid"),
                     abstract=source.get("abstract"),
-                    related_datasets=source.get("relatedDatasets", []),
+                    related_datasets=(source.get("relatedDatasets") or []),
                     raw_data=source,
                 )
             )
 
-        total = hits.get("total", {})
+        total = hits.get("total") or {}
         total_count = total.get("value", 0) if isinstance(total, dict) else total
 
         return SearchResult(total=total_count, items=articles)

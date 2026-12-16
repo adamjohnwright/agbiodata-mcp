@@ -71,7 +71,11 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
+
+try:
+    from ._http_policy import polite_retry, timeouts
+except ImportError:  # imported as a bare module via sys.path
+    from _http_policy import polite_retry, timeouts  # type: ignore[no-redef]
 
 logger = logging.getLogger(__name__)
 
@@ -87,51 +91,57 @@ class CropOntologyConfig:
 
     base_url: str = "https://cropontology.org"
     brapi_path: str = "/brapi/v1"
-    rate_limit: float = 5.0  # requests per second (conservative for public API)
-    cache_ttl: int = 600  # cache TTL in seconds (10 minutes - data is relatively static)
-    timeout: int = 30  # request timeout in seconds
-    max_retries: int = 3
-    retry_backoff: float = 0.5
+    rate_limit: float = 2.0  # requests per second (conservative for public API)
+    # Ontologies change rarely and whole-ontology listings are slow on the
+    # server (~1 min for a few hundred traits), so fetch each at most daily.
+    cache_ttl: int = 86400
+    timeout: int = 90  # read timeout in seconds (connect timeout is 5 s)
+    max_retries: int = 1  # one retry, gateway errors (502/504) only
+    retry_backoff: float = 1.0
 
 
 # Well-known Crop Ontology IDs with their names
+# Crop Ontology IDs and crop names, as listed by https://cropontology.org/ontos_stats
+# (checked 2026-12-16). Used for name lookups only; data always comes from the API.
 CROP_ONTOLOGIES = {
-    "CO_320": "Banana Trait Ontology",
-    "CO_321": "Wheat Trait Ontology",
-    "CO_322": "Rice Trait Ontology",
-    "CO_323": "Oat Trait Ontology",
-    "CO_324": "Pearl Millet Trait Ontology",
-    "CO_325": "Chickpea Trait Ontology",
-    "CO_326": "Groundnut Trait Ontology",
-    "CO_327": "Pigeon Pea Trait Ontology",
-    "CO_328": "Lentil Trait Ontology",
-    "CO_329": "Barley Trait Ontology",
-    "CO_330": "Sunflower Trait Ontology",
-    "CO_331": "Beet Trait Ontology",
-    "CO_332": "Canola Trait Ontology",
-    "CO_333": "Bean Trait Ontology",
-    "CO_334": "Cassava Trait Ontology",
-    "CO_335": "Maize Trait Ontology",
-    "CO_336": "Sorghum Trait Ontology",
-    "CO_337": "Soybean Trait Ontology",
-    "CO_338": "Cowpea Trait Ontology",
-    "CO_339": "Yam Trait Ontology",
-    "CO_340": "Musa Trait Ontology",
-    "CO_341": "Castor Bean Trait Ontology",
-    "CO_342": "Cotton Trait Ontology",
-    "CO_343": "Potato Trait Ontology",
-    "CO_344": "Vitis Trait Ontology",
-    "CO_345": "Sweet Potato Trait Ontology",
-    "CO_346": "Coconut Trait Ontology",
-    "CO_347": "Brachiaria Trait Ontology",
-    "CO_348": "Olive Trait Ontology",
-    "CO_349": "Apple Trait Ontology",
-    "CO_350": "Tomato Trait Ontology",
-    "CO_351": "Capsicum Trait Ontology",
-    "CO_357": "Eucalyptus Trait Ontology",
-    "CO_358": "Blueberry Trait Ontology",
-    "CO_359": "Strawberry Trait Ontology",
-    "CO_360": "Citrus Trait Ontology",
+    "CO_320": "Rice",
+    "CO_321": "Wheat",
+    "CO_322": "Maize",
+    "CO_323": "Barley",
+    "CO_324": "Sorghum",
+    "CO_325": "Banana",
+    "CO_326": "Coconut",
+    "CO_327": "Pearl millet",
+    "CO_330": "Potato",
+    "CO_331": "Sweet Potato",
+    "CO_333": "Beet Ontology",
+    "CO_334": "Cassava",
+    "CO_335": "Common bean",
+    "CO_336": "Soybean",
+    "CO_337": "Groundnut",
+    "CO_338": "Chickpea",
+    "CO_339": "Lentil",
+    "CO_340": "Cowpea",
+    "CO_341": "Pigeonpea",
+    "CO_343": "Yam",
+    "CO_345": "Brachiaria",
+    "CO_346": "Mungbean",
+    "CO_347": "Castor bean",
+    "CO_348": "Brassica",
+    "CO_350": "Oat",
+    "CO_356": "Vitis",
+    "CO_357": "Woody Plant Ontology",
+    "CO_358": "Cotton",
+    "CO_359": "Sunflower",
+    "CO_360": "Sugar Kelp trait",
+    "CO_365": "Fababean",
+    "CO_366": "Bambara groundnut",
+    "CO_367": "Quinoa Ontology",
+    "CO_369": "Sainfoin",
+    "CO_370": "Apple",
+    "CO_371": "Blueberry",
+    "CO_372": "Strawberry",
+    "CO_374": "Red clover",
 }
 
 
@@ -763,12 +773,7 @@ class CropOntologyClient:
 
         # Set up HTTP session with retry logic
         self.session = requests.Session()
-        retry_strategy = Retry(
-            total=self.config.max_retries,
-            backoff_factor=self.config.retry_backoff,
-            status_forcelist=[500, 502, 503, 504],
-            allowed_methods=["GET"],
-        )
+        retry_strategy = polite_retry(self.config.max_retries, self.config.retry_backoff)
         adapter = HTTPAdapter(max_retries=retry_strategy)
         self.session.mount("http://", adapter)
         self.session.mount("https://", adapter)
@@ -830,7 +835,7 @@ class CropOntologyClient:
                 url,
                 params=params,
                 headers=headers,
-                timeout=self.config.timeout,
+                timeout=timeouts(self.config.timeout),
             )
 
             # Handle specific status codes
@@ -917,52 +922,22 @@ class CropOntologyClient:
                 print(f"{ont.ontology_id}: {ont.name}")
         """
         logger.debug("Fetching ontology list")
-
-        try:
-            # Try to get statistics which includes ontology info
-            result = self._make_request("/ontos_stats")
-
-            ontologies = []
-            if isinstance(result, list):
-                for item in result:
-                    ontology_id = item.get("ontologyId") or item.get("id", "")
-                    ontologies.append(
-                        OntologyInfo(
-                            ontology_id=ontology_id,
-                            name=item.get("ontologyName")
-                            or item.get("name")
-                            or CROP_ONTOLOGIES.get(ontology_id, ""),
-                            trait_count=item.get("traitCount", 0),
-                            variable_count=item.get("variableCount", 0),
-                            crops=item.get("crops", []),
-                            url=f"{self.config.base_url}/ontology/{ontology_id}",
-                        )
-                    )
-            else:
-                # Fall back to static list if API doesn't return expected format
-                for ont_id, ont_name in CROP_ONTOLOGIES.items():
-                    ontologies.append(
-                        OntologyInfo(
-                            ontology_id=ont_id,
-                            name=ont_name,
-                            url=f"{self.config.base_url}/ontology/{ont_id}",
-                        )
-                    )
-
-            return ontologies
-
-        except CropOntologyError:
-            # Return static list on error
-            ontologies = []
-            for ont_id, ont_name in CROP_ONTOLOGIES.items():
-                ontologies.append(
-                    OntologyInfo(
-                        ontology_id=ont_id,
-                        name=ont_name,
-                        url=f"{self.config.base_url}/ontology/{ont_id}",
-                    )
-                )
-            return ontologies
+        # /ontos_stats returns {"summary CO crops": {...}, "summary per crop": [...]}.
+        # Errors propagate: a static list must not be presented as live data.
+        result = self._make_request("/ontos_stats")
+        per_crop = result.get("summary per crop") if isinstance(result, dict) else None
+        if not isinstance(per_crop, list):
+            raise CropOntologyError("Unexpected /ontos_stats response format")
+        return [
+            OntologyInfo(
+                ontology_id=item.get("Ontology ID", ""),
+                name=item.get("Ontology name", ""),
+                trait_count=item.get("Number of traits", 0) or 0,
+                variable_count=item.get("Number of variables", 0) or 0,
+                url=f"{self.config.base_url}/ontology/{item.get('Ontology ID', '')}",
+            )
+            for item in per_crop
+        ]
 
     def get_ontology_metadata(self, ontology_id: str) -> Optional[OntologyInfo]:
         """
@@ -1000,23 +975,9 @@ class CropOntologyClient:
                         url=f"{self.config.base_url}/ontology/{ontology_id}",
                     )
 
-            # Fall back to basic info
-            if ontology_id in CROP_ONTOLOGIES:
-                return OntologyInfo(
-                    ontology_id=ontology_id,
-                    name=CROP_ONTOLOGIES[ontology_id],
-                    url=f"{self.config.base_url}/ontology/{ontology_id}",
-                )
-
             return None
 
-        except CropOntologyError:
-            if ontology_id in CROP_ONTOLOGIES:
-                return OntologyInfo(
-                    ontology_id=ontology_id,
-                    name=CROP_ONTOLOGIES[ontology_id],
-                    url=f"{self.config.base_url}/ontology/{ontology_id}",
-                )
+        except CropOntologyNotFoundError:
             return None
 
     def get_ontology_statistics(self) -> Dict[str, Any]:
@@ -1032,41 +993,21 @@ class CropOntologyClient:
             print(f"Total traits: {stats['total_traits']}")
         """
         logger.debug("Fetching ontology statistics")
-
-        try:
-            result = self._make_request("/ontos_stats")
-
-            stats = {
-                "total_ontologies": 0,
-                "total_traits": 0,
-                "total_variables": 0,
-                "ontologies": [],
-            }
-
-            if isinstance(result, list):
-                stats["total_ontologies"] = len(result)
-                for item in result:
-                    stats["total_traits"] += item.get("traitCount", 0)
-                    stats["total_variables"] += item.get("variableCount", 0)
-                    stats["ontologies"].append(
-                        {
-                            "id": item.get("ontologyId") or item.get("id"),
-                            "name": item.get("ontologyName") or item.get("name"),
-                            "traits": item.get("traitCount", 0),
-                            "variables": item.get("variableCount", 0),
-                        }
-                    )
-
-            return stats
-
-        except CropOntologyError as e:
-            logger.warning(f"Could not fetch statistics: {e}")
-            return {
-                "total_ontologies": len(CROP_ONTOLOGIES),
-                "total_traits": 0,
-                "total_variables": 0,
-                "ontologies": [],
-            }
+        ontologies = self.get_ontology_list()  # errors propagate; no static fallback
+        return {
+            "total_ontologies": len(ontologies),
+            "total_traits": sum(o.trait_count or 0 for o in ontologies),
+            "total_variables": sum(o.variable_count or 0 for o in ontologies),
+            "ontologies": [
+                {
+                    "id": o.ontology_id,
+                    "name": o.name,
+                    "traits": o.trait_count,
+                    "variables": o.variable_count,
+                }
+                for o in ontologies
+            ],
+        }
 
     # =========================================================================
     # Trait Methods
@@ -1517,11 +1458,17 @@ class CropOntologyClient:
         query_lower = query.lower()
         results = []
 
-        if ontology_id:
-            ontology_id = self._normalize_ontology_id(ontology_id)
-            ontologies = [ontology_id]
-        else:
-            ontologies = list(CROP_ONTOLOGIES.keys())
+        # Crop Ontology has no server-side search API, so searching means
+        # downloading whole ontologies. Searching all ~36 would cost ~70 slow
+        # requests to a shared service; require one ontology instead.
+        if not ontology_id:
+            raise CropOntologyError(
+                "search_terms needs ontology_id (e.g. 'CO_321' wheat, 'CO_322' maize, "
+                "'CO_320' rice): Crop Ontology has no search API, so each search "
+                "downloads an ontology's full trait list. See CROP_ONTOLOGIES."
+            )
+        ontology_id = self._normalize_ontology_id(ontology_id)
+        ontologies = [ontology_id]
 
         for ont_id in ontologies:
             try:
@@ -1728,8 +1675,8 @@ class CropOntologyClient:
         Example:
             ontologies = client.get_ontologies_batch([
                 "CO_321",  # Wheat
-                "CO_335",  # Maize
-                "CO_322"   # Rice
+                "CO_322",  # Maize
+                "CO_320"   # Rice
             ])
         """
         results: Dict[str, Optional[OntologyInfo]] = {}
@@ -2065,7 +2012,7 @@ class CropOntologyClient:
         Example:
             similar = client.find_similar_traits(
                 "CO_321:0000017",  # Wheat grain yield
-                target_ontology_ids=["CO_335", "CO_322"],  # Maize, Rice
+                target_ontology_ids=["CO_322", "CO_320"],  # Maize, Rice
                 min_similarity=0.6
             )
         """
@@ -2145,7 +2092,7 @@ class CropOntologyClient:
             OntologyMapping object with all mappings
 
         Example:
-            mapping = client.map_ontologies("CO_321", "CO_335", min_similarity=0.6)
+            mapping = client.map_ontologies("CO_321", "CO_322", min_similarity=0.6)
             print(f"Found {mapping.mapping_count} mappings")
             print(f"Exact matches: {mapping.exact_matches}")
         """
@@ -3278,63 +3225,27 @@ def get_ontology_id_for_crop(crop_name: str) -> Optional[str]:
         ont_id = get_ontology_id_for_crop("wheat")
         # Returns "CO_321"
     """
-    crop_lower = crop_name.lower()
-
-    # Map common names to ontology IDs
-    crop_mapping = {
-        "wheat": "CO_321",
-        "rice": "CO_322",
-        "oat": "CO_323",
-        "pearl millet": "CO_324",
-        "millet": "CO_324",
-        "chickpea": "CO_325",
-        "groundnut": "CO_326",
-        "peanut": "CO_326",
-        "pigeon pea": "CO_327",
-        "pigeonpea": "CO_327",
-        "lentil": "CO_328",
-        "barley": "CO_329",
-        "sunflower": "CO_330",
-        "beet": "CO_331",
-        "sugarbeet": "CO_331",
-        "canola": "CO_332",
-        "rapeseed": "CO_332",
-        "bean": "CO_333",
-        "common bean": "CO_333",
-        "cassava": "CO_334",
-        "maize": "CO_335",
-        "corn": "CO_335",
-        "sorghum": "CO_336",
-        "soybean": "CO_337",
-        "soy": "CO_337",
-        "cowpea": "CO_338",
-        "yam": "CO_339",
-        "banana": "CO_340",
-        "musa": "CO_340",
-        "castor": "CO_341",
-        "castor bean": "CO_341",
-        "cotton": "CO_342",
-        "potato": "CO_343",
-        "grape": "CO_344",
-        "vitis": "CO_344",
-        "sweet potato": "CO_345",
-        "sweetpotato": "CO_345",
-        "coconut": "CO_346",
-        "brachiaria": "CO_347",
-        "olive": "CO_348",
-        "apple": "CO_349",
-        "tomato": "CO_350",
-        "pepper": "CO_351",
-        "capsicum": "CO_351",
-        "eucalyptus": "CO_357",
-        "blueberry": "CO_358",
-        "strawberry": "CO_359",
-        "citrus": "CO_360",
-        "orange": "CO_360",
-        "lemon": "CO_360",
+    crop_lower = " ".join(crop_name.lower().replace("-", " ").split())
+    by_name = {
+        name.lower().replace(" ontology", "").replace(" trait", ""): ont_id
+        for ont_id, name in CROP_ONTOLOGIES.items()
     }
-
-    return crop_mapping.get(crop_lower)
+    aliases = {
+        "corn": "maize",
+        "soy": "soybean",
+        "peanut": "groundnut",
+        "grape": "vitis",
+        "sweetpotato": "sweet potato",
+        "pigeon pea": "pigeonpea",
+        "faba bean": "fababean",
+        "bean": "common bean",
+        "sugar beet": "beet",
+        "sugarbeet": "beet",
+        "millet": "pearl millet",
+        "musa": "banana",
+        "castor": "castor bean",
+    }
+    return by_name.get(aliases.get(crop_lower, crop_lower))
 
 
 def normalize_crop_ontology_id(term_id: str) -> str:
