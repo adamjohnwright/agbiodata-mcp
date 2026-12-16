@@ -15,7 +15,7 @@ import logging.handlers
 import os
 import sys
 from contextvars import ContextVar
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 # Context variable for request ID (thread-safe)
@@ -68,7 +68,7 @@ class JSONFormatter(logging.Formatter):
         }
 
         if self.include_timestamp:
-            log_data["timestamp"] = datetime.utcnow().isoformat() + "Z"
+            log_data["timestamp"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
         if self.include_hostname and self._hostname:
             log_data["hostname"] = self._hostname

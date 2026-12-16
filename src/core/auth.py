@@ -18,7 +18,14 @@ import logging
 import secrets
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+
+
+def utcnow() -> datetime:
+    """Current UTC time as a naive datetime (replaces deprecated datetime.utcnow)."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 from enum import Enum
 from typing import Any, Dict, List, Optional, Set
 
@@ -86,7 +93,7 @@ class APIKey:
     def is_expired(self) -> bool:
         if self.expires_at is None:
             return False
-        return datetime.utcnow() > self.expires_at
+        return utcnow() > self.expires_at
 
     def can_access_database(self, database: str) -> bool:
         if self.allowed_databases is None:
@@ -157,7 +164,7 @@ class AuthManager:
         # Calculate expiry
         expires_at = None
         if expires_in_days:
-            expires_at = datetime.utcnow() + timedelta(days=expires_in_days)
+            expires_at = utcnow() + timedelta(days=expires_in_days)
 
         # Create key object
         api_key = APIKey(
@@ -165,7 +172,7 @@ class AuthManager:
             key_hash=key_hash,
             user_id=user_id,
             role=role,
-            created_at=datetime.utcnow(),
+            created_at=utcnow(),
             expires_at=expires_at,
             allowed_databases=set(allowed_databases) if allowed_databases else None,
             rate_limit=rate_limit,
@@ -208,7 +215,7 @@ class AuthManager:
 
         Returns True if allowed, False if rate limited.
         """
-        now = datetime.utcnow()
+        now = utcnow()
         entry = self._rate_limits.get(key_id)
 
         if entry is None:
@@ -352,7 +359,7 @@ class AuditLogger:
     ) -> None:
         """Log a query."""
         entry = AuditLogEntry(
-            timestamp=datetime.utcnow(),
+            timestamp=utcnow(),
             user_id=user_id,
             action=action,
             query_type=query_type,
