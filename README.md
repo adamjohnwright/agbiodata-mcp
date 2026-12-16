@@ -7,7 +7,7 @@
 
 ## Overview
 
-AgBioData MCP Server provides AI assistants like Claude with tools to query agricultural and biological databases. This enables researchers to use natural language to search for genes, germplasm, variant studies, and other biological data across multiple databases simultaneously.
+AgBioData MCP Server provides AI assistants like Claude with tools to query agricultural and biological databases. This enables researchers to use natural language to search for genes, orthologs, variant studies, and other biological data across multiple databases simultaneously.
 
 ## Features
 
@@ -15,7 +15,7 @@ AgBioData MCP Server provides AI assistants like Claude with tools to query agri
 - **Gene Search** - Find genes by name, symbol, or keyword in any Ensembl Plants genome
 - **Gene Lookup** - Get detailed information about specific genes from Ensembl Plants
 - **Ortholog Mapping** - Find orthologs across plant species using Ensembl Compara (species, 1:1 vs 1:many, percent identity)
-- **Germplasm Search** - Search USDA GRIN for plant genetic resources
+- **Germplasm Links** - Links to USDA GRIN for a taxon (automated germplasm search is not currently available; see below)
 - **Variant Studies** - Find SNP and GWAS studies in the European Variation Archive (EVA)
 - **Cross-Database ID Mapping** - Automatically resolve gene IDs across naming schemes
 
@@ -28,12 +28,18 @@ Sources the MCP tools query live:
 | EBI Search (Ensembl Plants genes) | `search_genes` | All 267 Ensembl Plants genomes |
 | Ensembl Plants REST | `lookup_gene`, `list_organisms` | All Ensembl Plants genomes |
 | Ensembl Compara | `find_orthologs` | Plant gene trees |
-| USDA GRIN | `search_germplasm` | NPGS germplasm |
+| USDA GRIN | `search_germplasm` | Links only (see note) |
 | EVA | `search_variant_studies` | Multiple species |
 
 `src/adapters/` also contains clients for other AgBioData resources (MaizeGDB,
 GrainGenes, SoyBase InterMine, etc.) that are not wired to MCP tools. SoyBase's
 InterMine (`mines.legumeinfo.org`) currently blocks automated clients.
+
+**Germplasm:** USDA GRIN-Global has no public machine-readable search (its
+search page is an ASP.NET form), so `search_germplasm` returns links rather than
+accessions. [Genesys](https://www.genesys-pgr.org/documentation/brapi), which
+includes NPGS accessions, has a BrAPI JSON API that needs registered API
+credentials; wiring it in would restore live germplasm search.
 
 ## Installation
 
@@ -71,7 +77,6 @@ read-only. For Claude Code: `claude mcp add agbiodata -- python /path/to/agbioda
 Then ask Claude questions like:
 - "Search for DREB1 drought tolerance genes in soybean"
 - "What do we know about gene Zm00001eb000010?"
-- "Find maize germplasm available in GRIN"
 - "What variant studies exist for wheat?"
 
 ### Web Demo Interface
@@ -108,7 +113,7 @@ print(results)
 | `search_genes` | Search genes by symbol/keyword in all plants or one organism (EBI Search) |
 | `lookup_gene` | Look up gene details in Ensembl Plants |
 | `find_orthologs` | Find orthologs in other plant species (Ensembl Compara); optional `target_species` (e.g. "rice") and `limit` |
-| `search_germplasm` | Search GRIN for plant genetic resources |
+| `search_germplasm` | Links to GRIN taxonomy/search pages for a taxon (no accession list) |
 | `search_variant_studies` | Find variant studies in EVA |
 | `federated_search` | Search all databases with one query |
 | `get_database_status` | Check which databases are online |
@@ -174,7 +179,7 @@ User: "I'm studying flowering time in wheat. What resources are available?"
 
 Claude uses: federated_search("flowering time wheat")
 
-Result: Genes from databases, germplasm from GRIN, variant studies from EVA
+Result: Genes from Ensembl Plants, GRIN links, variant studies from EVA
 ```
 
 ## Development
