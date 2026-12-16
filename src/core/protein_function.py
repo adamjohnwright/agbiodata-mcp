@@ -6,7 +6,9 @@ itself links to the gene ID are returned: full-text search also finds entries
 that merely mention the ID, and those are dropped (constitution I).
 """
 
-from typing import Any, Dict, List, Optional
+import math
+import re
+from typing import Any, Dict, List, Optional, Set
 
 import requests
 
@@ -36,6 +38,17 @@ FIELDS = ",".join(
 )
 _GO_ASPECTS = {"F": "molecular_function", "P": "biological_process", "C": "cellular_component"}
 _GENE_XREF_DBS = {"EnsemblPlants", "Gramene"}
+_VERSION_SUFFIX = re.compile(r"\.\d+$")
+
+
+def _links_to(entry: Dict[str, Any], wanted: Set[str]) -> bool:
+    """True if one of the entry's gene IDs is a wanted ID, or a wanted ID plus a
+    version suffix (UniProt records tomato's Solyc01g005000 as Solyc01g005000.3)."""
+    for linked in _gene_ids(entry):
+        linked = linked.upper()
+        if linked in wanted or _VERSION_SUFFIX.sub("", linked) in wanted:
+            return True
+    return False
 
 
 def _values(items: Any) -> List[str]:
@@ -79,6 +92,8 @@ def _dict(value: Any) -> Dict[str, Any]:
 
 def _shape(entry: Dict[str, Any]) -> Dict[str, Any]:
     accession = entry.get("primaryAccession")
+    if not isinstance(accession, str) or not accession:
+        raise ValueError("entry without an accession")
     go: Dict[str, List[Dict[str, str]]] = {aspect: [] for aspect in _GO_ASPECTS.values()}
     for xref in _dicts(entry.get("uniProtKBCrossReferences")):
         if xref.get("database") != "GO":
@@ -117,7 +132,13 @@ def _shape(entry: Dict[str, Any]) -> Dict[str, Any]:
         "keywords": [
             k["name"] for k in _dicts(entry.get("keywords")) if isinstance(k.get("name"), str)
         ],
-        "annotation_score": score if isinstance(score, (int, float)) else None,
+        "annotation_score": (
+            score
+            if isinstance(score, (int, float))
+            and not isinstance(score, bool)
+            and math.isfinite(score)
+            else None
+        ),
         "length": _dict(entry.get("sequence")).get("length"),
         "url": ENTRY_URL.format(accession),
     }
@@ -158,7 +179,7 @@ def get_protein_function(gene_id: str, limit: int = 5) -> Dict[str, Any]:
     skipped = 0
     for hit in hits:
         try:
-            if isinstance(hit, dict) and wanted & {i.upper() for i in _gene_ids(hit)}:
+            if isinstance(hit, dict) and _links_to(hit, wanted):
                 proteins.append(_shape(hit))
         except Exception:  # one malformed entry must not lose the others
             skipped += 1

@@ -14,6 +14,7 @@ pytestmark = pytest.mark.live
         ("Glyma.06G202300", None),
         ("Zm00001eb000010", None),
         ("TraesCS1A02G000100", None),
+        ("Solyc01g005000", None),  # UniProt has it as Solyc01g005000.3
     ],
 )
 def test_linked_entries(gene_id, accession):

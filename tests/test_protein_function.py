@@ -305,3 +305,34 @@ def test_full_first_page_is_flagged_truncated():
     assert result["search_truncated"] is True and result["count"] == 0
     install(FakeFetcher({"results": hits[:3]}))
     assert "search_truncated" not in pf.get_protein_function("G2")
+
+
+def test_unversioned_id_matches_versioned_gene_id():
+    # Review finding: UniProt records tomato genes as Solyc01g005000.3.
+    install(FakeFetcher({"results": [entry("T1", gene_id="Solyc01g005000.3")]}))
+    assert pf.get_protein_function("Solyc01g005000")["count"] == 1
+    assert pf.get_protein_function("Solyc01g005000.3")["count"] == 1
+
+
+def test_version_suffix_is_only_stripped_from_the_linked_id():
+    # A transcript-style query must not match the plain gene ID.
+    install(FakeFetcher({"results": [entry("T1", locus="At1g01010")]}))
+    assert pf.get_protein_function("AT1G01010.1")["count"] == 0
+
+
+@pytest.mark.parametrize("accession", [None, "", ["a"], 5])
+def test_entry_without_string_accession_is_skipped(accession):
+    bad = entry("X", gene_id="G1")
+    bad["primaryAccession"] = accession
+    install(FakeFetcher({"results": [bad, entry("OK", gene_id="G1")]}))
+    result = pf.get_protein_function("G1")
+    assert [p["accession"] for p in result["proteins"]] == ["OK"]
+    assert result["skipped_malformed"] == 1
+
+
+@pytest.mark.parametrize("score", [True, float("nan"), float("inf"), "5"])
+def test_odd_annotation_scores_are_dropped(score):
+    odd = entry("A1", gene_id="G1")
+    odd["annotationScore"] = score
+    install(FakeFetcher({"results": [odd]}))
+    assert pf.get_protein_function("G1")["proteins"][0]["annotation_score"] is None

@@ -5,4 +5,4 @@
 - [x] T003 `src/core/protein_function.py`
 - [x] T004 Tool schema and method in `mcp_server.py`; README
 - [x] T005 Live test (`tests/test_live_protein_function.py`)
-- [ ] T006 Adversarial review; CI; merge
+- [x] T006 Adversarial review; CI; merge
