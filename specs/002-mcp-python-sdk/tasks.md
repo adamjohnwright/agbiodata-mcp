@@ -9,7 +9,7 @@
 
 ## Phase 2: Tests first (US1, US2, US3)
 
-- [x] T003 `tests/test_mcp_server.py`: in-process `mcp.Client(build_server(...))` tests — list tools equals snapshot + annotations; call tool returns JSON text; missing arg → isError; unknown tool → isError; raising tool → isError then next call OK; ping answered during a slow call. Tool methods stubbed (offline).
+- [x] T003 `tests/test_mcp_server.py`: in-process `mcp.Client(build_server(...))` tests — list tools equals snapshot + annotations; call tool returns JSON text; missing arg → isError; unknown tool → isError; raising tool → isError then next call OK; tools/list answered during a slow call (`ping` was removed in protocol 2026-07-28). Tool methods stubbed (offline).
 
 ## Phase 3: Implementation
 
