@@ -88,7 +88,9 @@ class EnsemblConfig:
     # Ensembl allows 15 req/s, but EBI services are overloaded; stay well under.
     rate_limit: float = 4.0  # requests per second
     cache_ttl: int = 300  # cache TTL in seconds (5 minutes)
-    timeout: int = 25  # read timeout in seconds (connect timeout is 5 s)
+    # Read timeout (connect timeout is 5 s). Generous because cold Compara
+    # homology queries can take 30 s+, and read timeouts are not retried.
+    timeout: int = 45
     max_retries: int = 1  # one retry, gateway errors (502/504) only
     retry_backoff: float = 1.0
     retry_statuses: Tuple[int, ...] = (502, 504)
@@ -956,6 +958,11 @@ class EnsemblPlantsClient:
             EnsemblNotFoundError: When resource not found
             EnsemblRateLimitError: When rate limited
         """
+        # Identifiers are interpolated into the path; refuse anything that could
+        # address a different endpoint or inject query parameters.
+        path = endpoint.split("?", 1)[0]
+        if "?" in endpoint or "#" in endpoint or any(seg in ("..", ".") for seg in path.split("/")):
+            raise EnsemblAPIError(f"Invalid identifier in request path: {endpoint!r}", 400)
         url = f"{self.config.base_url}/{endpoint}"
 
         # Check cache for GET requests

@@ -107,8 +107,27 @@ def test_crop_only_query_skips_gene_search():
 def test_sources_run_concurrently():
     app = RecordingApp(delay=0.5)
     start = time.monotonic()
-    federated_search(app, "Zm00001eb001000")  # 5 sources
+    result = federated_search(app, "Zm00001eb001000")  # gene-ID path: 4 jobs
     assert time.monotonic() - start < 1.5
+    assert sorted(result["sources_queried"]) == ["ensembl", "eva", "grin", "orthologs"]
+
+
+def test_failed_sources_are_listed():
+    """Review finding 8: callers can see which sources failed."""
+
+    class App(RecordingApp):
+        def search_variant_studies(self, *a, **k):
+            raise RuntimeError("EVA down")
+
+    result = federated_search(App(), "Zm00001eb001000")
+    assert result["success"] is True
+    assert "eva" in result["sources_failed"]
+    assert "orthologs" not in result["sources_failed"]
+
+
+def test_empty_query_rejected():
+    result = federated_search(RecordingApp(), "   ")
+    assert result == {"success": False, "error": "query is empty"}
 
 
 def test_one_failing_source_is_isolated():
@@ -119,3 +138,25 @@ def test_one_failing_source_is_isolated():
     assert "exploded" in result["databases"]["grin"]["error"]
     assert result["databases"]["genes"]["success"] is True
     assert result["databases"]["eva"]["success"] is True
+
+
+def test_unavailable_sources_are_not_failures():
+    """PR finding 4: germplasm is 'unavailable', not an outage."""
+
+    class App(RecordingApp):
+        def search_germplasm(self, *a, **k):
+            return {"success": False, "available": False, "error": "unavailable"}
+
+    result = federated_search(App(), "drought maize")
+    assert "grin" in result["sources_unavailable"]
+    assert "grin" not in result["sources_failed"]
+    assert result["success"] is True
+
+
+def test_all_sources_failing_sets_success_false():
+    class App(RecordingApp):
+        def _record(self, name, **kwargs):
+            raise RuntimeError("down")
+
+    result = federated_search(App(), "drought maize")
+    assert result["success"] is False and result["sources_failed"]

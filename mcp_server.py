@@ -146,8 +146,10 @@ class AgBioDataMCP:
                         },
                         "limit": {
                             "type": "integer",
-                            "description": "Maximum number of accessions to return",
+                            "description": "Unused: live germplasm search is unavailable, so this tool returns GRIN links, not accessions. Kept for compatibility.",
                             "default": 10,
+                            "minimum": 1,
+                            "maximum": 100,
                         },
                     },
                     "required": ["genus"],
@@ -155,7 +157,7 @@ class AgBioDataMCP:
             },
             {
                 "name": "search_variant_studies",
-                "description": "Search the European Variation Archive (EVA) for genetic variant studies in crop species. Find SNP, GWAS, and genomic variation datasets.",
+                "description": "List European Variation Archive (EVA) variant studies (SNP, GWAS and other variation datasets) for a species, matched by species or study name. Accepts common names for major crops (maize, soybean, wheat, rice, sorghum, barley, tomato, potato, arabidopsis) or a scientific name.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -165,8 +167,10 @@ class AgBioDataMCP:
                         },
                         "limit": {
                             "type": "integer",
-                            "description": "Maximum number of studies to return",
+                            "description": "Maximum number of studies to return (1-100)",
                             "default": 10,
+                            "minimum": 1,
+                            "maximum": 100,
                         },
                     },
                     "required": ["species"],
@@ -222,8 +226,11 @@ class AgBioDataMCP:
 
     def lookup_gene(self, gene_id: str) -> Dict[str, Any]:
         """Look up a gene in Ensembl Plants."""
-        from src.core.orthologs import normalize_gene_id
+        from src.core.orthologs import invalid_gene_id, normalize_gene_id
 
+        bad_id = invalid_gene_id(gene_id)
+        if bad_id:
+            return {"success": False, "error": bad_id}
         normalized = normalize_gene_id(gene_id)
         extra = {"normalized_id": normalized} if normalized != gene_id else {}
         not_found = {
@@ -288,42 +295,115 @@ class AgBioDataMCP:
 
         return germplasm_unavailable(genus, species)
 
+    EVA_SOURCE = "EVA (European Variation Archive)"
+
+    @staticmethod
+    def _norm_species(text: Optional[str]) -> str:
+        """Lower-case, '_'/punctuation -> spaces: "Zea mays subsp. mays" -> "zea mays subsp mays"."""
+        import re
+
+        return " ".join(re.sub(r"[^a-z0-9 ]", " ", (text or "").lower().replace("_", " ")).split())
+
+    # Extra words that keep a crop query about the crop itself ("soybean
+    # cultivars", "winter wheat"). Anything else - another epithet ("Glycine
+    # soja", "Oryza glaberrima"), a pest or disease ("soybean aphid", "rice
+    # blast"), "sweet potato" - may be a different organism, so no fallback.
+    _SAME_CROP_WORDS = {
+        "cultivar", "cultivars", "variety", "varieties", "line", "lines",
+        "accession", "accessions", "landrace", "landraces", "inbred", "elite",
+        "germplasm", "population", "populations", "breeding", "winter", "spring",
+        "l", "bread", "common", "cultivated",  # the crop-only qualifiers
+    }  # fmt: skip
+    # Maize types; "sweet" is only safe for maize (sweet potato is Ipomoea).
+    _MAIZE_TYPES = {"sweet", "dent", "flint", "field", "waxy"}
+
+    @classmethod
+    def _same_crop(cls, rest: str, crop: Dict[str, Any]) -> bool:
+        """True if the words left after removing the crop name keep it the same crop."""
+        allowed = cls._SAME_CROP_WORDS | (
+            cls._MAIZE_TYPES if crop["ensembl"] == "zea_mays" else set()
+        )
+        return set(rest.split()) <= allowed
+
     def search_variant_studies(self, species: str, limit: int = 10) -> Dict[str, Any]:
-        """Search EVA for variant studies."""
+        """List EVA studies whose species (or, if none, name) matches ``species``."""
+        import re
+
+        from src.core.federated import _CROP_WORDS, detect_crop
+
+        query = self._norm_species(species)
+        if not query:
+            return {
+                "success": False,
+                "source": self.EVA_SOURCE,
+                "error": "species is empty (use the Latin or English name)",
+            }
+        try:
+            limit = max(1, min(int(limit), 100))
+        except (TypeError, ValueError, OverflowError):
+            return {
+                "success": False,
+                "source": self.EVA_SOURCE,
+                "error": "limit must be an integer",
+            }
+
+        crop, rest = detect_crop(query)
+        # Every name for a detected crop (common + scientific); bare genus words
+        # ("glycine") are left out because they also match related species.
+        crop_terms = (
+            [w for w in _CROP_WORDS[crop["ensembl"]] if w != crop["genus"].lower()] if crop else []
+        )
+        # Just the crop (plus a qualifier such as "bread" or the authority "L.")
+        # -> search by the crop's names. Otherwise match the query literally
+        # first (related species such as "Glycine soja" stay distinct), and fall
+        # back to the crop's names only if that finds nothing.
+        crop_only = crop and set(rest.split()) <= {"l", "bread", "common", "cultivated"}
+
         try:
             from src.core.upstream import shared_eva_client
 
-            # Map common names to search terms
-            species_lower = species.lower()
-            if "maize" in species_lower or "corn" in species_lower or "zea" in species_lower:
-                species_keywords = ["zea", "maize"]
-            elif "soy" in species_lower or "glycine" in species_lower:
-                species_keywords = ["glycine", "soybean"]
-            elif "wheat" in species_lower or "triticum" in species_lower:
-                species_keywords = ["triticum", "wheat"]
-            elif "rice" in species_lower or "oryza" in species_lower:
-                species_keywords = ["oryza", "rice"]
-            else:
-                species_keywords = [species_lower]
-
             # One cached download of the study list serves every call (spec 007)
-            all_studies = shared_eva_client().get_all_studies()
+            client = shared_eva_client()
+            all_studies = client.get_all_studies()
+        except Exception as e:
+            return {"success": False, "source": self.EVA_SOURCE, "error": str(e)}
+        if not all_studies:
+            # Don't keep serving an empty list from the 6 h cache.
+            if getattr(client, "cache", None):
+                client.cache.clear()
+            return {
+                "success": False,
+                "source": self.EVA_SOURCE,
+                "error": "EVA returned an empty study list; try again later.",
+            }
 
-            matching = []
+        def find(terms: List[str]) -> List[Dict[str, Any]]:
+            pattern = re.compile(r"\b(" + "|".join(map(re.escape, terms)) + r")\b")
+            found = []
             for study in all_studies:
-                study_species = (study.species or "").lower()
-                study_name = (study.name or "").lower()
-                if any(kw in study_species or kw in study_name for kw in species_keywords):
-                    matching.append(
+                # The recorded species; the name only when EVA has no species
+                # (names mention other organisms, e.g. "sweet potato").
+                if pattern.search(self._norm_species(study.species or study.name)):
+                    found.append(
                         {"study_id": study.id, "name": study.name, "species": study.species}
                     )
-                    if len(matching) >= limit:
+                    if len(found) >= limit:
                         break
+            return found
 
-            return {"success": True, "count": len(matching), "studies": matching}
-
-        except Exception as e:
-            return {"success": False, "error": str(e)}
+        terms = crop_terms if crop_only else [query]
+        matching = find(terms)
+        result: Dict[str, Any] = {"success": True, "source": self.EVA_SOURCE}
+        if not matching and crop and not crop_only and self._same_crop(rest, crop):
+            terms = crop_terms
+            matching = find(terms)
+            if matching:
+                result["note"] = (
+                    f"No EVA study is recorded for '{species}' itself; these are general "
+                    f"{crop['genus']} {crop['species']} studies."
+                )
+        result.update({"count": len(matching), "matched_terms": terms, "studies": matching})
+        return result
 
     def federated_search(self, query: str) -> Dict[str, Any]:
         """Search across all sources concurrently."""
@@ -348,11 +428,16 @@ class AgBioDataMCP:
         # EBI Search (gene search)
         from src.core.gene_search import search_genes
 
-        probe = search_genes("DREB1", organism="glycine_max", limit=1)
+        # Probe without an organism so this checks EBI Search alone (organism
+        # resolution needs Ensembl REST, which is checked separately below).
+        try:
+            probe = search_genes("DREB1", limit=1)
+        except Exception as e:
+            probe = {"success": False, "error": str(e)}
         status["ebi_search"] = (
             {"online": True, "used_by": "search_genes"}
-            if probe["success"]
-            else {"online": False, "error": probe["error"][:80]}
+            if probe.get("success")
+            else {"online": False, "error": str(probe.get("error"))[:80]}
         )
 
         # Ensembl Plants (species list is cached per process)

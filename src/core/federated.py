@@ -68,7 +68,9 @@ def federated_search(app: Any, query: str) -> Dict[str, Any]:
 
     ``app`` provides the tool methods (an ``AgBioDataMCP``).
     """
-    query = query.strip()
+    query = " ".join((query or "").split())
+    if not query:
+        return {"success": False, "error": "query is empty"}
     species = infer_species(normalize_gene_id(query)) if len(query.split()) == 1 else None
     gene_id = query if species else None
     if gene_id:
@@ -106,6 +108,7 @@ def federated_search(app: Any, query: str) -> Dict[str, Any]:
             return {"success": False, "error": str(e)}
 
     results: Dict[str, Any] = {
+        "success": True,
         "query": query,
         "detected": {"gene_id": gene_id, "crop": crop["ensembl"] if crop else None},
         "databases": {},
@@ -119,4 +122,20 @@ def federated_search(app: Any, query: str) -> Dict[str, Any]:
         for part in key[:-1]:
             target = target[part]
         target[key[-1]] = value
+
+    # Constitution IV: say which sources answered, which failed, and which are
+    # known to be unavailable (e.g. germplasm search) rather than failing.
+    unavailable = [k[-1] for k, v in outputs.items() if v.get("available") is False]
+    failed = [
+        k[-1]
+        for k, v in outputs.items()
+        if not v.get("success", False) and v.get("available") is not False
+    ]
+    results["sources_queried"] = [key[-1] for key in outputs]
+    results["sources_failed"] = failed
+    results["sources_unavailable"] = unavailable
+    answered = len(outputs) - len(failed) - len(unavailable)
+    if outputs and answered == 0:
+        results["success"] = False
+        results["error"] = "No source returned results; see sources_failed."
     return results

@@ -17,7 +17,27 @@ from collections import OrderedDict
 from threading import Lock
 from typing import Any, Dict, Optional, Sequence, Tuple
 
+from urllib3.exceptions import ReadTimeoutError
 from urllib3.util.retry import Retry
+
+
+class PoliteRetry(Retry):
+    """Retry that never retries a read *timeout*.
+
+    A server too slow to answer within the read timeout is overloaded; asking
+    again adds load and doubles the caller's wait. Other read errors (e.g. a
+    reused keep-alive connection the server dropped) are still retried.
+    """
+
+    def increment(
+        self, method=None, url=None, response=None, error=None, _pool=None, _stacktrace=None
+    ):
+        if isinstance(error, ReadTimeoutError):
+            # Re-raise as-is so requests reports a ReadTimeout (a slow server),
+            # not a ConnectionError ("failed to connect").
+            raise error
+        return super().increment(method, url, response, error, _pool, _stacktrace)
+
 
 PROJECT_URL = "https://github.com/adamjohnwright/agbiodata-mcp"
 DEFAULT_429_COOLDOWN = 60.0
@@ -29,15 +49,19 @@ def polite_retry(
     backoff: float = 1.0,
     statuses: Sequence[int] = (502, 504),
 ) -> Retry:
-    """Retry policy: few retries, gateway errors only, never wait on Retry-After."""
-    return Retry(
+    """Retry policy: connection failures, dropped connections and 502/504; GET only.
+
+    Read timeouts are *not* retried (see PoliteRetry). Never waits on
+    Retry-After; callers back off via the host cooldown instead.
+    """
+    return PoliteRetry(
         total=max_retries,
         connect=max_retries,
         read=max_retries,
         status=max_retries,
         backoff_factor=backoff,
         status_forcelist=tuple(statuses),
-        allowed_methods=["GET", "POST"],
+        allowed_methods=["GET"],
         respect_retry_after_header=False,
         raise_on_status=False,
     )
