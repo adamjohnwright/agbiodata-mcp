@@ -158,8 +158,13 @@ audit:
   that a reason is there, reviewers check that it holds. `# mypy:` comments and file-wide `# ruff: noqa` for those
   rules are rejected.
 - **Warnings are errors** in tests (including unclosed files and pipes).
-  Ignore a third-party warning only by its exact message in `filterwarnings`,
-  with a comment naming the source; never our own.
+  Ignore a third-party warning only by its exact message in `filterwarnings`
+  (`ignore:<message>:<Category>`), with a comment naming the source; never our
+  own. CI rejects other filters, warning options in `addopts`, and tests that
+  switch warnings off (use `pytest.warns` to expect one).
+- **Nothing hides files from lint**: ruff ignores `.gitignore`/`.ignore`
+  entries (`respect-gitignore = false`), and `.ignore` or `pytest.ini` files
+  are rejected.
 - **Dependencies**: `pip-audit` blocks known-vulnerable versions; Dependabot
   opens weekly update PRs, which get the same CI and review as any change.
 - **Coverage** floors as in "Testing and periodic review".

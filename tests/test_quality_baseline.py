@@ -188,6 +188,7 @@ def _with_config(extra_ruff="", extra_mypy="", ignore='["E501"]', strict="true")
     return f"""\
 [tool.ruff]
 line-length = 100
+respect-gitignore = false
 [tool.ruff.lint]
 select = ["E", "W", "F", "B", "S", "T20", "UP", "SIM", "C90", "RUF", "PLE", "PLW", "ASYNC", "PGH"]
 ignore = {ignore}
@@ -211,6 +212,13 @@ module = [
 ]
 ignore_errors = true
 # END-LEGACY-MYPY
+
+[tool.pytest.ini_options]
+addopts = ["-v"]
+filterwarnings = [
+    "error",
+    "ignore:The opentelemetry._logs module is deprecated:DeprecationWarning",
+]
 """
 
 
@@ -300,3 +308,51 @@ def test_alternate_config_files_are_rejected(qb, tmp_path, monkeypatch, name, co
 
 def test_repository_has_no_alternate_configs(qb):
     assert qb.alternate_config_problems() == []
+
+
+@pytest.mark.parametrize(
+    "old, new, needle",
+    [
+        # Review: .gitignore/.ignore entries hid files from ruff.
+        ("respect-gitignore = false", "respect-gitignore = true", "respect-gitignore"),
+        # Review: warnings-as-errors could be switched off in config.
+        ('    "error",\n', "", "must start with 'error'"),
+        (
+            '"ignore:The opentelemetry._logs module is deprecated:DeprecationWarning"',
+            '"ignore::DeprecationWarning"',
+            "only 'ignore:<exact message>:<Category>'",
+        ),
+        ('addopts = ["-v"]', 'addopts = ["-v", "-W", "ignore"]', "addopts"),
+        ('addopts = ["-v"]', 'addopts = ["-p no:warnings"]', "addopts"),
+    ],
+)
+def test_more_config_bypasses_are_rejected(qb, old, new, needle):
+    text = _with_config()
+    assert old in text
+    assert any(needle in e for e in qb.config_problems(text.replace(old, new)))
+
+
+IG = "ign" + "ore"  # built up so this file isn't flagged by the check it tests
+
+
+@pytest.mark.parametrize(
+    "line, flagged",
+    [
+        (f'warnings.simplefilter("{IG}")', True),
+        (f"warnings.filterwarnings('{IG}', category=DeprecationWarning)", True),
+        (f'pytestmark = pytest.mark.filterwarnings("{IG}")', True),
+        ("with pytest.warns(DeprecationWarning):", False),
+    ],
+)
+def test_tests_may_not_switch_warnings_off(qb, tmp_path, monkeypatch, line, flagged):
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_x.py").write_text(line + "\n")
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert bool(qb.test_warning_problems()) is flagged
+
+
+@pytest.mark.parametrize("name", [".ignore", "pytest.ini"])
+def test_ignore_and_pytest_ini_files_are_rejected(qb, tmp_path, monkeypatch, name):
+    (tmp_path / name).write_text("src/core/newmod.py\n")
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert len(qb.alternate_config_problems()) == 1

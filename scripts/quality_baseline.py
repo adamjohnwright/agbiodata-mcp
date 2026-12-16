@@ -102,6 +102,7 @@ def ruff_violations() -> dict[str, set[str]]:
             f"line-length = {config['line-length']}",
             f"target-version = {json.dumps(config['target-version'])}",
             f"extend-exclude = {json.dumps(config.get('extend-exclude', []))}",
+            "respect-gitignore = false",
             "[lint]",
             f"select = {json.dumps(lint['select'])}",
             f"ignore = {json.dumps(lint.get('ignore', []))}",
@@ -315,7 +316,7 @@ REQUIRED_SELECT = {
 ALLOWED_IGNORE = {"E501"}
 ALLOWED_EXCLUDE = {".specify", ".claude", "venv"}
 # Config files ruff or mypy would read instead of (or as well as) pyproject.toml.
-ALT_CONFIGS = ("ruff.toml", ".ruff.toml", "mypy.ini", ".mypy.ini")
+ALT_CONFIGS = ("ruff.toml", ".ruff.toml", "mypy.ini", ".mypy.ini", "pytest.ini", ".ignore")
 MYPY_KEYS = {
     "python_version", "files", "strict", "follow_imports", "ignore_missing_imports",
     "warn_unused_configs", "overrides",
@@ -336,21 +337,25 @@ def _ruff_config_problems(ruff_cfg: dict[str, Any], legacy: set[str]) -> list[st
     for key in ("extend-ignore", "extend-per-file-ignores", "unfixable"):
         if key in lint or key in ruff_cfg:
             errors.append(f"[tool.ruff] {key} is not allowed; use the generated baseline")
+    if ruff_cfg.get("respect-gitignore") is not False:
+        errors.append("[tool.ruff] respect-gitignore must be false (ignore files can't hide code)")
     excluded = set(ruff_cfg.get("extend-exclude", [])) - ALLOWED_EXCLUDE
     if excluded or "exclude" in ruff_cfg:
         errors.append(f"[tool.ruff] may not exclude more files ({sorted(excluded)})")
     if lint.get("mccabe", {}).get("max-complexity", 99) > 10:
         errors.append("[tool.ruff.lint.mccabe] max-complexity must be <= 10")
-    for pattern, codes in lint.get("per-file-ignores", {}).items():
-        if pattern in legacy:
-            continue
-        allowed = ALLOWED_STATIC.get(pattern)
-        if allowed is None or not set(codes) <= allowed:
-            errors.append(
-                f"per-file-ignores {pattern!r} = {codes} is outside the generated baseline "
-                "and not one of the fixed exemptions"
-            )
-    return errors
+    return errors + _per_file_problems(lint.get("per-file-ignores", {}), legacy)
+
+
+def _per_file_problems(per_file: dict[str, list[str]], legacy: set[str]) -> list[str]:
+    """per-file-ignores outside the baseline must be one of the fixed exemptions."""
+    return [
+        f"per-file-ignores {pattern!r} = {codes} is outside the generated baseline "
+        "and not one of the fixed exemptions"
+        for pattern, codes in per_file.items()
+        if pattern not in legacy
+        and (pattern not in ALLOWED_STATIC or not set(codes) <= ALLOWED_STATIC[pattern])
+    ]
 
 
 def _mypy_config_problems(mypy_cfg: dict[str, Any], legacy: set[str]) -> list[str]:
@@ -391,12 +396,50 @@ def alternate_config_problems() -> list[str]:
     return errors
 
 
+_WARNING_IGNORE = re.compile(r"^ignore:[^:]{10,}:\w+$")  # ignore:<exact message>:<Category>
+
+
+def _pytest_config_problems(pytest_cfg: dict[str, Any]) -> list[str]:
+    """Warnings stay errors: only exact-message ignores for third-party warnings."""
+    errors = []
+    filters = pytest_cfg.get("filterwarnings", [])
+    if not filters or filters[0] != "error":
+        errors.append("[tool.pytest.ini_options] filterwarnings must start with 'error'")
+    errors += [
+        f"filterwarnings {f!r}: only 'ignore:<exact message>:<Category>' is allowed"
+        for f in filters[1:]
+        if not _WARNING_IGNORE.match(f)
+    ]
+    addopts = " ".join(pytest_cfg.get("addopts", []))
+    if re.search(r"(^|\s)(-W|--pythonwarnings|--disable-warnings|-p\s*no:warnings)", addopts):
+        errors.append("[tool.pytest.ini_options] addopts may not change warning handling")
+    return errors
+
+
+_TEST_WARNING_OFF = re.compile(
+    r"(simplefilter|filterwarnings)\(\s*[\"']ignore|mark\.filterwarnings\(\s*[\"']ignore"
+    r"|catch_warnings\(\s*record=False|disable_warnings"
+)
+
+
+def test_warning_problems() -> list[str]:
+    """Tests may not switch warnings off (use pytest.warns to expect one)."""
+    problems = []
+    for path in sorted((ROOT / "tests").rglob("*.py")):
+        for i, line in enumerate(path.read_text().splitlines(), 1):
+            if _TEST_WARNING_OFF.search(line):
+                problems.append(f"{path.relative_to(ROOT)}:{i}: tests may not ignore warnings")
+    return problems
+
+
 def config_problems(text: str) -> list[str]:
     """Settings outside the baseline that would weaken the gates."""
     tool = tomllib.loads(text)["tool"]
     legacy_ruff, legacy_mypy = read_baseline(text)
-    return _ruff_config_problems(tool.get("ruff", {}), set(legacy_ruff)) + _mypy_config_problems(
-        tool.get("mypy", {}), legacy_mypy
+    return (
+        _ruff_config_problems(tool.get("ruff", {}), set(legacy_ruff))
+        + _mypy_config_problems(tool.get("mypy", {}), legacy_mypy)
+        + _pytest_config_problems(tool.get("pytest", {}).get("ini_options", {}))
     )
 
 
@@ -535,7 +578,7 @@ def check(base: str | None) -> int:
     ruff, mypy = read_baseline(PYPROJECT.read_text())
     text = PYPROJECT.read_text()
     errors = stray_prints() + suppression_problems() + config_problems(text)
-    errors += alternate_config_problems()
+    errors += alternate_config_problems() + test_warning_problems()
     errors += _rule_problems(ruff, mypy) + _drift_problems(ruff, mypy)
     if base:
         errors += _growth_problems(ruff, mypy, base)
