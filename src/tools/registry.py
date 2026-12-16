@@ -7,35 +7,37 @@ with their capabilities and access methods.
 Covers all 44 AgBioData member databases.
 """
 
-from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Any, Set
-from enum import Enum
 import logging
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Any, Dict, List, Optional, Set
 
 logger = logging.getLogger(__name__)
 
 
 class ToolCategory(Enum):
     """Categories of analysis tools."""
-    BLAST = "blast"                    # Sequence similarity search
-    ENRICHMENT = "enrichment"          # GO/Pathway enrichment
-    EXPRESSION = "expression"          # Gene expression analysis
-    PATHWAY = "pathway"                # Metabolic pathway analysis
-    VARIATION = "variation"            # SNP/variant analysis
-    ORTHOLOG = "ortholog"              # Ortholog/homolog finding
-    BROWSER = "browser"                # Genome browser
-    PHENOTYPE = "phenotype"            # Phenotype analysis
-    NETWORK = "network"                # Gene network analysis
-    QTL = "qtl"                        # QTL/GWAS analysis
-    BREEDING = "breeding"              # Breeding/genomic selection
-    SYNTENY = "synteny"                # Synteny/comparative genomics
-    MARKER = "marker"                  # Marker design/search
-    ANNOTATION = "annotation"          # Sequence annotation
+
+    BLAST = "blast"  # Sequence similarity search
+    ENRICHMENT = "enrichment"  # GO/Pathway enrichment
+    EXPRESSION = "expression"  # Gene expression analysis
+    PATHWAY = "pathway"  # Metabolic pathway analysis
+    VARIATION = "variation"  # SNP/variant analysis
+    ORTHOLOG = "ortholog"  # Ortholog/homolog finding
+    BROWSER = "browser"  # Genome browser
+    PHENOTYPE = "phenotype"  # Phenotype analysis
+    NETWORK = "network"  # Gene network analysis
+    QTL = "qtl"  # QTL/GWAS analysis
+    BREEDING = "breeding"  # Breeding/genomic selection
+    SYNTENY = "synteny"  # Synteny/comparative genomics
+    MARKER = "marker"  # Marker design/search
+    ANNOTATION = "annotation"  # Sequence annotation
 
 
 @dataclass
 class ToolEndpoint:
     """Access information for a tool."""
+
     url: str
     method: str = "POST"  # HTTP method
     auth_required: bool = False
@@ -51,6 +53,7 @@ class Tool:
     Describes what the tool does, how to access it, and what
     inputs/outputs it expects.
     """
+
     tool_id: str
     name: str
     category: ToolCategory
@@ -60,7 +63,9 @@ class Tool:
 
     # Input/output specs
     input_types: List[str] = field(default_factory=list)  # e.g., ["gene_list", "sequence"]
-    output_types: List[str] = field(default_factory=list)  # e.g., ["enrichment_results", "alignments"]
+    output_types: List[str] = field(
+        default_factory=list
+    )  # e.g., ["enrichment_results", "alignments"]
 
     # Capabilities
     organisms: List[str] = field(default_factory=list)  # Supported organisms
@@ -137,7 +142,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["enrichment_results"],
         organisms=["Zea mays"],
     ),
-
     # =========================================================================
     # 2. SOYBASE - Soybean Genetics and Genomics Database
     # =========================================================================
@@ -196,7 +200,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["expression_matrix"],
         organisms=["Glycine max"],
     ),
-
     # =========================================================================
     # 3. GRAMENE - Comparative Plant Genomics
     # =========================================================================
@@ -244,7 +247,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["enrichment_results", "pathway_diagram"],
         organisms=["multi"],
     ),
-
     # =========================================================================
     # 4. GRAINGENES - Small Grains (Wheat, Barley, Oat, Rye)
     # =========================================================================
@@ -281,7 +283,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["expression_matrix"],
         organisms=["Triticum aestivum"],
     ),
-
     # =========================================================================
     # 5. CASSAVABASE - Cassava Breeding Database
     # =========================================================================
@@ -307,7 +308,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["breeding_values", "prediction_accuracy"],
         organisms=["Manihot esculenta"],
     ),
-
     # =========================================================================
     # 6. ANIMAL QTLDB - Animal QTL Database
     # =========================================================================
@@ -333,7 +333,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["qtl_list"],
         organisms=["Bos taurus", "Sus scrofa", "Gallus gallus", "Ovis aries", "Equus caballus"],
     ),
-
     # =========================================================================
     # 7. TAIR - The Arabidopsis Information Resource
     # =========================================================================
@@ -381,7 +380,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["expression_matrix"],
         organisms=["Arabidopsis thaliana"],
     ),
-
     # =========================================================================
     # 8. COTTONGEN - Cotton Genomics Database
     # =========================================================================
@@ -429,7 +427,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["breeding_analysis"],
         organisms=["Gossypium hirsutum"],
     ),
-
     # =========================================================================
     # 9. ROSACEAE GDB - Genome Database for Rosaceae
     # =========================================================================
@@ -477,7 +474,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["synteny_blocks"],
         organisms=["Malus domestica", "Prunus persica", "Fragaria vesca"],
     ),
-
     # =========================================================================
     # 10. SOL GENOMICS NETWORK - Solanaceae Database
     # =========================================================================
@@ -525,7 +521,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["pathway_list"],
         organisms=["Solanum lycopersicum"],
     ),
-
     # =========================================================================
     # 11. LEGUME INFORMATION SYSTEM (LIS)
     # =========================================================================
@@ -573,7 +568,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["ortholog_list"],
         organisms=["multi"],
     ),
-
     # =========================================================================
     # 12. PEANUTBASE - Peanut Genomics Database
     # =========================================================================
@@ -610,7 +604,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["expression_matrix"],
         organisms=["Arachis hypogaea"],
     ),
-
     # =========================================================================
     # 13. SORGHUMBASE - Sorghum Genomics Database
     # =========================================================================
@@ -647,7 +640,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["expression_matrix"],
         organisms=["Sorghum bicolor"],
     ),
-
     # =========================================================================
     # 14. CITRUS GENOME DATABASE
     # =========================================================================
@@ -684,7 +676,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["expression_heatmap"],
         organisms=["Citrus sinensis"],
     ),
-
     # =========================================================================
     # 15. VACCINIUM GDB - Blueberry/Cranberry Database
     # =========================================================================
@@ -721,7 +712,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["expression_heatmap"],
         organisms=["Vaccinium corymbosum"],
     ),
-
     # =========================================================================
     # 16. TREEGENES - Forest Tree Genome Database
     # =========================================================================
@@ -747,7 +737,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["variation_map"],
         organisms=["multi"],
     ),
-
     # =========================================================================
     # 17. MUSABASE - Banana/Plantain Database
     # =========================================================================
@@ -773,7 +762,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["breeding_values"],
         organisms=["Musa acuminata"],
     ),
-
     # =========================================================================
     # 18. SWEETPOTATOBASE
     # =========================================================================
@@ -799,7 +787,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["breeding_values"],
         organisms=["Ipomoea batatas"],
     ),
-
     # =========================================================================
     # 19. YAMBASE
     # =========================================================================
@@ -825,7 +812,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["breeding_values"],
         organisms=["Dioscorea rotundata"],
     ),
-
     # =========================================================================
     # 20. T3 - Triticeae Toolbox (Wheat, Barley, Oat)
     # =========================================================================
@@ -862,7 +848,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["breeding_values"],
         organisms=["Triticum aestivum", "Hordeum vulgare"],
     ),
-
     # =========================================================================
     # 21. PLANTEOME - Plant Ontology Database
     # =========================================================================
@@ -888,7 +873,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["annotation"],
         organisms=["multi"],
     ),
-
     # =========================================================================
     # 22. PLANT METABOLIC PATHWAY DATABASES (PMN/PlantCyc)
     # =========================================================================
@@ -914,7 +898,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["enrichment_results"],
         organisms=["multi"],
     ),
-
     # =========================================================================
     # 23. HYMENOPTERA GENOME DATABASE
     # =========================================================================
@@ -940,7 +923,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["expression_matrix"],
         organisms=["Apis mellifera"],
     ),
-
     # =========================================================================
     # 24. i5K WORKSPACE - Arthropod Genomes
     # =========================================================================
@@ -966,7 +948,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["annotation"],
         organisms=["multi"],
     ),
-
     # =========================================================================
     # 25. AGBASE - Agricultural Gene Ontology
     # =========================================================================
@@ -992,7 +973,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["go_annotation"],
         organisms=["multi"],
     ),
-
     # =========================================================================
     # 26. BOVINE GENOME DATABASE
     # =========================================================================
@@ -1018,7 +998,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["expression_matrix"],
         organisms=["Bos taurus"],
     ),
-
     # =========================================================================
     # 27. FAANG - Functional Annotation of Animal Genomes
     # =========================================================================
@@ -1033,7 +1012,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["expression_data", "epigenome_data"],
         organisms=["Bos taurus", "Sus scrofa", "Gallus gallus", "Ovis aries"],
     ),
-
     # =========================================================================
     # 28. ENSEMBL PLANTS
     # =========================================================================
@@ -1059,7 +1037,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["ortholog_list", "gene_info"],
         organisms=["multi"],
     ),
-
     # =========================================================================
     # 29. GRIN - Germplasm Resources Information Network
     # =========================================================================
@@ -1085,7 +1062,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["phenotype_data"],
         organisms=["multi"],
     ),
-
     # =========================================================================
     # 30. CROP ONTOLOGY
     # =========================================================================
@@ -1100,7 +1076,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["ontology_terms"],
         organisms=["multi"],
     ),
-
     # =========================================================================
     # 31. AGROPORTAL
     # =========================================================================
@@ -1115,7 +1090,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["annotation"],
         organisms=["multi"],
     ),
-
     # =========================================================================
     # 32. CUCURBIT GENOMICS DATABASE
     # =========================================================================
@@ -1141,7 +1115,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["expression_matrix"],
         organisms=["Cucumis sativus", "Cucumis melo"],
     ),
-
     # =========================================================================
     # 33. PULSE CROP DATABASE
     # =========================================================================
@@ -1156,7 +1129,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["blast_hits"],
         organisms=["Lens culinaris", "Cicer arietinum", "Phaseolus vulgaris"],
     ),
-
     # =========================================================================
     # 34. MEDICAGO ANALYSIS PORTAL
     # =========================================================================
@@ -1182,7 +1154,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["expression_matrix"],
         organisms=["Medicago truncatula"],
     ),
-
     # =========================================================================
     # 35. BAR - Bio-Analytic Resource for Plant Biology
     # =========================================================================
@@ -1208,7 +1179,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["ortholog_list"],
         organisms=["multi"],
     ),
-
     # =========================================================================
     # 36. EUROPEAN VARIATION ARCHIVE (EVA)
     # =========================================================================
@@ -1223,7 +1193,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["variant_list"],
         organisms=["multi"],
     ),
-
     # =========================================================================
     # 37. WHEATIS - Wheat Information System
     # =========================================================================
@@ -1238,7 +1207,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["data_links"],
         organisms=["Triticum aestivum"],
     ),
-
     # =========================================================================
     # 38. CYVERSE - Computational Infrastructure
     # =========================================================================
@@ -1253,7 +1221,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["blast_hits"],
         organisms=["multi"],
     ),
-
     # =========================================================================
     # 39. EBS - Enterprise Breeding System
     # =========================================================================
@@ -1269,7 +1236,6 @@ KNOWN_TOOLS: List[Tool] = [
         organisms=["multi"],
         requires_account=True,
     ),
-
     # =========================================================================
     # 40. BIMS - Breeding Information Management System
     # =========================================================================
@@ -1284,7 +1250,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["breeding_analysis"],
         organisms=["multi"],
     ),
-
     # =========================================================================
     # 41. IBEETLE-BASE - Beetle Functional Genomics
     # =========================================================================
@@ -1310,7 +1275,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["phenotype_data"],
         organisms=["Tribolium castaneum"],
     ),
-
     # =========================================================================
     # 42. CITRUS GREENING (HUANGLONGBING) DATABASE
     # =========================================================================
@@ -1336,7 +1300,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["expression_matrix"],
         organisms=["Citrus sinensis"],
     ),
-
     # =========================================================================
     # 43. MICROPUBLICATION
     # =========================================================================
@@ -1351,7 +1314,6 @@ KNOWN_TOOLS: List[Tool] = [
         output_types=["publication_list"],
         organisms=["multi"],
     ),
-
     # =========================================================================
     # 44. NATIONAL ANIMAL DISEASE CENTER
     # =========================================================================

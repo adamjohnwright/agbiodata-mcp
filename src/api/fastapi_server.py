@@ -18,14 +18,14 @@ Or in production:
 """
 
 import logging
-import time
-import secrets
 import os
+import secrets
+import time
 from datetime import datetime
-from typing import List, Optional, Dict, Any, Union
 from enum import Enum
+from typing import Any, Dict, List, Optional, Union
 
-from fastapi import FastAPI, HTTPException, Depends, Query, Header, Request, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, validator
@@ -49,6 +49,7 @@ logger = logging.getLogger(__name__)
 # Pydantic Models (Request/Response Schemas)
 # =============================================================================
 
+
 class HealthStatus(str, Enum):
     healthy = "healthy"
     degraded = "degraded"
@@ -57,6 +58,7 @@ class HealthStatus(str, Enum):
 
 class ServiceHealth(BaseModel):
     """Health status of a single service."""
+
     name: str
     healthy: bool
     latency_ms: Optional[float] = None
@@ -66,6 +68,7 @@ class ServiceHealth(BaseModel):
 
 class SystemHealthResponse(BaseModel):
     """System health response."""
+
     status: HealthStatus
     healthy_services: int
     total_services: int
@@ -75,6 +78,7 @@ class SystemHealthResponse(BaseModel):
 
 class DatabaseInfo(BaseModel):
     """Database information."""
+
     name: str
     enabled: bool
     has_real_api: bool
@@ -83,24 +87,29 @@ class DatabaseInfo(BaseModel):
 
 class DatabaseListResponse(BaseModel):
     """Response for database list endpoint."""
+
     databases: List[DatabaseInfo]
     total: int
 
 
 class GeneIDList(BaseModel):
     """Request model for gene ID list."""
+
     gene_ids: List[str] = Field(..., min_items=1, max_items=1000)
 
-    @validator('gene_ids', each_item=True)
+    @validator("gene_ids", each_item=True)
     def validate_gene_id(cls, v):
         if not v or len(v) > 200:
-            raise ValueError('Invalid gene ID')
+            raise ValueError("Invalid gene ID")
         return v.strip()
 
 
 class EnrichmentRequest(BaseModel):
     """Request model for GO enrichment analysis."""
-    gene_ids: List[str] = Field(..., min_items=1, max_items=1000, description="List of gene identifiers")
+
+    gene_ids: List[str] = Field(
+        ..., min_items=1, max_items=1000, description="List of gene identifiers"
+    )
     databases: Optional[List[str]] = Field(None, description="Databases to query (None = all)")
     enrichment_type: str = Field("go_bp", description="Type: go_bp, go_mf, go_cc, pathway")
     p_value_threshold: float = Field(0.05, ge=0, le=1, description="P-value threshold")
@@ -109,6 +118,7 @@ class EnrichmentRequest(BaseModel):
 
 class EnrichmentTerm(BaseModel):
     """Enriched term result."""
+
     term_id: str
     term_name: str
     p_value: float
@@ -120,6 +130,7 @@ class EnrichmentTerm(BaseModel):
 
 class EnrichmentResponse(BaseModel):
     """Response for enrichment analysis."""
+
     query_id: str
     enrichment_type: str
     databases_queried: List[str]
@@ -131,32 +142,36 @@ class EnrichmentResponse(BaseModel):
 
 class BlastRequest(BaseModel):
     """Request model for BLAST search."""
+
     sequence: str = Field(..., min_length=10, max_length=100000, description="Query sequence")
-    program: str = Field("blastp", description="BLAST program: blastn, blastp, blastx, tblastn, tblastx")
+    program: str = Field(
+        "blastp", description="BLAST program: blastn, blastp, blastx, tblastn, tblastx"
+    )
     database: Optional[str] = Field(None, description="Target database (None = NCBI)")
     evalue: float = Field(1e-5, gt=0, description="E-value threshold")
     max_hits: int = Field(50, ge=1, le=500, description="Maximum hits to return")
 
-    @validator('program')
+    @validator("program")
     def validate_program(cls, v):
-        allowed = {'blastn', 'blastp', 'blastx', 'tblastn', 'tblastx'}
+        allowed = {"blastn", "blastp", "blastx", "tblastn", "tblastx"}
         if v.lower() not in allowed:
-            raise ValueError(f'Invalid program. Allowed: {allowed}')
+            raise ValueError(f"Invalid program. Allowed: {allowed}")
         return v.lower()
 
-    @validator('sequence')
+    @validator("sequence")
     def validate_sequence(cls, v):
         # Remove whitespace
-        v = ''.join(v.split()).upper()
+        v = "".join(v.split()).upper()
         # Basic validation
-        valid_chars = set('ACDEFGHIKLMNPQRSTVWYBZXJUO*-ACGTUN')
+        valid_chars = set("ACDEFGHIKLMNPQRSTVWYBZXJUO*-ACGTUN")
         if not all(c in valid_chars for c in v):
-            raise ValueError('Sequence contains invalid characters')
+            raise ValueError("Sequence contains invalid characters")
         return v
 
 
 class BlastHit(BaseModel):
     """BLAST hit result."""
+
     subject_id: str
     subject_description: str
     identity: float
@@ -168,6 +183,7 @@ class BlastHit(BaseModel):
 
 class BlastResponse(BaseModel):
     """Response for BLAST search."""
+
     query_id: str
     program: str
     databases_queried: List[str]
@@ -178,6 +194,7 @@ class BlastResponse(BaseModel):
 
 class GeneInfo(BaseModel):
     """Gene information."""
+
     gene_id: str
     symbol: Optional[str] = None
     name: Optional[str] = None
@@ -188,6 +205,7 @@ class GeneInfo(BaseModel):
 
 class GeneSearchResponse(BaseModel):
     """Response for gene search."""
+
     query: str
     database: str
     genes: List[GeneInfo]
@@ -196,6 +214,7 @@ class GeneSearchResponse(BaseModel):
 
 class GOTerm(BaseModel):
     """GO term annotation."""
+
     go_id: str
     term_name: str
     namespace: Optional[str] = None
@@ -204,6 +223,7 @@ class GOTerm(BaseModel):
 
 class GeneAnnotationsResponse(BaseModel):
     """Response for gene annotations."""
+
     gene_id: str
     database: str
     go_terms: List[GOTerm]
@@ -212,6 +232,7 @@ class GeneAnnotationsResponse(BaseModel):
 
 class ErrorResponse(BaseModel):
     """Error response model."""
+
     error: str
     detail: Optional[str] = None
     status_code: int
@@ -252,18 +273,28 @@ app = FastAPI(
 # Import middleware components
 try:
     from .middleware import (
-        RateLimiter, RateLimitMiddleware, RateLimitConfig,
-        LoggingMetricsMiddleware, StructuredLogger,
-        get_api_key_manager, get_metrics_collector,
+        LoggingMetricsMiddleware,
+        RateLimitConfig,
+        RateLimiter,
+        RateLimitMiddleware,
+        StructuredLogger,
+        get_api_key_manager,
+        get_metrics_collector,
     )
+
     HAS_MIDDLEWARE = True
 except ImportError:
     try:
         from middleware import (
-            RateLimiter, RateLimitMiddleware, RateLimitConfig,
-            LoggingMetricsMiddleware, StructuredLogger,
-            get_api_key_manager, get_metrics_collector,
+            LoggingMetricsMiddleware,
+            RateLimitConfig,
+            RateLimiter,
+            RateLimitMiddleware,
+            StructuredLogger,
+            get_api_key_manager,
+            get_metrics_collector,
         )
+
         HAS_MIDDLEWARE = True
     except ImportError:
         HAS_MIDDLEWARE = False
@@ -340,6 +371,7 @@ else:
 # Dependencies
 # =============================================================================
 
+
 async def verify_api_key(x_api_key: Optional[str] = Header(None)):
     """Verify API key for protected endpoints."""
     if x_api_key is None:
@@ -381,6 +413,7 @@ async def optional_api_key(x_api_key: Optional[str] = Header(None)):
 
 def require_scope(scope: str):
     """Dependency factory to require a specific scope."""
+
     async def check_scope(api_key: dict = Depends(verify_api_key)):
         if scope not in api_key.get("scopes", []):
             raise HTTPException(
@@ -388,12 +421,14 @@ def require_scope(scope: str):
                 detail=f"API key does not have required scope: {scope}",
             )
         return api_key
+
     return check_scope
 
 
 # =============================================================================
 # Health Endpoints
 # =============================================================================
+
 
 @app.get("/", tags=["General"])
 async def root():
@@ -414,8 +449,9 @@ async def health_check():
     Returns the health status of all connected databases and services.
     """
     try:
-        import sys
         import os
+        import sys
+
         sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
         from health import get_health_checker
 
@@ -458,8 +494,9 @@ async def readiness():
     """Kubernetes readiness probe."""
     # Check if at least one database is available
     try:
-        import sys
         import os
+        import sys
+
         sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
         from health import get_health_checker
 
@@ -505,8 +542,9 @@ async def metrics_prometheus():
     from fastapi.responses import PlainTextResponse
 
     try:
-        import sys
         import os
+        import sys
+
         sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
         from metrics import get_metrics_registry
 
@@ -527,6 +565,7 @@ agbiodata_up 1
 # Database Endpoints
 # =============================================================================
 
+
 @app.get("/databases", response_model=DatabaseListResponse, tags=["Databases"])
 async def list_databases():
     """
@@ -539,21 +578,28 @@ async def list_databases():
         try:
             from src.adapters.database_adapter import DATABASE_ADAPTERS, DatabaseType
         except ImportError:
-            import sys
             import os
-            adapters_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'adapters')
+            import sys
+
+            adapters_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "adapters")
             if adapters_path not in sys.path:
                 sys.path.insert(0, adapters_path)
             from database_adapter import DATABASE_ADAPTERS, DatabaseType
 
         databases = []
         for name, adapter_type in DATABASE_ADAPTERS.items():
-            databases.append(DatabaseInfo(
-                name=name,
-                enabled=adapter_type != DatabaseType.UNKNOWN,
-                has_real_api=adapter_type != DatabaseType.UNKNOWN,
-                description=f"Connected via {adapter_type.value}" if adapter_type != DatabaseType.UNKNOWN else "No API client",
-            ))
+            databases.append(
+                DatabaseInfo(
+                    name=name,
+                    enabled=adapter_type != DatabaseType.UNKNOWN,
+                    has_real_api=adapter_type != DatabaseType.UNKNOWN,
+                    description=(
+                        f"Connected via {adapter_type.value}"
+                        if adapter_type != DatabaseType.UNKNOWN
+                        else "No API client"
+                    ),
+                )
+            )
 
         return DatabaseListResponse(
             databases=databases,
@@ -577,6 +623,7 @@ async def list_databases():
 # Gene Endpoints
 # =============================================================================
 
+
 @app.get("/genes/search", response_model=GeneSearchResponse, tags=["Genes"])
 async def search_genes(
     query: str = Query(..., min_length=2, description="Search query"),
@@ -590,12 +637,13 @@ async def search_genes(
     Searches the specified database for genes matching the query.
     """
     try:
-        import sys
         import os
+        import sys
+
         sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
         # Use real adapter
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), 'adapters'))
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "adapters"))
         from database_adapter import get_database_adapter
 
         with get_database_adapter() as adapter:
@@ -633,9 +681,10 @@ async def get_gene_annotations(
     Returns all GO term annotations for the specified gene.
     """
     try:
-        import sys
         import os
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), 'adapters'))
+        import sys
+
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "adapters"))
         from database_adapter import get_database_adapter
 
         with get_database_adapter() as adapter:
@@ -664,6 +713,7 @@ async def get_gene_annotations(
 # Enrichment Endpoints
 # =============================================================================
 
+
 @app.post("/enrichment", response_model=EnrichmentResponse, tags=["Analysis"])
 async def run_enrichment(
     request: EnrichmentRequest,
@@ -678,17 +728,17 @@ async def run_enrichment(
     take several seconds to complete.
     """
     try:
-        import sys
-        import os
         import asyncio
+        import os
+        import sys
 
         # Try multiple import paths
         try:
-            from src.tools.enrichment import FederatedEnrichment, EnrichmentType
+            from src.tools.enrichment import EnrichmentType, FederatedEnrichment
             from src.tools.registry import ToolRegistry
         except ImportError:
             sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
-            from tools.enrichment import FederatedEnrichment, EnrichmentType
+            from tools.enrichment import EnrichmentType, FederatedEnrichment
             from tools.registry import ToolRegistry
 
         # Map enrichment type
@@ -698,7 +748,9 @@ async def run_enrichment(
             "go_cc": EnrichmentType.GO_CELLULAR_COMPONENT,
             "pathway": EnrichmentType.PATHWAY,
         }
-        enrichment_type = type_map.get(request.enrichment_type, EnrichmentType.GO_BIOLOGICAL_PROCESS)
+        enrichment_type = type_map.get(
+            request.enrichment_type, EnrichmentType.GO_BIOLOGICAL_PROCESS
+        )
 
         # Run enrichment
         registry = ToolRegistry()
@@ -741,6 +793,7 @@ async def run_enrichment(
 # BLAST Endpoints
 # =============================================================================
 
+
 @app.post("/blast", response_model=BlastResponse, tags=["Analysis"])
 async def run_blast(
     request: BlastRequest,
@@ -755,17 +808,17 @@ async def run_blast(
     submit jobs to NCBI's servers.
     """
     try:
-        import sys
-        import os
         import asyncio
+        import os
+        import sys
 
         # Try multiple import paths
         try:
-            from src.tools.blast import FederatedBLAST, BlastProgram, BlastDatabase
+            from src.tools.blast import BlastDatabase, BlastProgram, FederatedBLAST
             from src.tools.registry import ToolRegistry
         except ImportError:
             sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
-            from tools.blast import FederatedBLAST, BlastProgram, BlastDatabase
+            from tools.blast import BlastDatabase, BlastProgram, FederatedBLAST
             from tools.registry import ToolRegistry
 
         # Map program
@@ -787,6 +840,7 @@ async def run_blast(
 
         # Auto-select database type based on program
         from src.tools.blast import BlastDatabase
+
         if program in [BlastProgram.BLASTP, BlastProgram.BLASTX]:
             db_type = BlastDatabase.PROTEIN
         elif program in [BlastProgram.BLASTN]:
@@ -808,7 +862,7 @@ async def run_blast(
             program=request.program,
             databases_queried=result.databases_queried,
             total_hits=result.total_hits,
-            best_evalue=result.best_evalue if result.best_evalue != float('inf') else None,
+            best_evalue=result.best_evalue if result.best_evalue != float("inf") else None,
             top_hits=[
                 BlastHit(
                     subject_id=h.subject_id,
@@ -819,7 +873,7 @@ async def run_blast(
                     organism=h.organism,
                     database=h.database,
                 )
-                for h in result.top_hits[:request.max_hits]
+                for h in result.top_hits[: request.max_hits]
             ],
         )
     except Exception as e:
@@ -830,6 +884,7 @@ async def run_blast(
 # =============================================================================
 # Error Handlers
 # =============================================================================
+
 
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):
@@ -859,6 +914,7 @@ async def general_exception_handler(request: Request, exc: Exception):
 # CLI Entry Point
 # =============================================================================
 
+
 def main():
     """Run the server."""
     import uvicorn
@@ -882,4 +938,5 @@ def main():
 
 if __name__ == "__main__":
     import os
+
     main()

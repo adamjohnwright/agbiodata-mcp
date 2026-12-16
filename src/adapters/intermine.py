@@ -12,12 +12,12 @@ This adapter uses the InterMine REST API to fetch entities.
 See: https://intermine.readthedocs.io/en/latest/web-services/
 """
 
-from typing import List, Dict, Optional, Any
-import logging
 import json
+import logging
+from typing import Any, Dict, List, Optional
 
-from .base import DatabaseAdapter, AdapterConfig, AdapterType, AdapterRegistry
-from ..core.entities import Entity, Gene, Variant, Phenotype, EntityType, Organism
+from ..core.entities import Entity, EntityType, Gene, Organism, Phenotype, Variant
+from .base import AdapterConfig, AdapterRegistry, AdapterType, DatabaseAdapter
 
 logger = logging.getLogger(__name__)
 
@@ -118,7 +118,7 @@ class InterMineAdapter(DatabaseAdapter):
         entity_type: EntityType,
         limit: Optional[int] = None,
         offset: int = 0,
-        filters: Optional[Dict[str, Any]] = None
+        filters: Optional[Dict[str, Any]] = None,
     ) -> List[Entity]:
         """Fetch entities from InterMine."""
         if not self._connected:
@@ -137,10 +137,7 @@ class InterMineAdapter(DatabaseAdapter):
         return [self._transform_result(r, entity_type) for r in results]
 
     def _fetch_simulated(
-        self,
-        entity_type: EntityType,
-        limit: Optional[int],
-        offset: int
+        self, entity_type: EntityType, limit: Optional[int], offset: int
     ) -> List[Entity]:
         """Fetch from simulated data."""
         entities = self._simulated_data.get(entity_type, [])
@@ -152,9 +149,7 @@ class InterMineAdapter(DatabaseAdapter):
         return entities[offset:end_idx]
 
     def fetch_entity_by_id(
-        self,
-        identifier: str,
-        entity_type: Optional[EntityType] = None
+        self, identifier: str, entity_type: Optional[EntityType] = None
     ) -> Optional[Entity]:
         """Fetch a single entity by ID."""
         if not self._connected:
@@ -181,9 +176,7 @@ class InterMineAdapter(DatabaseAdapter):
         return None
 
     def _build_query(
-        self,
-        entity_type: EntityType,
-        filters: Optional[Dict[str, Any]] = None
+        self, entity_type: EntityType, filters: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         """Build an InterMine PathQuery."""
         # Map entity types to InterMine classes
@@ -207,22 +200,14 @@ class InterMineAdapter(DatabaseAdapter):
         # Add filters
         if filters:
             for field, value in filters.items():
-                query["where"].append({
-                    "path": field,
-                    "op": "=",
-                    "value": value
-                })
+                query["where"].append({"path": field, "op": "=", "value": value})
 
         return query
 
     def _build_id_query(self, identifier: str, entity_type: EntityType) -> Dict[str, Any]:
         """Build query to fetch by ID."""
         query = self._build_query(entity_type)
-        query["where"].append({
-            "path": "primaryIdentifier",
-            "op": "=",
-            "value": identifier
-        })
+        query["where"].append({"path": "primaryIdentifier", "op": "=", "value": identifier})
         return query
 
     def _get_fields_for_type(self, entity_type: EntityType) -> List[str]:
@@ -230,14 +215,16 @@ class InterMineAdapter(DatabaseAdapter):
         common_fields = ["primaryIdentifier", "secondaryIdentifier", "symbol", "name"]
 
         type_specific = {
-            EntityType.GENE: common_fields + [
+            EntityType.GENE: common_fields
+            + [
                 "chromosome.primaryIdentifier",
                 "chromosomeLocation.start",
                 "chromosomeLocation.end",
                 "chromosomeLocation.strand",
                 "description",
             ],
-            EntityType.PROTEIN: common_fields + [
+            EntityType.PROTEIN: common_fields
+            + [
                 "length",
                 "molecularWeight",
             ],
@@ -248,7 +235,8 @@ class InterMineAdapter(DatabaseAdapter):
                 "referenceAllele",
                 "alternateAllele",
             ],
-            EntityType.PATHWAY: common_fields + [
+            EntityType.PATHWAY: common_fields
+            + [
                 "identifier",
             ],
         }
@@ -256,10 +244,7 @@ class InterMineAdapter(DatabaseAdapter):
         return type_specific.get(entity_type, common_fields)
 
     def _execute_query(
-        self,
-        query: Dict[str, Any],
-        limit: Optional[int] = None,
-        offset: int = 0
+        self, query: Dict[str, Any], limit: Optional[int] = None, offset: int = 0
     ) -> List[Dict[str, Any]]:
         """
         Execute an InterMine query.
@@ -277,11 +262,7 @@ class InterMineAdapter(DatabaseAdapter):
         logger.warning("InterMine API execution not implemented")
         return []
 
-    def _transform_result(
-        self,
-        result: Dict[str, Any],
-        entity_type: EntityType
-    ) -> Entity:
+    def _transform_result(self, result: Dict[str, Any], entity_type: EntityType) -> Entity:
         """Transform an InterMine result to an Entity."""
         identifier = result.get("primaryIdentifier", "")
 
@@ -296,8 +277,9 @@ class InterMineAdapter(DatabaseAdapter):
                 end=result.get("chromosomeLocation.end"),
                 strand=result.get("chromosomeLocation.strand"),
                 description=result.get("description"),
-                alternate_ids={result["secondaryIdentifier"]}
-                    if result.get("secondaryIdentifier") else set(),
+                alternate_ids=(
+                    {result["secondaryIdentifier"]} if result.get("secondaryIdentifier") else set()
+                ),
             )
         elif entity_type == EntityType.VARIANT:
             return Variant(
@@ -320,17 +302,13 @@ class InterMineAdapter(DatabaseAdapter):
 
     def fetch_genes_by_pathway(self, pathway_id: str) -> List[Gene]:
         """Fetch all genes in a pathway."""
-        entities = self.fetch_entities(
-            EntityType.GENE,
-            filters={"pathways.identifier": pathway_id}
-        )
+        entities = self.fetch_entities(EntityType.GENE, filters={"pathways.identifier": pathway_id})
         return [e for e in entities if isinstance(e, Gene)]
 
     def fetch_genes_by_go_term(self, go_term: str) -> List[Gene]:
         """Fetch all genes with a GO annotation."""
         entities = self.fetch_entities(
-            EntityType.GENE,
-            filters={"goAnnotation.ontologyTerm.identifier": go_term}
+            EntityType.GENE, filters={"goAnnotation.ontologyTerm.identifier": go_term}
         )
         return [e for e in entities if isinstance(e, Gene)]
 

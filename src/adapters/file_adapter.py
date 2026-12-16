@@ -8,17 +8,14 @@ Useful for:
 - Static data snapshots
 """
 
-from typing import List, Dict, Optional, Any, TextIO
 import csv
 import json
 import logging
 from pathlib import Path
+from typing import Any, Dict, List, Optional, TextIO
 
-from .base import DatabaseAdapter, AdapterConfig, AdapterType, AdapterRegistry
-from ..core.entities import (
-    Entity, Gene, Variant, Accession, Phenotype,
-    EntityType, Organism
-)
+from ..core.entities import Accession, Entity, EntityType, Gene, Organism, Phenotype, Variant
+from .base import AdapterConfig, AdapterRegistry, AdapterType, DatabaseAdapter
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +76,7 @@ class FileAdapter(DatabaseAdapter):
         entity_type: EntityType,
         limit: Optional[int] = None,
         offset: int = 0,
-        filters: Optional[Dict[str, Any]] = None
+        filters: Optional[Dict[str, Any]] = None,
     ) -> List[Entity]:
         """Fetch entities from loaded data."""
         if not self._connected:
@@ -112,9 +109,7 @@ class FileAdapter(DatabaseAdapter):
         return True
 
     def fetch_entity_by_id(
-        self,
-        identifier: str,
-        entity_type: Optional[EntityType] = None
+        self, identifier: str, entity_type: Optional[EntityType] = None
     ) -> Optional[Entity]:
         """Fetch entity by ID from loaded data."""
         if not self._connected:
@@ -328,10 +323,12 @@ class JSONAdapter(FileAdapter):
 
     def _dict_to_entity(self, data: Dict[str, Any]) -> Optional[Entity]:
         """Convert a dictionary to an Entity."""
-        return Entity.from_dict({
-            **data,
-            "source_database": self.database_name,
-        })
+        return Entity.from_dict(
+            {
+                **data,
+                "source_database": self.database_name,
+            }
+        )
 
 
 # Register adapters

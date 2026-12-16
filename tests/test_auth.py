@@ -4,23 +4,24 @@ Tests for Authentication and Authorization.
 Tests the AuthManager, APIKey, and related authentication functionality.
 """
 
-import pytest
-import time
-import sys
 import os
+import sys
+import time
 from datetime import datetime, timedelta
+
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.core.auth import (
-    Permission,
-    Role,
     ROLE_PERMISSIONS,
     APIKey,
-    RateLimitEntry,
-    AuthManager,
     AuditLogEntry,
     AuditLogger,
+    AuthManager,
+    Permission,
+    RateLimitEntry,
+    Role,
 )
 
 
@@ -104,7 +105,7 @@ class TestAPIKey:
             key_hash="abc123",
             user_id="user@example.com",
             role=Role.RESEARCHER,
-            created_at=datetime.utcnow()
+            created_at=datetime.utcnow(),
         )
         assert key.key_id == "ak_test123"
         assert key.role == Role.RESEARCHER
@@ -118,7 +119,7 @@ class TestAPIKey:
             user_id="user@example.com",
             role=Role.RESEARCHER,
             created_at=datetime.utcnow(),
-            expires_at=None
+            expires_at=None,
         )
         assert key.is_expired() is False
 
@@ -130,7 +131,7 @@ class TestAPIKey:
             user_id="user@example.com",
             role=Role.RESEARCHER,
             created_at=datetime.utcnow(),
-            expires_at=datetime.utcnow() + timedelta(days=365)
+            expires_at=datetime.utcnow() + timedelta(days=365),
         )
         assert key.is_expired() is False
 
@@ -142,7 +143,7 @@ class TestAPIKey:
             user_id="user@example.com",
             role=Role.RESEARCHER,
             created_at=datetime.utcnow() - timedelta(days=400),
-            expires_at=datetime.utcnow() - timedelta(days=1)
+            expires_at=datetime.utcnow() - timedelta(days=1),
         )
         assert key.is_expired() is True
 
@@ -154,7 +155,7 @@ class TestAPIKey:
             user_id="user@example.com",
             role=Role.RESEARCHER,
             created_at=datetime.utcnow(),
-            allowed_databases=None  # No restrictions
+            allowed_databases=None,  # No restrictions
         )
         assert key.can_access_database("MaizeGDB") is True
         assert key.can_access_database("SoyBase") is True
@@ -167,7 +168,7 @@ class TestAPIKey:
             user_id="user@example.com",
             role=Role.RESEARCHER,
             created_at=datetime.utcnow(),
-            allowed_databases={"MaizeGDB", "SoyBase"}
+            allowed_databases={"MaizeGDB", "SoyBase"},
         )
         assert key.can_access_database("MaizeGDB") is True
         assert key.can_access_database("SoyBase") is True
@@ -180,7 +181,7 @@ class TestAPIKey:
             key_hash="hash",
             user_id="user@example.com",
             role=Role.RESEARCHER,
-            created_at=datetime.utcnow()
+            created_at=datetime.utcnow(),
         )
         assert key.has_permission(Permission.EXISTS) is True
         assert key.has_permission(Permission.COUNT) is True
@@ -194,7 +195,7 @@ class TestAPIKey:
             key_hash="hash",
             user_id="admin@example.com",
             role=Role.ADMIN,
-            created_at=datetime.utcnow()
+            created_at=datetime.utcnow(),
         )
         assert key.has_permission(Permission.EXISTS) is True
         assert key.has_permission(Permission.ADMIN) is True
@@ -230,10 +231,7 @@ class TestAuthManager:
 
     def test_create_api_key_with_role(self, auth):
         """Test creating key with specific role."""
-        key = auth.create_api_key(
-            user_id="curator@example.com",
-            role=Role.CURATOR
-        )
+        key = auth.create_api_key(user_id="curator@example.com", role=Role.CURATOR)
 
         # Validate and check role
         key_info = auth.validate_key(key)
@@ -243,8 +241,7 @@ class TestAuthManager:
     def test_create_api_key_with_database_restriction(self, auth):
         """Test creating key with database restrictions."""
         key = auth.create_api_key(
-            user_id="user@example.com",
-            allowed_databases=["MaizeGDB", "SoyBase"]
+            user_id="user@example.com", allowed_databases=["MaizeGDB", "SoyBase"]
         )
 
         key_info = auth.validate_key(key)
@@ -253,10 +250,7 @@ class TestAuthManager:
 
     def test_create_api_key_with_rate_limit(self, auth):
         """Test creating key with custom rate limit."""
-        key = auth.create_api_key(
-            user_id="user@example.com",
-            rate_limit=50
-        )
+        key = auth.create_api_key(user_id="user@example.com", rate_limit=50)
 
         key_info = auth.validate_key(key)
         assert key_info is not None
@@ -324,15 +318,9 @@ class TestAuthManager:
 
     def test_authorize_request_valid(self, auth):
         """Test authorizing a valid request."""
-        key = auth.create_api_key(
-            user_id="user@example.com",
-            role=Role.RESEARCHER
-        )
+        key = auth.create_api_key(user_id="user@example.com", role=Role.RESEARCHER)
 
-        result = auth.authorize_request(
-            api_key=key,
-            permission=Permission.COUNT
-        )
+        result = auth.authorize_request(api_key=key, permission=Permission.COUNT)
 
         assert result["authorized"] is True
         assert result["user_id"] == "user@example.com"
@@ -340,24 +328,17 @@ class TestAuthManager:
 
     def test_authorize_request_invalid_key(self, auth):
         """Test authorizing with invalid key."""
-        result = auth.authorize_request(
-            api_key="invalid_key",
-            permission=Permission.COUNT
-        )
+        result = auth.authorize_request(api_key="invalid_key", permission=Permission.COUNT)
 
         assert result["authorized"] is False
         assert "Invalid" in result["reason"]
 
     def test_authorize_request_permission_denied(self, auth):
         """Test authorizing with insufficient permission."""
-        key = auth.create_api_key(
-            user_id="user@example.com",
-            role=Role.RESEARCHER
-        )
+        key = auth.create_api_key(user_id="user@example.com", role=Role.RESEARCHER)
 
         result = auth.authorize_request(
-            api_key=key,
-            permission=Permission.ADMIN  # Researcher doesn't have this
+            api_key=key, permission=Permission.ADMIN  # Researcher doesn't have this
         )
 
         assert result["authorized"] is False
@@ -365,15 +346,10 @@ class TestAuthManager:
 
     def test_authorize_request_database_denied(self, auth):
         """Test authorizing with database access denied."""
-        key = auth.create_api_key(
-            user_id="user@example.com",
-            allowed_databases=["MaizeGDB"]
-        )
+        key = auth.create_api_key(user_id="user@example.com", allowed_databases=["MaizeGDB"])
 
         result = auth.authorize_request(
-            api_key=key,
-            permission=Permission.COUNT,
-            database="SoyBase"  # Not in allowed list
+            api_key=key, permission=Permission.COUNT, database="SoyBase"  # Not in allowed list
         )
 
         assert result["authorized"] is False
@@ -381,20 +357,14 @@ class TestAuthManager:
 
     def test_authorize_request_rate_limited(self, auth):
         """Test authorizing when rate limited."""
-        key = auth.create_api_key(
-            user_id="user@example.com",
-            rate_limit=5
-        )
+        key = auth.create_api_key(user_id="user@example.com", rate_limit=5)
 
         # Make 5 requests (at limit)
         for _ in range(5):
             auth.authorize_request(api_key=key, permission=Permission.EXISTS)
 
         # 6th request should be rate limited
-        result = auth.authorize_request(
-            api_key=key,
-            permission=Permission.EXISTS
-        )
+        result = auth.authorize_request(api_key=key, permission=Permission.EXISTS)
 
         assert result["authorized"] is False
         assert "Rate limit" in result["reason"]
@@ -436,9 +406,7 @@ class TestAuthManager:
     def test_list_keys_includes_info(self, auth):
         """Test that listed keys include expected info."""
         auth.create_api_key(
-            user_id="user@example.com",
-            role=Role.CURATOR,
-            allowed_databases=["MaizeGDB"]
+            user_id="user@example.com", role=Role.CURATOR, allowed_databases=["MaizeGDB"]
         )
 
         keys = auth.list_keys()
@@ -466,7 +434,7 @@ class TestAuditLogEntry:
             action="query",
             query_type="COUNT",
             parameters={"entity_id": "GENE001"},
-            result_summary="Found in 2 databases"
+            result_summary="Found in 2 databases",
         )
 
         assert entry.user_id == "user@example.com"
@@ -483,7 +451,7 @@ class TestAuditLogEntry:
             parameters={},
             result_summary="",
             success=False,
-            error="Permission denied"
+            error="Permission denied",
         )
 
         assert entry.success is False
@@ -505,7 +473,7 @@ class TestAuditLogger:
             action="query",
             query_type="COUNT",
             parameters={"entity_id": "GENE001"},
-            result_summary="Found in 2 databases"
+            result_summary="Found in 2 databases",
         )
 
         entries = logger.get_entries()
@@ -520,7 +488,7 @@ class TestAuditLogger:
                 action="query",
                 query_type="COUNT",
                 parameters={},
-                result_summary=""
+                result_summary="",
             )
 
         entries = logger.get_entries()
@@ -528,12 +496,27 @@ class TestAuditLogger:
 
     def test_get_entries_by_user(self, logger):
         """Test filtering entries by user."""
-        logger.log(user_id="user1@example.com", action="query",
-                  query_type="COUNT", parameters={}, result_summary="")
-        logger.log(user_id="user2@example.com", action="query",
-                  query_type="COUNT", parameters={}, result_summary="")
-        logger.log(user_id="user1@example.com", action="query",
-                  query_type="EXISTS", parameters={}, result_summary="")
+        logger.log(
+            user_id="user1@example.com",
+            action="query",
+            query_type="COUNT",
+            parameters={},
+            result_summary="",
+        )
+        logger.log(
+            user_id="user2@example.com",
+            action="query",
+            query_type="COUNT",
+            parameters={},
+            result_summary="",
+        )
+        logger.log(
+            user_id="user1@example.com",
+            action="query",
+            query_type="EXISTS",
+            parameters={},
+            result_summary="",
+        )
 
         entries = logger.get_entries(user_id="user1@example.com")
         assert len(entries) == 2
@@ -541,12 +524,27 @@ class TestAuditLogger:
 
     def test_get_entries_by_action(self, logger):
         """Test filtering entries by action."""
-        logger.log(user_id="user@example.com", action="query",
-                  query_type="COUNT", parameters={}, result_summary="")
-        logger.log(user_id="user@example.com", action="admin",
-                  query_type="CREATE_KEY", parameters={}, result_summary="")
-        logger.log(user_id="user@example.com", action="query",
-                  query_type="EXISTS", parameters={}, result_summary="")
+        logger.log(
+            user_id="user@example.com",
+            action="query",
+            query_type="COUNT",
+            parameters={},
+            result_summary="",
+        )
+        logger.log(
+            user_id="user@example.com",
+            action="admin",
+            query_type="CREATE_KEY",
+            parameters={},
+            result_summary="",
+        )
+        logger.log(
+            user_id="user@example.com",
+            action="query",
+            query_type="EXISTS",
+            parameters={},
+            result_summary="",
+        )
 
         entries = logger.get_entries(action="query")
         assert len(entries) == 2
@@ -555,8 +553,13 @@ class TestAuditLogger:
     def test_get_entries_with_limit(self, logger):
         """Test limiting number of entries returned."""
         for i in range(10):
-            logger.log(user_id="user@example.com", action="query",
-                      query_type="COUNT", parameters={}, result_summary="")
+            logger.log(
+                user_id="user@example.com",
+                action="query",
+                query_type="COUNT",
+                parameters={},
+                result_summary="",
+            )
 
         entries = logger.get_entries(limit=5)
         assert len(entries) == 5
@@ -565,8 +568,13 @@ class TestAuditLogger:
         """Test filtering entries by time."""
         # Log some entries
         for i in range(3):
-            logger.log(user_id="user@example.com", action="query",
-                      query_type="COUNT", parameters={}, result_summary="")
+            logger.log(
+                user_id="user@example.com",
+                action="query",
+                query_type="COUNT",
+                parameters={},
+                result_summary="",
+            )
 
         # Get timestamp after all entries
         now = datetime.utcnow()
@@ -585,8 +593,13 @@ class TestAuditLogger:
 
         # Log 15 entries
         for i in range(15):
-            logger.log(user_id=f"user{i}@example.com", action="query",
-                      query_type="COUNT", parameters={}, result_summary="")
+            logger.log(
+                user_id=f"user{i}@example.com",
+                action="query",
+                query_type="COUNT",
+                parameters={},
+                result_summary="",
+            )
 
         # Should only keep most recent 10
         entries = logger.get_entries(limit=100)
@@ -594,12 +607,27 @@ class TestAuditLogger:
 
     def test_entries_ordered_newest_first(self, logger):
         """Test that entries are returned newest first."""
-        logger.log(user_id="user1@example.com", action="first",
-                  query_type="COUNT", parameters={}, result_summary="")
-        logger.log(user_id="user2@example.com", action="second",
-                  query_type="COUNT", parameters={}, result_summary="")
-        logger.log(user_id="user3@example.com", action="third",
-                  query_type="COUNT", parameters={}, result_summary="")
+        logger.log(
+            user_id="user1@example.com",
+            action="first",
+            query_type="COUNT",
+            parameters={},
+            result_summary="",
+        )
+        logger.log(
+            user_id="user2@example.com",
+            action="second",
+            query_type="COUNT",
+            parameters={},
+            result_summary="",
+        )
+        logger.log(
+            user_id="user3@example.com",
+            action="third",
+            query_type="COUNT",
+            parameters={},
+            result_summary="",
+        )
 
         entries = logger.get_entries()
         assert entries[0]["action"] == "third"  # Most recent first
@@ -618,18 +646,12 @@ class TestAuthIntegration:
         auth.researcher_key = auth.create_api_key(
             user_id="researcher@university.edu",
             role=Role.RESEARCHER,
-            allowed_databases=["MaizeGDB", "SoyBase"]
+            allowed_databases=["MaizeGDB", "SoyBase"],
         )
 
-        auth.curator_key = auth.create_api_key(
-            user_id="curator@database.org",
-            role=Role.CURATOR
-        )
+        auth.curator_key = auth.create_api_key(user_id="curator@database.org", role=Role.CURATOR)
 
-        auth.admin_key = auth.create_api_key(
-            user_id="admin@agbiodata.org",
-            role=Role.ADMIN
-        )
+        auth.admin_key = auth.create_api_key(user_id="admin@agbiodata.org", role=Role.ADMIN)
 
         return auth
 
@@ -639,24 +661,19 @@ class TestAuthIntegration:
 
         # Can do basic queries
         result = auth.authorize_request(
-            api_key=auth.researcher_key,
-            permission=Permission.COUNT,
-            database="MaizeGDB"
+            api_key=auth.researcher_key, permission=Permission.COUNT, database="MaizeGDB"
         )
         assert result["authorized"] is True
 
         # Cannot do intersection queries
         result = auth.authorize_request(
-            api_key=auth.researcher_key,
-            permission=Permission.INTERSECT
+            api_key=auth.researcher_key, permission=Permission.INTERSECT
         )
         assert result["authorized"] is False
 
         # Cannot access unauthorized database
         result = auth.authorize_request(
-            api_key=auth.researcher_key,
-            permission=Permission.COUNT,
-            database="Gramene"
+            api_key=auth.researcher_key, permission=Permission.COUNT, database="Gramene"
         )
         assert result["authorized"] is False
 
@@ -666,17 +683,12 @@ class TestAuthIntegration:
 
         # Can do intersection queries
         result = auth.authorize_request(
-            api_key=auth.curator_key,
-            permission=Permission.INTERSECT,
-            database="MaizeGDB"
+            api_key=auth.curator_key, permission=Permission.INTERSECT, database="MaizeGDB"
         )
         assert result["authorized"] is True
 
         # Cannot do admin operations
-        result = auth.authorize_request(
-            api_key=auth.curator_key,
-            permission=Permission.ADMIN
-        )
+        result = auth.authorize_request(api_key=auth.curator_key, permission=Permission.ADMIN)
         assert result["authorized"] is False
 
     def test_admin_workflow(self, auth_with_users):
@@ -685,10 +697,7 @@ class TestAuthIntegration:
 
         # Can do everything
         for perm in Permission:
-            result = auth.authorize_request(
-                api_key=auth.admin_key,
-                permission=perm
-            )
+            result = auth.authorize_request(api_key=auth.admin_key, permission=perm)
             assert result["authorized"] is True, f"Admin should have {perm}"
 
 

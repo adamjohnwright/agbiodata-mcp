@@ -48,7 +48,9 @@ class UpstreamBusy(Exception):
     """The host asked us to back off; the call was not made."""
 
     def __init__(self, host: str, seconds: float):
-        super().__init__(f"{host} asked clients to back off; retry after {int(seconds) + 1} seconds.")
+        super().__init__(
+            f"{host} asked clients to back off; retry after {int(seconds) + 1} seconds."
+        )
         self.host = host
         self.seconds = seconds
 

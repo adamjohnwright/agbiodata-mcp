@@ -48,16 +48,17 @@ Example usage:
     organisms = client.search_organisms(genus="Gossypium")
 """
 
+import hashlib
 import json
 import logging
 import time
-import hashlib
 from collections import defaultdict
-from typing import List, Dict, Optional, Any, Tuple, Union, Set
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
+
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -67,6 +68,7 @@ logger = logging.getLogger(__name__)
 
 class TripalServer(Enum):
     """Supported Tripal server instances."""
+
     COTTONGEN = "cottongen"
     GDR = "gdr"  # Genome Database for Rosaceae
     CITRUSGDB = "citrusgdb"
@@ -79,6 +81,7 @@ class TripalServer(Enum):
 @dataclass
 class TripalConfig:
     """Configuration for Tripal client."""
+
     server: TripalServer
     base_url: str
     name: str
@@ -215,11 +218,23 @@ GO_NAMESPACES = {
 DATABASE_CROPS = {
     TripalServer.COTTONGEN: {
         "primary_crops": ["Gossypium hirsutum", "Gossypium barbadense", "Gossypium raimondii"],
-        "common_names": {"Gossypium hirsutum": "Upland cotton", "Gossypium barbadense": "Pima cotton"},
+        "common_names": {
+            "Gossypium hirsutum": "Upland cotton",
+            "Gossypium barbadense": "Pima cotton",
+        },
     },
     TripalServer.GDR: {
-        "primary_crops": ["Malus domestica", "Prunus persica", "Prunus avium", "Fragaria x ananassa"],
-        "common_names": {"Malus domestica": "Apple", "Prunus persica": "Peach", "Prunus avium": "Sweet cherry"},
+        "primary_crops": [
+            "Malus domestica",
+            "Prunus persica",
+            "Prunus avium",
+            "Fragaria x ananassa",
+        ],
+        "common_names": {
+            "Malus domestica": "Apple",
+            "Prunus persica": "Peach",
+            "Prunus avium": "Sweet cherry",
+        },
     },
     TripalServer.CITRUSGDB: {
         "primary_crops": ["Citrus sinensis", "Citrus clementina", "Citrus limon"],
@@ -231,7 +246,11 @@ DATABASE_CROPS = {
     },
     TripalServer.CUCURBITGDB: {
         "primary_crops": ["Cucumis sativus", "Cucumis melo", "Citrullus lanatus"],
-        "common_names": {"Cucumis sativus": "Cucumber", "Cucumis melo": "Melon", "Citrullus lanatus": "Watermelon"},
+        "common_names": {
+            "Cucumis sativus": "Cucumber",
+            "Cucumis melo": "Melon",
+            "Citrullus lanatus": "Watermelon",
+        },
     },
     TripalServer.VACCINIUMGDB: {
         "primary_crops": ["Vaccinium corymbosum", "Vaccinium macrocarpon"],
@@ -265,6 +284,7 @@ CHADO_CV_TERMS = {
 # Data Classes for Tripal Responses
 # =============================================================================
 
+
 @dataclass
 class Feature:
     """
@@ -272,6 +292,7 @@ class Feature:
 
     Based on Chado feature table structure.
     """
+
     feature_id: str
     uniquename: str
     name: Optional[str] = None
@@ -338,6 +359,7 @@ class Feature:
 @dataclass
 class Organism:
     """Organism information from Tripal/Chado."""
+
     organism_id: str
     genus: str
     species: str
@@ -380,6 +402,7 @@ class Organism:
 @dataclass
 class GOAnnotation:
     """Gene Ontology annotation for a feature."""
+
     go_id: str
     go_term: str
     namespace: Optional[str] = None  # biological_process, molecular_function, cellular_component
@@ -403,6 +426,7 @@ class GOAnnotation:
 @dataclass
 class IPRAnnotation:
     """InterPro annotation for a feature."""
+
     ipr_id: str
     ipr_name: str
     ipr_type: Optional[str] = None  # Domain, Family, Repeat, etc.
@@ -428,6 +452,7 @@ class IPRAnnotation:
 @dataclass
 class KEGGAnnotation:
     """KEGG pathway annotation for a feature."""
+
     pathway_id: str
     pathway_name: str
     kegg_ortholog: Optional[str] = None
@@ -447,6 +472,7 @@ class KEGGAnnotation:
 @dataclass
 class Analysis:
     """Analysis record from Tripal/Chado."""
+
     analysis_id: str
     name: str
     program: Optional[str] = None
@@ -478,6 +504,7 @@ class Analysis:
 @dataclass
 class ContentType:
     """Tripal content type information."""
+
     type_id: str
     label: str
     description: Optional[str] = None
@@ -495,6 +522,7 @@ class ContentType:
 @dataclass
 class Publication:
     """Publication from Tripal/Chado."""
+
     pub_id: str
     title: str
     pyear: Optional[int] = None
@@ -527,6 +555,7 @@ class Publication:
 @dataclass
 class Stock:
     """Stock/germplasm from Tripal/Chado."""
+
     stock_id: str
     uniquename: str
     name: Optional[str] = None
@@ -553,6 +582,7 @@ class Stock:
 @dataclass
 class Marker:
     """Genetic marker from Tripal/Chado."""
+
     marker_id: str
     name: str
     uniquename: Optional[str] = None
@@ -579,6 +609,7 @@ class Marker:
 @dataclass
 class QTL:
     """QTL from Tripal/Chado."""
+
     qtl_id: str
     name: str
     trait: Optional[str] = None
@@ -611,6 +642,7 @@ class QTL:
 @dataclass
 class Phenotype:
     """Phenotype observation from Tripal/Chado."""
+
     phenotype_id: str
     uniquename: str
     attr: Optional[str] = None  # attribute observed
@@ -636,6 +668,7 @@ class Phenotype:
 # =============================================================================
 # Rate Limiter and Cache
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter for API requests."""
@@ -700,9 +733,11 @@ class ResponseCache:
 # Enhanced Data Classes
 # =============================================================================
 
+
 @dataclass
 class BatchResult:
     """Result of a batch operation with detailed tracking."""
+
     successful: List[Any] = field(default_factory=list)
     failed: List[Dict[str, Any]] = field(default_factory=list)
     total_requested: int = 0
@@ -741,6 +776,7 @@ class BatchResult:
 @dataclass
 class FeatureProfile:
     """Comprehensive feature profile with annotations."""
+
     feature_id: str
     name: Optional[str] = None
     feature_type: Optional[str] = None
@@ -764,6 +800,7 @@ class FeatureProfile:
 @dataclass
 class OrganismSummary:
     """Summary statistics for an organism."""
+
     organism_id: str
     genus: str
     species: str
@@ -785,38 +822,46 @@ class OrganismSummary:
 # Exception Classes
 # =============================================================================
 
+
 class TripalError(Exception):
     """Base exception for Tripal client errors."""
+
     pass
 
 
 class TripalConnectionError(TripalError):
     """Connection error to Tripal server."""
+
     pass
 
 
 class TripalAuthenticationError(TripalError):
     """Authentication error with Tripal server."""
+
     pass
 
 
 class TripalNotFoundError(TripalError):
     """Resource not found error."""
+
     pass
 
 
 class TripalValidationError(TripalError):
     """Request validation error."""
+
     pass
 
 
 class TripalRateLimitError(TripalError):
     """Rate limit exceeded error."""
+
     pass
 
 
 class TripalServerError(TripalError):
     """Server-side error."""
+
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -825,6 +870,7 @@ class TripalServerError(TripalError):
 # =============================================================================
 # Tripal Client
 # =============================================================================
+
 
 class TripalClient:
     """
@@ -922,10 +968,12 @@ class TripalClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "Accept": "application/json",
-            "User-Agent": "AgBioData-MCP-TripalClient/1.0",
-        })
+        self.session.headers.update(
+            {
+                "Accept": "application/json",
+                "User-Agent": "AgBioData-MCP-TripalClient/1.0",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -1079,25 +1127,31 @@ class TripalClient:
             # Handle Tripal 3 format
             for key, value in response.items():
                 if isinstance(value, dict) and "label" in value:
-                    content_types.append(ContentType(
-                        type_id=key,
-                        label=value.get("label", key),
-                        description=value.get("description"),
-                        url_path=value.get("url"),
-                    ))
+                    content_types.append(
+                        ContentType(
+                            type_id=key,
+                            label=value.get("label", key),
+                            description=value.get("description"),
+                            url_path=value.get("url"),
+                        )
+                    )
                 elif isinstance(value, str):
-                    content_types.append(ContentType(
-                        type_id=key,
-                        label=value,
-                    ))
+                    content_types.append(
+                        ContentType(
+                            type_id=key,
+                            label=value,
+                        )
+                    )
         elif isinstance(response, list):
             for item in response:
                 if isinstance(item, dict):
-                    content_types.append(ContentType(
-                        type_id=item.get("@id", item.get("id", "")),
-                        label=item.get("label", item.get("name", "")),
-                        description=item.get("description"),
-                    ))
+                    content_types.append(
+                        ContentType(
+                            type_id=item.get("@id", item.get("id", "")),
+                            label=item.get("label", item.get("name", "")),
+                            description=item.get("description"),
+                        )
+                    )
 
         return content_types
 
@@ -1217,9 +1271,11 @@ class TripalClient:
             params["fields"] = "residues"
 
         # Try different endpoints
-        for endpoint in [f"content/gene/{feature_id}",
-                         f"content/mRNA/{feature_id}",
-                         f"content/feature/{feature_id}"]:
+        for endpoint in [
+            f"content/gene/{feature_id}",
+            f"content/mRNA/{feature_id}",
+            f"content/feature/{feature_id}",
+        ]:
             try:
                 response = self._make_request(endpoint, params=params)
                 return self._parse_feature(response)
@@ -1548,15 +1604,17 @@ class TripalClient:
             if isinstance(ann, dict):
                 go_id = ann.get("go_id", ann.get("GO", ann.get("accession")))
                 if go_id and go_id.startswith("GO:"):
-                    go_annotations.append(GOAnnotation(
-                        go_id=go_id,
-                        go_term=ann.get("go_term", ann.get("name", ann.get("term", ""))),
-                        namespace=ann.get("namespace", ann.get("aspect")),
-                        evidence_code=ann.get("evidence_code", ann.get("evidence")),
-                        dbxref=ann.get("dbxref"),
-                        is_not=ann.get("is_not", False),
-                        assigned_by=ann.get("assigned_by"),
-                    ))
+                    go_annotations.append(
+                        GOAnnotation(
+                            go_id=go_id,
+                            go_term=ann.get("go_term", ann.get("name", ann.get("term", ""))),
+                            namespace=ann.get("namespace", ann.get("aspect")),
+                            evidence_code=ann.get("evidence_code", ann.get("evidence")),
+                            dbxref=ann.get("dbxref"),
+                            is_not=ann.get("is_not", False),
+                            assigned_by=ann.get("assigned_by"),
+                        )
+                    )
 
         # Check properties field
         for key, value in feature.properties.items():
@@ -1564,17 +1622,21 @@ class TripalClient:
                 if isinstance(value, list):
                     for item in value:
                         if isinstance(item, str) and item.startswith("GO:"):
-                            go_annotations.append(GOAnnotation(
-                                go_id=item,
-                                go_term="",
-                            ))
+                            go_annotations.append(
+                                GOAnnotation(
+                                    go_id=item,
+                                    go_term="",
+                                )
+                            )
                         elif isinstance(item, dict):
-                            go_annotations.append(GOAnnotation(
-                                go_id=item.get("go_id", item.get("accession", "")),
-                                go_term=item.get("name", item.get("term", "")),
-                                namespace=item.get("namespace"),
-                                evidence_code=item.get("evidence_code"),
-                            ))
+                            go_annotations.append(
+                                GOAnnotation(
+                                    go_id=item.get("go_id", item.get("accession", "")),
+                                    go_term=item.get("name", item.get("term", "")),
+                                    namespace=item.get("namespace"),
+                                    evidence_code=item.get("evidence_code"),
+                                )
+                            )
 
         return go_annotations
 
@@ -1600,16 +1662,18 @@ class TripalClient:
             if isinstance(ann, dict):
                 ipr_id = ann.get("interpro_id", ann.get("ipr_id", ann.get("accession")))
                 if ipr_id and ipr_id.startswith("IPR"):
-                    ipr_annotations.append(IPRAnnotation(
-                        ipr_id=ipr_id,
-                        ipr_name=ann.get("name", ann.get("ipr_name", "")),
-                        ipr_type=ann.get("type", ann.get("ipr_type")),
-                        description=ann.get("description"),
-                        start=ann.get("start", ann.get("fmin")),
-                        end=ann.get("end", ann.get("fmax")),
-                        score=ann.get("score"),
-                        dbxref=ann.get("dbxref"),
-                    ))
+                    ipr_annotations.append(
+                        IPRAnnotation(
+                            ipr_id=ipr_id,
+                            ipr_name=ann.get("name", ann.get("ipr_name", "")),
+                            ipr_type=ann.get("type", ann.get("ipr_type")),
+                            description=ann.get("description"),
+                            start=ann.get("start", ann.get("fmin")),
+                            end=ann.get("end", ann.get("fmax")),
+                            score=ann.get("score"),
+                            dbxref=ann.get("dbxref"),
+                        )
+                    )
 
         # Check properties
         for key, value in feature.properties.items():
@@ -1617,17 +1681,21 @@ class TripalClient:
                 if isinstance(value, list):
                     for item in value:
                         if isinstance(item, str) and item.startswith("IPR"):
-                            ipr_annotations.append(IPRAnnotation(
-                                ipr_id=item,
-                                ipr_name="",
-                            ))
+                            ipr_annotations.append(
+                                IPRAnnotation(
+                                    ipr_id=item,
+                                    ipr_name="",
+                                )
+                            )
                         elif isinstance(item, dict):
-                            ipr_annotations.append(IPRAnnotation(
-                                ipr_id=item.get("ipr_id", item.get("accession", "")),
-                                ipr_name=item.get("name", ""),
-                                ipr_type=item.get("type"),
-                                description=item.get("description"),
-                            ))
+                            ipr_annotations.append(
+                                IPRAnnotation(
+                                    ipr_id=item.get("ipr_id", item.get("accession", "")),
+                                    ipr_name=item.get("name", ""),
+                                    ipr_type=item.get("type"),
+                                    description=item.get("description"),
+                                )
+                            )
 
         return ipr_annotations
 
@@ -1652,14 +1720,18 @@ class TripalClient:
         for ann in feature.annotations:
             if isinstance(ann, dict):
                 pathway_id = ann.get("kegg_id", ann.get("pathway_id", ann.get("accession")))
-                if pathway_id and ("map" in pathway_id.lower() or "ko" in pathway_id.lower() or "K0" in pathway_id):
-                    kegg_annotations.append(KEGGAnnotation(
-                        pathway_id=pathway_id,
-                        pathway_name=ann.get("name", ann.get("pathway_name", "")),
-                        kegg_ortholog=ann.get("kegg_ortholog", ann.get("ko")),
-                        ec_number=ann.get("ec_number", ann.get("ec")),
-                        description=ann.get("description"),
-                    ))
+                if pathway_id and (
+                    "map" in pathway_id.lower() or "ko" in pathway_id.lower() or "K0" in pathway_id
+                ):
+                    kegg_annotations.append(
+                        KEGGAnnotation(
+                            pathway_id=pathway_id,
+                            pathway_name=ann.get("name", ann.get("pathway_name", "")),
+                            kegg_ortholog=ann.get("kegg_ortholog", ann.get("ko")),
+                            ec_number=ann.get("ec_number", ann.get("ec")),
+                            description=ann.get("description"),
+                        )
+                    )
 
         # Check properties
         for key, value in feature.properties.items():
@@ -1667,13 +1739,15 @@ class TripalClient:
                 if isinstance(value, list):
                     for item in value:
                         if isinstance(item, dict):
-                            kegg_annotations.append(KEGGAnnotation(
-                                pathway_id=item.get("pathway_id", item.get("kegg_id", "")),
-                                pathway_name=item.get("name", ""),
-                                kegg_ortholog=item.get("ko"),
-                                ec_number=item.get("ec"),
-                                description=item.get("description"),
-                            ))
+                            kegg_annotations.append(
+                                KEGGAnnotation(
+                                    pathway_id=item.get("pathway_id", item.get("kegg_id", "")),
+                                    pathway_name=item.get("name", ""),
+                                    kegg_ortholog=item.get("ko"),
+                                    ec_number=item.get("ec"),
+                                    description=item.get("description"),
+                                )
+                            )
 
         return kegg_annotations
 
@@ -2456,10 +2530,7 @@ class TripalClient:
 
         relationships = feature.relationships
         if relationship_type:
-            relationships = [
-                r for r in relationships
-                if r.get("type") == relationship_type
-            ]
+            relationships = [r for r in relationships if r.get("type") == relationship_type]
 
         return relationships
 
@@ -2574,11 +2645,13 @@ class TripalClient:
         organism = self.get_organism(organism_id)
 
         # Count features by type
-        gene_count = len(self.search_features(
-            organism=organism.scientific_name,
-            feature_type="gene",
-            page_size=1,
-        ))
+        gene_count = len(
+            self.search_features(
+                organism=organism.scientific_name,
+                feature_type="gene",
+                page_size=1,
+            )
+        )
 
         return {
             "organism": organism.to_dict(),
@@ -2659,7 +2732,9 @@ class TripalClient:
                 attrs.append(f"organism={feature.organism}")
 
             attr_str = ";".join(attrs)
-            lines.append(f"{seqid}\t{source}\t{ftype}\t{start}\t{end}\t{score}\t{strand}\t{phase}\t{attr_str}")
+            lines.append(
+                f"{seqid}\t{source}\t{ftype}\t{start}\t{end}\t{score}\t{strand}\t{phase}\t{attr_str}"
+            )
 
         return "\n".join(lines)
 
@@ -2694,7 +2769,7 @@ class TripalClient:
                 if seq:
                     # Wrap sequence at 80 characters
                     for i in range(0, len(seq), 80):
-                        lines.append(seq[i:i+80])
+                        lines.append(seq[i : i + 80])
                 else:
                     lines.append("")
 
@@ -2763,6 +2838,7 @@ class TripalClient:
             BatchResult with successful features and error tracking
         """
         import time as time_module
+
         start_time = time_module.time()
         result = BatchResult(total_requested=len(feature_ids))
 
@@ -2771,9 +2847,7 @@ class TripalClient:
                 feature = self.get_feature(feature_id)
                 if include_annotations:
                     annotations = self.get_feature_annotations(feature_id)
-                    feature.annotations = [
-                        a.to_dict() for a in annotations.get("go", [])
-                    ]
+                    feature.annotations = [a.to_dict() for a in annotations.get("go", [])]
                 result.add_success(feature)
             except TripalNotFoundError:
                 result.add_failure(feature_id, "Feature not found")
@@ -2799,6 +2873,7 @@ class TripalClient:
             BatchResult with organisms
         """
         import time as time_module
+
         start_time = time_module.time()
 
         if organism_ids is None:
@@ -2839,6 +2914,7 @@ class TripalClient:
             BatchResult with FeatureProfile objects
         """
         import time as time_module
+
         start_time = time_module.time()
         result = BatchResult(total_requested=len(feature_ids))
 
@@ -2881,18 +2957,21 @@ class TripalClient:
             BatchResult with search results
         """
         import time as time_module
+
         start_time = time_module.time()
         result = BatchResult(total_requested=len(queries))
 
         for i, query in enumerate(queries):
             try:
                 features = self.search_features(**query)
-                result.add_success({
-                    "query_index": i,
-                    "query": query,
-                    "results": features,
-                    "count": len(features),
-                })
+                result.add_success(
+                    {
+                        "query_index": i,
+                        "query": query,
+                        "results": features,
+                        "count": len(features),
+                    }
+                )
             except TripalError as e:
                 result.add_failure(f"query_{i}", str(e), query)
             except Exception as e:
@@ -3127,7 +3206,10 @@ class TripalClient:
                         if hasattr(annot, "go_term") and keyword.lower() in annot.go_term.lower():
                             results.append(feature)
                             break
-                        elif hasattr(annot, "pathway_name") and keyword.lower() in annot.pathway_name.lower():
+                        elif (
+                            hasattr(annot, "pathway_name")
+                            and keyword.lower() in annot.pathway_name.lower()
+                        ):
                             results.append(feature)
                             break
 
@@ -3156,8 +3238,15 @@ class TripalClient:
             TSV formatted string
         """
         headers = [
-            "feature_id", "name", "type", "organism",
-            "chromosome", "start", "end", "strand", "length"
+            "feature_id",
+            "name",
+            "type",
+            "organism",
+            "chromosome",
+            "start",
+            "end",
+            "strand",
+            "length",
         ]
         if include_annotations:
             headers.extend(["go_terms", "interpro_ids"])
@@ -3204,8 +3293,13 @@ class TripalClient:
             TSV formatted string
         """
         headers = [
-            "organism_id", "genus", "species", "common_name",
-            "abbreviation", "infraspecific_name", "type"
+            "organism_id",
+            "genus",
+            "species",
+            "common_name",
+            "abbreviation",
+            "infraspecific_name",
+            "type",
         ]
         lines = ["\t".join(headers)]
 
@@ -3241,8 +3335,7 @@ class TripalClient:
         data = result.to_dict()
         if include_items:
             data["successful_items"] = [
-                item.to_dict() if hasattr(item, "to_dict") else item
-                for item in result.successful
+                item.to_dict() if hasattr(item, "to_dict") else item for item in result.successful
             ]
             data["failed_items"] = result.failed
         return json.dumps(data, indent=2, default=str)
@@ -3260,10 +3353,7 @@ class TripalClient:
         Returns:
             TSV formatted string
         """
-        headers = [
-            "marker_id", "name", "type", "organism",
-            "chromosome", "position"
-        ]
+        headers = ["marker_id", "name", "type", "organism", "chromosome", "position"]
         lines = ["\t".join(headers)]
 
         for marker in markers:
@@ -3293,9 +3383,17 @@ class TripalClient:
             TSV formatted string
         """
         headers = [
-            "qtl_id", "name", "trait", "organism",
-            "chromosome", "start", "end", "peak", "lod_score",
-            "flanking_markers", "publication"
+            "qtl_id",
+            "name",
+            "trait",
+            "organism",
+            "chromosome",
+            "start",
+            "end",
+            "peak",
+            "lod_score",
+            "flanking_markers",
+            "publication",
         ]
         lines = ["\t".join(headers)]
 
@@ -3350,6 +3448,7 @@ class TripalClient:
 # Convenience Functions
 # =============================================================================
 
+
 def get_cottongen_client(**kwargs) -> TripalClient:
     """Get a pre-configured CottonGen client."""
     return TripalClient(TripalServer.COTTONGEN, **kwargs)
@@ -3381,10 +3480,7 @@ def get_vacciniumgdb_client(**kwargs) -> TripalClient:
 
 
 def create_custom_tripal_client(
-    base_url: str,
-    name: str = "Custom Tripal",
-    web_services_path: str = "/web-services",
-    **kwargs
+    base_url: str, name: str = "Custom Tripal", web_services_path: str = "/web-services", **kwargs
 ) -> TripalClient:
     """
     Create a client for a custom Tripal server.

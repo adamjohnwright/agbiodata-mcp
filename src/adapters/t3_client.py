@@ -50,16 +50,17 @@ Example usage:
     pedigree = client.get_pedigree(germplasmDbId="12345")
 """
 
+import hashlib
 import json
 import logging
 import time
-import hashlib
 from collections import defaultdict
-from typing import List, Dict, Optional, Any, Tuple, Union, Set
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
+
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -69,6 +70,7 @@ logger = logging.getLogger(__name__)
 
 class T3Crop(Enum):
     """Supported T3 crop instances."""
+
     WHEAT = "wheat"
     BARLEY = "barley"
     OAT = "oat"
@@ -77,6 +79,7 @@ class T3Crop(Enum):
 @dataclass
 class T3Config:
     """Configuration for T3 client."""
+
     crop: T3Crop
     base_url: str
     name: str
@@ -115,17 +118,51 @@ T3_SERVER_CONFIGS = {
 # Crop-specific chromosome configurations
 CROP_CHROMOSOMES = {
     T3Crop.WHEAT: [
-        "1A", "1B", "1D", "2A", "2B", "2D", "3A", "3B", "3D",
-        "4A", "4B", "4D", "5A", "5B", "5D", "6A", "6B", "6D",
-        "7A", "7B", "7D"
+        "1A",
+        "1B",
+        "1D",
+        "2A",
+        "2B",
+        "2D",
+        "3A",
+        "3B",
+        "3D",
+        "4A",
+        "4B",
+        "4D",
+        "5A",
+        "5B",
+        "5D",
+        "6A",
+        "6B",
+        "6D",
+        "7A",
+        "7B",
+        "7D",
     ],
-    T3Crop.BARLEY: [
-        "1H", "2H", "3H", "4H", "5H", "6H", "7H"
-    ],
+    T3Crop.BARLEY: ["1H", "2H", "3H", "4H", "5H", "6H", "7H"],
     T3Crop.OAT: [
-        "1A", "1C", "1D", "2A", "2C", "2D", "3A", "3C", "3D",
-        "4A", "4C", "4D", "5A", "5C", "5D", "6A", "6C", "6D",
-        "7A", "7C", "7D"
+        "1A",
+        "1C",
+        "1D",
+        "2A",
+        "2C",
+        "2D",
+        "3A",
+        "3C",
+        "3D",
+        "4A",
+        "4C",
+        "4D",
+        "5A",
+        "5C",
+        "5D",
+        "6A",
+        "6C",
+        "6D",
+        "7A",
+        "7C",
+        "7D",
     ],
 }
 
@@ -144,7 +181,6 @@ WHEAT_TRAITS = {
     "GPS": {"name": "Grains Per Spike", "unit": "count", "category": "yield"},
     "SPS": {"name": "Spikelets Per Spike", "unit": "count", "category": "yield"},
     "BIOMASS": {"name": "Above Ground Biomass", "unit": "kg/ha", "category": "yield"},
-
     # Quality traits
     "PROT": {"name": "Grain Protein Content", "unit": "%", "category": "quality"},
     "SDS": {"name": "SDS Sedimentation Volume", "unit": "mL", "category": "quality"},
@@ -155,7 +191,6 @@ WHEAT_TRAITS = {
     "STARCH": {"name": "Starch Content", "unit": "%", "category": "quality"},
     "GLUTEN": {"name": "Wet Gluten Content", "unit": "%", "category": "quality"},
     "LOAF_VOL": {"name": "Loaf Volume", "unit": "cc", "category": "quality"},
-
     # Agronomic traits
     "HD": {"name": "Heading Date", "unit": "days", "category": "phenology"},
     "FD": {"name": "Flowering Date", "unit": "days", "category": "phenology"},
@@ -166,7 +201,6 @@ WHEAT_TRAITS = {
     "WINTER": {"name": "Winter Hardiness", "unit": "score 1-9", "category": "stress"},
     "DROUGHT": {"name": "Drought Tolerance", "unit": "score 1-9", "category": "stress"},
     "HEAT": {"name": "Heat Tolerance", "unit": "score 1-9", "category": "stress"},
-
     # Disease resistance
     "SR": {"name": "Stem Rust Resistance", "unit": "score", "category": "disease"},
     "YR": {"name": "Stripe Rust Resistance", "unit": "score", "category": "disease"},
@@ -178,7 +212,6 @@ WHEAT_TRAITS = {
     "SB": {"name": "Spot Blotch Resistance", "unit": "score", "category": "disease"},
     "BYD": {"name": "Barley Yellow Dwarf Resistance", "unit": "score", "category": "disease"},
     "BUNT": {"name": "Common Bunt Resistance", "unit": "score", "category": "disease"},
-
     # Root traits
     "RL": {"name": "Root Length", "unit": "cm", "category": "root"},
     "RDW": {"name": "Root Dry Weight", "unit": "g", "category": "root"},
@@ -193,7 +226,6 @@ BARLEY_TRAITS = {
     "HI": {"name": "Harvest Index", "unit": "%", "category": "yield"},
     "KPS": {"name": "Kernels Per Spike", "unit": "count", "category": "yield"},
     "TPM": {"name": "Tillers Per Meter", "unit": "count/m", "category": "yield"},
-
     # Malting quality
     "MALT": {"name": "Malting Quality", "unit": "score", "category": "quality"},
     "ME": {"name": "Malt Extract", "unit": "%", "category": "quality"},
@@ -206,12 +238,10 @@ BARLEY_TRAITS = {
     "BGN": {"name": "Beta-Glucan Content", "unit": "%", "category": "quality"},
     "FAN": {"name": "Free Amino Nitrogen", "unit": "mg/L", "category": "quality"},
     "S/T": {"name": "Soluble/Total Protein Ratio", "unit": "ratio", "category": "quality"},
-
     # Feed quality
     "FEED": {"name": "Feed Quality", "unit": "score", "category": "quality"},
     "NDF": {"name": "Neutral Detergent Fiber", "unit": "%", "category": "quality"},
     "ADF": {"name": "Acid Detergent Fiber", "unit": "%", "category": "quality"},
-
     # Agronomic traits
     "HD": {"name": "Heading Date", "unit": "days", "category": "phenology"},
     "MAT": {"name": "Maturity Date", "unit": "days", "category": "phenology"},
@@ -219,7 +249,6 @@ BARLEY_TRAITS = {
     "LODG": {"name": "Lodging Score", "unit": "score 1-9", "category": "agronomic"},
     "COLD": {"name": "Cold Tolerance", "unit": "score 1-9", "category": "stress"},
     "DROUGHT": {"name": "Drought Tolerance", "unit": "score 1-9", "category": "stress"},
-
     # Disease resistance
     "NB": {"name": "Net Blotch Resistance", "unit": "score", "category": "disease"},
     "SB": {"name": "Spot Blotch Resistance", "unit": "score", "category": "disease"},
@@ -238,7 +267,6 @@ OAT_TRAITS = {
     "TKW": {"name": "Thousand Kernel Weight", "unit": "g", "category": "yield"},
     "HI": {"name": "Harvest Index", "unit": "%", "category": "yield"},
     "PPM": {"name": "Panicles Per Meter", "unit": "count/m", "category": "yield"},
-
     # Quality traits - Feed/Food
     "PROT": {"name": "Grain Protein Content", "unit": "%", "category": "quality"},
     "OIL": {"name": "Oil Content", "unit": "%", "category": "quality"},
@@ -247,14 +275,12 @@ OAT_TRAITS = {
     "GI": {"name": "Groat Index", "unit": "%", "category": "quality"},
     "HULL": {"name": "Hull Content", "unit": "%", "category": "quality"},
     "PLUMP": {"name": "Plump Kernels", "unit": "%", "category": "quality"},
-
     # Agronomic traits
     "HD": {"name": "Heading Date", "unit": "days", "category": "phenology"},
     "MAT": {"name": "Maturity Date", "unit": "days", "category": "phenology"},
     "PH": {"name": "Plant Height", "unit": "cm", "category": "morphology"},
     "LODG": {"name": "Lodging Score", "unit": "score 1-9", "category": "agronomic"},
     "COLD": {"name": "Cold Tolerance", "unit": "score 1-9", "category": "stress"},
-
     # Disease resistance
     "CR": {"name": "Crown Rust Resistance", "unit": "score", "category": "disease"},
     "SR": {"name": "Stem Rust Resistance", "unit": "score", "category": "disease"},
@@ -275,91 +301,314 @@ CROP_TRAITS = {
 DISEASE_RESISTANCE_GENES = {
     T3Crop.WHEAT: {
         # Stem rust (Sr genes)
-        "Sr31": {"disease": "Stem Rust", "chromosome": "1BL", "source": "Petkus rye", "effective": True},
-        "Sr38": {"disease": "Stem Rust", "chromosome": "2AS", "source": "Triticum ventricosum", "effective": True},
-        "Sr24": {"disease": "Stem Rust", "chromosome": "3DL", "source": "Thinopyrum ponticum", "effective": True},
-        "Sr26": {"disease": "Stem Rust", "chromosome": "6AL", "source": "Thinopyrum ponticum", "effective": True},
-        "Sr36": {"disease": "Stem Rust", "chromosome": "2BS", "source": "Triticum timopheevii", "effective": True},
-        "Sr50": {"disease": "Stem Rust", "chromosome": "1DL", "source": "Imperial rye", "effective": True},
-
+        "Sr31": {
+            "disease": "Stem Rust",
+            "chromosome": "1BL",
+            "source": "Petkus rye",
+            "effective": True,
+        },
+        "Sr38": {
+            "disease": "Stem Rust",
+            "chromosome": "2AS",
+            "source": "Triticum ventricosum",
+            "effective": True,
+        },
+        "Sr24": {
+            "disease": "Stem Rust",
+            "chromosome": "3DL",
+            "source": "Thinopyrum ponticum",
+            "effective": True,
+        },
+        "Sr26": {
+            "disease": "Stem Rust",
+            "chromosome": "6AL",
+            "source": "Thinopyrum ponticum",
+            "effective": True,
+        },
+        "Sr36": {
+            "disease": "Stem Rust",
+            "chromosome": "2BS",
+            "source": "Triticum timopheevii",
+            "effective": True,
+        },
+        "Sr50": {
+            "disease": "Stem Rust",
+            "chromosome": "1DL",
+            "source": "Imperial rye",
+            "effective": True,
+        },
         # Leaf rust (Lr genes)
-        "Lr34": {"disease": "Leaf Rust", "chromosome": "7DS", "source": "Chinese Spring", "effective": True, "adult_plant": True},
-        "Lr46": {"disease": "Leaf Rust", "chromosome": "1BL", "source": "Pavon 76", "effective": True, "adult_plant": True},
-        "Lr67": {"disease": "Leaf Rust", "chromosome": "4DL", "source": "PI 250413", "effective": True, "adult_plant": True},
-        "Lr21": {"disease": "Leaf Rust", "chromosome": "1DL", "source": "Ae. tauschii", "effective": True},
-        "Lr37": {"disease": "Leaf Rust", "chromosome": "2AS", "source": "T. ventricosum", "effective": True},
-
+        "Lr34": {
+            "disease": "Leaf Rust",
+            "chromosome": "7DS",
+            "source": "Chinese Spring",
+            "effective": True,
+            "adult_plant": True,
+        },
+        "Lr46": {
+            "disease": "Leaf Rust",
+            "chromosome": "1BL",
+            "source": "Pavon 76",
+            "effective": True,
+            "adult_plant": True,
+        },
+        "Lr67": {
+            "disease": "Leaf Rust",
+            "chromosome": "4DL",
+            "source": "PI 250413",
+            "effective": True,
+            "adult_plant": True,
+        },
+        "Lr21": {
+            "disease": "Leaf Rust",
+            "chromosome": "1DL",
+            "source": "Ae. tauschii",
+            "effective": True,
+        },
+        "Lr37": {
+            "disease": "Leaf Rust",
+            "chromosome": "2AS",
+            "source": "T. ventricosum",
+            "effective": True,
+        },
         # Stripe/Yellow rust (Yr genes)
-        "Yr5": {"disease": "Stripe Rust", "chromosome": "2BL", "source": "T. spelta", "effective": True},
-        "Yr15": {"disease": "Stripe Rust", "chromosome": "1BS", "source": "T. dicoccoides", "effective": True},
-        "Yr18": {"disease": "Stripe Rust", "chromosome": "7DS", "source": "Chinese Spring", "effective": True, "adult_plant": True},
-        "Yr36": {"disease": "Stripe Rust", "chromosome": "6BS", "source": "T. dicoccoides", "effective": True, "high_temp": True},
-        "Yr46": {"disease": "Stripe Rust", "chromosome": "4DL", "source": "PI 250413", "effective": True, "adult_plant": True},
-
+        "Yr5": {
+            "disease": "Stripe Rust",
+            "chromosome": "2BL",
+            "source": "T. spelta",
+            "effective": True,
+        },
+        "Yr15": {
+            "disease": "Stripe Rust",
+            "chromosome": "1BS",
+            "source": "T. dicoccoides",
+            "effective": True,
+        },
+        "Yr18": {
+            "disease": "Stripe Rust",
+            "chromosome": "7DS",
+            "source": "Chinese Spring",
+            "effective": True,
+            "adult_plant": True,
+        },
+        "Yr36": {
+            "disease": "Stripe Rust",
+            "chromosome": "6BS",
+            "source": "T. dicoccoides",
+            "effective": True,
+            "high_temp": True,
+        },
+        "Yr46": {
+            "disease": "Stripe Rust",
+            "chromosome": "4DL",
+            "source": "PI 250413",
+            "effective": True,
+            "adult_plant": True,
+        },
         # Powdery mildew (Pm genes)
-        "Pm3a": {"disease": "Powdery Mildew", "chromosome": "1AS", "source": "Asosan", "effective": True},
-        "Pm8": {"disease": "Powdery Mildew", "chromosome": "1BL", "source": "Petkus rye", "effective": False},
-        "Pm21": {"disease": "Powdery Mildew", "chromosome": "6VS", "source": "Haynaldia villosa", "effective": True},
-
+        "Pm3a": {
+            "disease": "Powdery Mildew",
+            "chromosome": "1AS",
+            "source": "Asosan",
+            "effective": True,
+        },
+        "Pm8": {
+            "disease": "Powdery Mildew",
+            "chromosome": "1BL",
+            "source": "Petkus rye",
+            "effective": False,
+        },
+        "Pm21": {
+            "disease": "Powdery Mildew",
+            "chromosome": "6VS",
+            "source": "Haynaldia villosa",
+            "effective": True,
+        },
         # Fusarium head blight (Fhb genes)
-        "Fhb1": {"disease": "Fusarium Head Blight", "chromosome": "3BS", "source": "Sumai 3", "effective": True, "qgene": True},
-        "Fhb2": {"disease": "Fusarium Head Blight", "chromosome": "6BS", "source": "Sumai 3", "effective": True, "qgene": True},
-        "Fhb5": {"disease": "Fusarium Head Blight", "chromosome": "5AS", "source": "Wangshuibai", "effective": True, "qgene": True},
+        "Fhb1": {
+            "disease": "Fusarium Head Blight",
+            "chromosome": "3BS",
+            "source": "Sumai 3",
+            "effective": True,
+            "qgene": True,
+        },
+        "Fhb2": {
+            "disease": "Fusarium Head Blight",
+            "chromosome": "6BS",
+            "source": "Sumai 3",
+            "effective": True,
+            "qgene": True,
+        },
+        "Fhb5": {
+            "disease": "Fusarium Head Blight",
+            "chromosome": "5AS",
+            "source": "Wangshuibai",
+            "effective": True,
+            "qgene": True,
+        },
     },
-
     T3Crop.BARLEY: {
         # Powdery mildew (Mla genes)
-        "Mla1": {"disease": "Powdery Mildew", "chromosome": "1HS", "source": "Various", "effective": True},
-        "Mla6": {"disease": "Powdery Mildew", "chromosome": "1HS", "source": "Various", "effective": True},
-        "Mla13": {"disease": "Powdery Mildew", "chromosome": "1HS", "source": "Various", "effective": True},
-        "mlo": {"disease": "Powdery Mildew", "chromosome": "4HL", "source": "Ethiopian landrace", "effective": True, "broad_spectrum": True},
-
+        "Mla1": {
+            "disease": "Powdery Mildew",
+            "chromosome": "1HS",
+            "source": "Various",
+            "effective": True,
+        },
+        "Mla6": {
+            "disease": "Powdery Mildew",
+            "chromosome": "1HS",
+            "source": "Various",
+            "effective": True,
+        },
+        "Mla13": {
+            "disease": "Powdery Mildew",
+            "chromosome": "1HS",
+            "source": "Various",
+            "effective": True,
+        },
+        "mlo": {
+            "disease": "Powdery Mildew",
+            "chromosome": "4HL",
+            "source": "Ethiopian landrace",
+            "effective": True,
+            "broad_spectrum": True,
+        },
         # Scald (Rrs genes)
         "Rrs1": {"disease": "Scald", "chromosome": "3HS", "source": "Atlas", "effective": True},
         "Rrs2": {"disease": "Scald", "chromosome": "7H", "source": "Various", "effective": True},
-
         # Net blotch (Rpt genes)
-        "Rpt4": {"disease": "Net Blotch", "chromosome": "7HL", "source": "Galleon", "effective": True},
-        "Rpt5": {"disease": "Net Blotch", "chromosome": "6HS", "source": "CIho 2291", "effective": True},
-
+        "Rpt4": {
+            "disease": "Net Blotch",
+            "chromosome": "7HL",
+            "source": "Galleon",
+            "effective": True,
+        },
+        "Rpt5": {
+            "disease": "Net Blotch",
+            "chromosome": "6HS",
+            "source": "CIho 2291",
+            "effective": True,
+        },
         # Stem rust
-        "Rpg1": {"disease": "Stem Rust", "chromosome": "7HL", "source": "Peatland", "effective": True},
-        "rpg4": {"disease": "Stem Rust", "chromosome": "5HL", "source": "Q21861", "effective": True},
+        "Rpg1": {
+            "disease": "Stem Rust",
+            "chromosome": "7HL",
+            "source": "Peatland",
+            "effective": True,
+        },
+        "rpg4": {
+            "disease": "Stem Rust",
+            "chromosome": "5HL",
+            "source": "Q21861",
+            "effective": True,
+        },
     },
-
     T3Crop.OAT: {
         # Crown rust (Pc genes)
-        "Pc38": {"disease": "Crown Rust", "chromosome": "5A", "source": "Various", "effective": True},
-        "Pc39": {"disease": "Crown Rust", "chromosome": "7A", "source": "Various", "effective": True},
-        "Pc48": {"disease": "Crown Rust", "chromosome": "3C", "source": "Various", "effective": True},
-        "Pc68": {"disease": "Crown Rust", "chromosome": "Unknown", "source": "A. sterilis", "effective": True},
-        "Pc91": {"disease": "Crown Rust", "chromosome": "Unknown", "source": "A. magna", "effective": True},
-        "Pc94": {"disease": "Crown Rust", "chromosome": "Unknown", "source": "Leggett", "effective": True},
-
+        "Pc38": {
+            "disease": "Crown Rust",
+            "chromosome": "5A",
+            "source": "Various",
+            "effective": True,
+        },
+        "Pc39": {
+            "disease": "Crown Rust",
+            "chromosome": "7A",
+            "source": "Various",
+            "effective": True,
+        },
+        "Pc48": {
+            "disease": "Crown Rust",
+            "chromosome": "3C",
+            "source": "Various",
+            "effective": True,
+        },
+        "Pc68": {
+            "disease": "Crown Rust",
+            "chromosome": "Unknown",
+            "source": "A. sterilis",
+            "effective": True,
+        },
+        "Pc91": {
+            "disease": "Crown Rust",
+            "chromosome": "Unknown",
+            "source": "A. magna",
+            "effective": True,
+        },
+        "Pc94": {
+            "disease": "Crown Rust",
+            "chromosome": "Unknown",
+            "source": "Leggett",
+            "effective": True,
+        },
         # Stem rust (Pg genes)
-        "Pg2": {"disease": "Stem Rust", "chromosome": "Unknown", "source": "Various", "effective": True},
-        "Pg9": {"disease": "Stem Rust", "chromosome": "Unknown", "source": "Various", "effective": True},
-        "Pg13": {"disease": "Stem Rust", "chromosome": "Unknown", "source": "Various", "effective": True},
+        "Pg2": {
+            "disease": "Stem Rust",
+            "chromosome": "Unknown",
+            "source": "Various",
+            "effective": True,
+        },
+        "Pg9": {
+            "disease": "Stem Rust",
+            "chromosome": "Unknown",
+            "source": "Various",
+            "effective": True,
+        },
+        "Pg13": {
+            "disease": "Stem Rust",
+            "chromosome": "Unknown",
+            "source": "Various",
+            "effective": True,
+        },
     },
 }
 
 # Standard genotyping platforms/marker arrays
 GENOTYPING_PLATFORMS = {
     T3Crop.WHEAT: {
-        "90K_SNP": {"name": "90K iSelect SNP Array", "markers": 81587, "technology": "Illumina Infinium"},
-        "820K_SNP": {"name": "Axiom 820K SNP Array", "markers": 819571, "technology": "Affymetrix Axiom"},
-        "660K_SNP": {"name": "Axiom 660K SNP Array", "markers": 630517, "technology": "Affymetrix Axiom"},
-        "35K_SNP": {"name": "Axiom 35K Breeders Array", "markers": 35143, "technology": "Affymetrix Axiom"},
+        "90K_SNP": {
+            "name": "90K iSelect SNP Array",
+            "markers": 81587,
+            "technology": "Illumina Infinium",
+        },
+        "820K_SNP": {
+            "name": "Axiom 820K SNP Array",
+            "markers": 819571,
+            "technology": "Affymetrix Axiom",
+        },
+        "660K_SNP": {
+            "name": "Axiom 660K SNP Array",
+            "markers": 630517,
+            "technology": "Affymetrix Axiom",
+        },
+        "35K_SNP": {
+            "name": "Axiom 35K Breeders Array",
+            "markers": 35143,
+            "technology": "Affymetrix Axiom",
+        },
         "GBS": {"name": "Genotyping-by-Sequencing", "markers": "variable", "technology": "GBS"},
         "KASP": {"name": "KASP Markers", "markers": "variable", "technology": "LGC KASP"},
     },
     T3Crop.BARLEY: {
-        "50K_SNP": {"name": "50K iSelect SNP Array", "markers": 44040, "technology": "Illumina Infinium"},
-        "9K_SNP": {"name": "9K iSelect SNP Array", "markers": 7864, "technology": "Illumina Infinium"},
+        "50K_SNP": {
+            "name": "50K iSelect SNP Array",
+            "markers": 44040,
+            "technology": "Illumina Infinium",
+        },
+        "9K_SNP": {
+            "name": "9K iSelect SNP Array",
+            "markers": 7864,
+            "technology": "Illumina Infinium",
+        },
         "GBS": {"name": "Genotyping-by-Sequencing", "markers": "variable", "technology": "GBS"},
     },
     T3Crop.OAT: {
-        "6K_SNP": {"name": "6K Infinium SNP Array", "markers": 6000, "technology": "Illumina Infinium"},
+        "6K_SNP": {
+            "name": "6K Infinium SNP Array",
+            "markers": 6000,
+            "technology": "Illumina Infinium",
+        },
         "GBS": {"name": "Genotyping-by-Sequencing", "markers": "variable", "technology": "GBS"},
     },
 }
@@ -394,13 +643,21 @@ MARKET_CLASSES = {
 BREEDING_INSTITUTIONS = {
     T3Crop.WHEAT: {
         "KSU": {"name": "Kansas State University", "country": "USA", "focus": ["HRW"]},
-        "NDSU": {"name": "North Dakota State University", "country": "USA", "focus": ["HRS", "DUR"]},
+        "NDSU": {
+            "name": "North Dakota State University",
+            "country": "USA",
+            "focus": ["HRS", "DUR"],
+        },
         "OSU": {"name": "Oklahoma State University", "country": "USA", "focus": ["HRW"]},
         "TAMU": {"name": "Texas A&M University", "country": "USA", "focus": ["HRW"]},
         "WSU": {"name": "Washington State University", "country": "USA", "focus": ["SW", "HW"]},
         "UMN": {"name": "University of Minnesota", "country": "USA", "focus": ["HRS"]},
         "CIMMYT": {"name": "CIMMYT", "country": "Mexico", "focus": ["bread", "durum"]},
-        "SDSU": {"name": "South Dakota State University", "country": "USA", "focus": ["HRS", "HRW"]},
+        "SDSU": {
+            "name": "South Dakota State University",
+            "country": "USA",
+            "focus": ["HRS", "HRW"],
+        },
         "CORNELL": {"name": "Cornell University", "country": "USA", "focus": ["SRW"]},
         "PURDUE": {"name": "Purdue University", "country": "USA", "focus": ["SRW"]},
         "UIUC": {"name": "University of Illinois", "country": "USA", "focus": ["SRW"]},
@@ -408,15 +665,27 @@ BREEDING_INSTITUTIONS = {
     T3Crop.BARLEY: {
         "OSU": {"name": "Oregon State University", "country": "USA", "focus": ["malting", "food"]},
         "UMN": {"name": "University of Minnesota", "country": "USA", "focus": ["malting"]},
-        "NDSU": {"name": "North Dakota State University", "country": "USA", "focus": ["malting", "feed"]},
+        "NDSU": {
+            "name": "North Dakota State University",
+            "country": "USA",
+            "focus": ["malting", "feed"],
+        },
         "UCD": {"name": "University of California Davis", "country": "USA", "focus": ["malting"]},
         "VATECH": {"name": "Virginia Tech", "country": "USA", "focus": ["malting", "feed"]},
-        "AMBA": {"name": "American Malting Barley Association", "country": "USA", "focus": ["malting"]},
+        "AMBA": {
+            "name": "American Malting Barley Association",
+            "country": "USA",
+            "focus": ["malting"],
+        },
     },
     T3Crop.OAT: {
         "SDSU": {"name": "South Dakota State University", "country": "USA", "focus": ["milling"]},
         "UMN": {"name": "University of Minnesota", "country": "USA", "focus": ["milling"]},
-        "UWIS": {"name": "University of Wisconsin", "country": "USA", "focus": ["milling", "forage"]},
+        "UWIS": {
+            "name": "University of Wisconsin",
+            "country": "USA",
+            "focus": ["milling", "forage"],
+        },
         "CORNELL": {"name": "Cornell University", "country": "USA", "focus": ["milling"]},
         "USDA_ARS": {"name": "USDA-ARS Aberdeen", "country": "USA", "focus": ["milling"]},
     },
@@ -441,12 +710,24 @@ STUDY_TYPES = {
 # Trait categories for grouping
 TRAIT_CATEGORIES = {
     "yield": {"name": "Yield Components", "description": "Grain yield and yield-related traits"},
-    "quality": {"name": "End-Use Quality", "description": "Milling, baking, malting quality traits"},
+    "quality": {
+        "name": "End-Use Quality",
+        "description": "Milling, baking, malting quality traits",
+    },
     "phenology": {"name": "Phenology", "description": "Heading, flowering, maturity dates"},
     "morphology": {"name": "Morphology", "description": "Plant height, spike characteristics"},
-    "agronomic": {"name": "Agronomic", "description": "Lodging, standability, agronomic adaptation"},
-    "disease": {"name": "Disease Resistance", "description": "Resistance to fungal, viral, bacterial diseases"},
-    "stress": {"name": "Abiotic Stress", "description": "Tolerance to cold, heat, drought, salinity"},
+    "agronomic": {
+        "name": "Agronomic",
+        "description": "Lodging, standability, agronomic adaptation",
+    },
+    "disease": {
+        "name": "Disease Resistance",
+        "description": "Resistance to fungal, viral, bacterial diseases",
+    },
+    "stress": {
+        "name": "Abiotic Stress",
+        "description": "Tolerance to cold, heat, drought, salinity",
+    },
     "root": {"name": "Root Traits", "description": "Root architecture and function"},
 }
 
@@ -479,9 +760,11 @@ BIOLOGICAL_STATUS_CODES = {
 # Data Classes for T3 Responses
 # =============================================================================
 
+
 @dataclass
 class Germplasm:
     """Germplasm/breeding line information from T3."""
+
     germplasmDbId: str
     germplasmName: Optional[str] = None
     accessionNumber: Optional[str] = None
@@ -534,12 +817,18 @@ class Germplasm:
     @property
     def display_name(self) -> str:
         """Return best available display name."""
-        return self.defaultDisplayName or self.germplasmName or self.accessionNumber or self.germplasmDbId
+        return (
+            self.defaultDisplayName
+            or self.germplasmName
+            or self.accessionNumber
+            or self.germplasmDbId
+        )
 
 
 @dataclass
 class Pedigree:
     """Pedigree information from T3."""
+
     germplasmDbId: str
     germplasmName: Optional[str] = None
     pedigree: Optional[str] = None
@@ -577,6 +866,7 @@ class Pedigree:
 @dataclass
 class Marker:
     """Genetic marker from T3."""
+
     markerDbId: str
     markerName: Optional[str] = None
     synonyms: List[str] = field(default_factory=list)
@@ -617,6 +907,7 @@ class Marker:
 @dataclass
 class Variant:
     """Genetic variant from T3 (BrAPI genotyping module)."""
+
     variantDbId: str
     variantNames: List[str] = field(default_factory=list)
     variantType: Optional[str] = None
@@ -668,6 +959,7 @@ class Variant:
 @dataclass
 class VariantSet:
     """Variant set (genotyping dataset) from T3."""
+
     variantSetDbId: str
     variantSetName: Optional[str] = None
     studyDbId: Optional[str] = None
@@ -697,6 +989,7 @@ class VariantSet:
 @dataclass
 class CallSet:
     """Call set (sample in genotyping context) from T3."""
+
     callSetDbId: str
     callSetName: Optional[str] = None
     sampleDbId: Optional[str] = None
@@ -724,6 +1017,7 @@ class CallSet:
 @dataclass
 class GenotypeCall:
     """Genotype call from T3."""
+
     callSetDbId: str
     callSetName: Optional[str] = None
     variantDbId: Optional[str] = None
@@ -753,6 +1047,7 @@ class GenotypeCall:
 @dataclass
 class Study:
     """Study/trial information from T3."""
+
     studyDbId: str
     studyName: Optional[str] = None
     studyCode: Optional[str] = None
@@ -803,6 +1098,7 @@ class Study:
 @dataclass
 class Observation:
     """Phenotype observation from T3."""
+
     observationDbId: str
     observationUnitDbId: Optional[str] = None
     observationUnitName: Optional[str] = None
@@ -842,6 +1138,7 @@ class Observation:
 @dataclass
 class ObservationVariable:
     """Observation variable (trait) definition from T3."""
+
     observationVariableDbId: str
     observationVariableName: Optional[str] = None
     observationVariablePUI: Optional[str] = None
@@ -878,6 +1175,7 @@ class ObservationVariable:
 @dataclass
 class ServerInfo:
     """T3 BrAPI server information."""
+
     serverName: Optional[str] = None
     serverDescription: Optional[str] = None
     organizationName: Optional[str] = None
@@ -903,6 +1201,7 @@ class ServerInfo:
 @dataclass
 class BatchResult:
     """Result of a batch operation with detailed tracking."""
+
     successful: List[Any] = field(default_factory=list)
     failed: List[Dict[str, Any]] = field(default_factory=list)
     total_requested: int = 0
@@ -919,11 +1218,7 @@ class BatchResult:
 
     def add_failure(self, identifier: str, error: str, item: Optional[Any] = None):
         """Add a failed result with error details."""
-        self.failed.append({
-            "identifier": identifier,
-            "error": error,
-            "item": item
-        })
+        self.failed.append({"identifier": identifier, "error": error, "item": item})
         self.errors[identifier] = error
         self.total_failed += 1
 
@@ -953,6 +1248,7 @@ class BatchResult:
 @dataclass
 class GermplasmProfile:
     """Comprehensive germplasm profile with phenotype and genotype data."""
+
     germplasm: Germplasm
     pedigree: Optional[Pedigree] = None
     phenotypes: Dict[str, List[Observation]] = field(default_factory=dict)
@@ -980,6 +1276,7 @@ class GermplasmProfile:
 @dataclass
 class StudyAnalysis:
     """Analysis results for a study/trial."""
+
     study: Study
     germplasm_count: int = 0
     trait_count: int = 0
@@ -1009,6 +1306,7 @@ class StudyAnalysis:
 @dataclass
 class PedigreeTree:
     """Pedigree tree structure for ancestry analysis."""
+
     root_germplasm: Germplasm
     ancestors: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     descendants: Dict[str, Dict[str, Any]] = field(default_factory=dict)
@@ -1034,6 +1332,7 @@ class PedigreeTree:
 @dataclass
 class MarkerAnalysis:
     """Analysis of marker data for a germplasm set."""
+
     germplasm_ids: List[str] = field(default_factory=list)
     variant_set_id: Optional[str] = None
     total_markers: int = 0
@@ -1061,6 +1360,7 @@ class MarkerAnalysis:
 @dataclass
 class TraitCorrelation:
     """Trait correlation analysis results."""
+
     trait1: str
     trait2: str
     correlation: float
@@ -1082,6 +1382,7 @@ class TraitCorrelation:
 @dataclass
 class QTLRegion:
     """QTL region identified in genetic studies."""
+
     chromosome: str
     start_position: float
     end_position: float
@@ -1113,6 +1414,7 @@ class QTLRegion:
 @dataclass
 class SelectionIndex:
     """Selection index for multi-trait selection."""
+
     name: str
     traits: List[str] = field(default_factory=list)
     weights: Dict[str, float] = field(default_factory=dict)
@@ -1134,6 +1436,7 @@ class SelectionIndex:
 # =============================================================================
 # Rate Limiter and Cache
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter for API requests."""
@@ -1198,38 +1501,46 @@ class ResponseCache:
 # Exception Classes
 # =============================================================================
 
+
 class T3Error(Exception):
     """Base exception for T3 client errors."""
+
     pass
 
 
 class T3ConnectionError(T3Error):
     """Connection error to T3 server."""
+
     pass
 
 
 class T3AuthenticationError(T3Error):
     """Authentication error with T3 server."""
+
     pass
 
 
 class T3NotFoundError(T3Error):
     """Resource not found error."""
+
     pass
 
 
 class T3ValidationError(T3Error):
     """Request validation error."""
+
     pass
 
 
 class T3RateLimitError(T3Error):
     """Rate limit exceeded error."""
+
     pass
 
 
 class T3ServerError(T3Error):
     """Server-side error."""
+
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -1238,6 +1549,7 @@ class T3ServerError(T3Error):
 # =============================================================================
 # T3 Client
 # =============================================================================
+
 
 class T3Client:
     """
@@ -1337,11 +1649,13 @@ class T3Client:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": "AgBioData-MCP-T3Client/1.0",
-        })
+        self.session.headers.update(
+            {
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "AgBioData-MCP-T3Client/1.0",
+            }
+        )
 
         # Add auth token if provided
         if self.config.auth_token:
@@ -1444,15 +1758,15 @@ class T3Client:
                 raise T3NotFoundError(f"Resource not found: {endpoint}")
             elif response.status_code == 429:
                 retry_after = response.headers.get("Retry-After", "60")
-                raise T3RateLimitError(
-                    f"Rate limit exceeded. Retry after {retry_after} seconds."
-                )
+                raise T3RateLimitError(f"Rate limit exceeded. Retry after {retry_after} seconds.")
             elif response.status_code == 400:
                 try:
                     error_data = response.json()
                     metadata = error_data.get("metadata", {})
                     status = metadata.get("status", [])
-                    error_msg = "; ".join([s.get("message", "") for s in status if s.get("messageType") == "ERROR"])
+                    error_msg = "; ".join(
+                        [s.get("message", "") for s in status if s.get("messageType") == "ERROR"]
+                    )
                     if not error_msg:
                         error_msg = str(response.text)
                 except Exception:
@@ -2979,7 +3293,9 @@ class T3Client:
                         try:
                             observations = self.get_observations(germplasmDbIds=[germ_id])
                             for obs in observations:
-                                trait_name = obs.observationVariableName or obs.observationVariableDbId
+                                trait_name = (
+                                    obs.observationVariableName or obs.observationVariableDbId
+                                )
                                 if trait_name not in profile.phenotypes:
                                     profile.phenotypes[trait_name] = []
                                 profile.phenotypes[trait_name].append(obs)
@@ -3138,11 +3454,19 @@ class T3Client:
 
         if include_header:
             headers = [
-                "germplasmDbId", "germplasmName", "accessionNumber",
-                "pedigree", "genus", "species", "subtaxa",
-                "commonCropName", "instituteCode", "instituteName",
-                "biologicalStatusOfAccessionCode", "countryOfOriginCode",
-                "synonyms"
+                "germplasmDbId",
+                "germplasmName",
+                "accessionNumber",
+                "pedigree",
+                "genus",
+                "species",
+                "subtaxa",
+                "commonCropName",
+                "instituteCode",
+                "instituteName",
+                "biologicalStatusOfAccessionCode",
+                "countryOfOriginCode",
+                "synonyms",
             ]
             lines.append("\t".join(headers))
 
@@ -3185,10 +3509,17 @@ class T3Client:
 
         if include_header:
             headers = [
-                "observationDbId", "germplasmDbId", "germplasmName",
-                "studyDbId", "observationUnitDbId", "observationUnitName",
-                "observationVariableDbId", "observationVariableName",
-                "value", "observationTimeStamp", "collector"
+                "observationDbId",
+                "germplasmDbId",
+                "germplasmName",
+                "studyDbId",
+                "observationUnitDbId",
+                "observationUnitName",
+                "observationVariableDbId",
+                "observationVariableName",
+                "value",
+                "observationTimeStamp",
+                "collector",
             ]
             lines.append("\t".join(headers))
 
@@ -3282,9 +3613,15 @@ class T3Client:
 
         if include_header:
             headers = [
-                "markerDbId", "markerName", "markerType",
-                "chromosome", "position_cM", "position_bp",
-                "referenceAllele", "alternateAlleles", "synonyms"
+                "markerDbId",
+                "markerName",
+                "markerType",
+                "chromosome",
+                "position_cM",
+                "position_bp",
+                "referenceAllele",
+                "alternateAlleles",
+                "synonyms",
             ]
             lines.append("\t".join(headers))
 
@@ -3323,10 +3660,17 @@ class T3Client:
 
         if include_header:
             headers = [
-                "germplasmDbId", "germplasmName", "pedigree",
-                "parent1DbId", "parent1Name", "parent1Type",
-                "parent2DbId", "parent2Name", "parent2Type",
-                "crossingYear", "familyCode"
+                "germplasmDbId",
+                "germplasmName",
+                "pedigree",
+                "parent1DbId",
+                "parent1Name",
+                "parent1Type",
+                "parent2DbId",
+                "parent2Name",
+                "parent2Type",
+                "crossingYear",
+                "familyCode",
             ]
             lines.append("\t".join(headers))
 
@@ -3402,7 +3746,10 @@ class T3Client:
                 alt = ",".join(v.alternateBases) if v.alternateBases else "."
 
             # Build genotype columns
-            sample_gts = {call.callSetName or call.callSetDbId: call.genotypeValue or "./." for call in var_calls}
+            sample_gts = {
+                call.callSetName or call.callSetDbId: call.genotypeValue or "./."
+                for call in var_calls
+            }
             gt_cols = [sample_gts.get(s, "./.") for s in sorted_samples]
 
             row = [chrom, pos, var_id, ref, alt, ".", "PASS", ".", "GT"] + gt_cols
@@ -3426,8 +3773,8 @@ class T3Client:
             JSON formatted string
         """
         if isinstance(data, list):
-            json_data = [item.to_dict() if hasattr(item, 'to_dict') else item for item in data]
-        elif hasattr(data, 'to_dict'):
+            json_data = [item.to_dict() if hasattr(item, "to_dict") else item for item in data]
+        elif hasattr(data, "to_dict"):
             json_data = data.to_dict()
         else:
             json_data = data
@@ -3473,11 +3820,15 @@ class T3Client:
 
                 parents = []
                 if pedigree.parent1DbId and pedigree.parent1DbId not in visited:
-                    parents.append((pedigree.parent1DbId, pedigree.parent1Name, pedigree.parent1Type))
+                    parents.append(
+                        (pedigree.parent1DbId, pedigree.parent1Name, pedigree.parent1Type)
+                    )
                     visited.add(pedigree.parent1DbId)
 
                 if pedigree.parent2DbId and pedigree.parent2DbId not in visited:
-                    parents.append((pedigree.parent2DbId, pedigree.parent2Name, pedigree.parent2Type))
+                    parents.append(
+                        (pedigree.parent2DbId, pedigree.parent2Name, pedigree.parent2Type)
+                    )
                     visited.add(pedigree.parent2DbId)
 
                 for parent_id, parent_name, parent_type in parents:
@@ -3570,13 +3921,13 @@ class T3Client:
 
                 # Variance and std dev
                 variance = sum((x - mean_val) ** 2 for x in values) / n if n > 1 else 0
-                std_dev = variance ** 0.5
+                std_dev = variance**0.5
 
                 # Median
                 if n % 2 == 0:
-                    median = (sorted_values[n//2 - 1] + sorted_values[n//2]) / 2
+                    median = (sorted_values[n // 2 - 1] + sorted_values[n // 2]) / 2
                 else:
-                    median = sorted_values[n//2]
+                    median = sorted_values[n // 2]
 
                 analysis.trait_statistics[trait_name] = {
                     "n": n,
@@ -3617,8 +3968,10 @@ class T3Client:
         germplasm_names: Dict[str, str] = {}
 
         for obs in observations:
-            if (obs.observationVariableName == trait_name or
-                obs.observationVariableDbId == trait_name):
+            if (
+                obs.observationVariableName == trait_name
+                or obs.observationVariableDbId == trait_name
+            ):
                 if obs.germplasmDbId and obs.value:
                     try:
                         val = float(obs.value)
@@ -3632,14 +3985,16 @@ class T3Client:
         rankings = []
         for germ_id, values in germplasm_values.items():
             mean_val = sum(values) / len(values)
-            rankings.append({
-                "germplasmDbId": germ_id,
-                "germplasmName": germplasm_names.get(germ_id, ""),
-                "mean_value": round(mean_val, 4),
-                "n_observations": len(values),
-                "min_value": round(min(values), 4),
-                "max_value": round(max(values), 4),
-            })
+            rankings.append(
+                {
+                    "germplasmDbId": germ_id,
+                    "germplasmName": germplasm_names.get(germ_id, ""),
+                    "mean_value": round(mean_val, 4),
+                    "n_observations": len(values),
+                    "min_value": round(min(values), 4),
+                    "max_value": round(max(values), 4),
+                }
+            )
 
         # Sort and return top N
         rankings.sort(key=lambda x: x["mean_value"], reverse=higher_is_better)
@@ -3835,10 +4190,7 @@ class T3Client:
 
         for gene_name, info in genes.items():
             if info.get("disease", "").lower() == disease.lower():
-                results.append({
-                    "gene": gene_name,
-                    **info
-                })
+                results.append({"gene": gene_name, **info})
 
         return results
 
@@ -3870,10 +4222,7 @@ class T3Client:
 
         for code, info in traits.items():
             if info.get("category") == category:
-                results.append({
-                    "code": code,
-                    **info
-                })
+                results.append({"code": code, **info})
 
         return results
 
@@ -4006,13 +4355,15 @@ class T3Client:
                     index_value += contribution
                     trait_contributions[trait_name] = round(contribution, 4)
 
-            rankings.append({
-                "germplasmDbId": germ_id,
-                "germplasmName": germplasm_names.get(germ_id, ""),
-                "index_value": round(index_value, 4),
-                "trait_contributions": trait_contributions,
-                "trait_means": {k: round(v, 4) for k, v in means.items()},
-            })
+            rankings.append(
+                {
+                    "germplasmDbId": germ_id,
+                    "germplasmName": germplasm_names.get(germ_id, ""),
+                    "index_value": round(index_value, 4),
+                    "trait_contributions": trait_contributions,
+                    "trait_means": {k: round(v, 4) for k, v in means.items()},
+                }
+            )
 
         # Sort by index value
         rankings.sort(key=lambda x: x["index_value"], reverse=True)
@@ -4070,6 +4421,7 @@ class T3Client:
 # =============================================================================
 # Convenience Functions
 # =============================================================================
+
 
 def get_wheat_client(**kwargs) -> T3Client:
     """Get a pre-configured T3 client for wheat."""

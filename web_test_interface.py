@@ -9,16 +9,16 @@ Run with: python3 web_test_interface.py
 Then open: http://localhost:5000
 """
 
-import sys
 import os
+import sys
 
 # Add source paths
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src', 'adapters'))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src', 'core'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src", "adapters"))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src", "core"))
 
+import uvicorn
 from fastapi import FastAPI, Query
 from fastapi.responses import HTMLResponse, JSONResponse
-import uvicorn
 
 # Import the MCP server - all queries go through this
 from mcp_server import AgBioDataMCP
@@ -736,7 +736,7 @@ async def call_mcp_tool(tool_name: str, args: dict = {}):
         return JSONResponse({"error": str(e)}, status_code=500)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     print("\n" + "=" * 60)
     print("  AgBioData MCP Server - Web Demo")
     print("=" * 60)
@@ -744,4 +744,4 @@ if __name__ == '__main__':
     print("Open http://localhost:5000 in your browser")
     print("\nPress Ctrl+C to stop\n")
 
-    uvicorn.run(app, host='0.0.0.0', port=5000)
+    uvicorn.run(app, host="0.0.0.0", port=5000)

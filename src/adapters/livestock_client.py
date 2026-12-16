@@ -47,17 +47,18 @@ Example usage:
     results = client.search_gene("BRCA1", species="pig")
 """
 
+import hashlib
 import json
 import logging
-import time
-import hashlib
 import re
+import time
 from collections import defaultdict
-from typing import List, Dict, Optional, Any, Tuple, Union, Set
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
+
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -69,8 +70,10 @@ logger = logging.getLogger(__name__)
 # Species and Server Configuration
 # =============================================================================
 
+
 class LivestockSpecies(Enum):
     """Supported livestock species."""
+
     CATTLE = "cattle"
     PIG = "pig"
     CHICKEN = "chicken"
@@ -81,6 +84,7 @@ class LivestockSpecies(Enum):
 
 class DataSource(Enum):
     """Available data sources for livestock genomics."""
+
     ENSEMBL = "ensembl"
     BOVINEGDB = "bovinegdb"
 
@@ -140,65 +144,83 @@ SPECIES_TAXON_IDS = {
 LIVESTOCK_TRAITS = {
     "cattle": {
         "milk_production": [
-            "milk yield", "milk fat", "milk protein", "somatic cell count",
-            "lactation", "mastitis resistance", "udder"
+            "milk yield",
+            "milk fat",
+            "milk protein",
+            "somatic cell count",
+            "lactation",
+            "mastitis resistance",
+            "udder",
         ],
         "meat_quality": [
-            "carcass weight", "marbling", "tenderness", "ribeye area",
-            "backfat", "intramuscular fat", "meat color"
+            "carcass weight",
+            "marbling",
+            "tenderness",
+            "ribeye area",
+            "backfat",
+            "intramuscular fat",
+            "meat color",
         ],
         "growth": [
-            "birth weight", "weaning weight", "yearling weight",
-            "average daily gain", "feed efficiency", "feed conversion"
+            "birth weight",
+            "weaning weight",
+            "yearling weight",
+            "average daily gain",
+            "feed efficiency",
+            "feed conversion",
         ],
         "reproduction": [
-            "fertility", "calving", "conception rate", "scrotal circumference",
-            "age at puberty", "gestation length", "twinning"
+            "fertility",
+            "calving",
+            "conception rate",
+            "scrotal circumference",
+            "age at puberty",
+            "gestation length",
+            "twinning",
         ],
         "health": [
-            "disease resistance", "immune response", "parasite resistance",
-            "bovine respiratory disease", "mastitis", "foot rot", "bloat"
+            "disease resistance",
+            "immune response",
+            "parasite resistance",
+            "bovine respiratory disease",
+            "mastitis",
+            "foot rot",
+            "bloat",
         ],
     },
     "pig": {
         "growth": [
-            "daily gain", "feed efficiency", "backfat thickness",
-            "loin depth", "lean meat percentage"
+            "daily gain",
+            "feed efficiency",
+            "backfat thickness",
+            "loin depth",
+            "lean meat percentage",
         ],
         "reproduction": [
-            "litter size", "piglets born alive", "weaning rate",
-            "age at first service", "farrowing interval"
+            "litter size",
+            "piglets born alive",
+            "weaning rate",
+            "age at first service",
+            "farrowing interval",
         ],
-        "meat_quality": [
-            "pH", "drip loss", "color", "marbling",
-            "tenderness", "intramuscular fat"
-        ],
-        "health": [
-            "PRRS resistance", "disease resistance", "immune response"
-        ],
+        "meat_quality": ["pH", "drip loss", "color", "marbling", "tenderness", "intramuscular fat"],
+        "health": ["PRRS resistance", "disease resistance", "immune response"],
     },
     "chicken": {
         "egg_production": [
-            "egg number", "egg weight", "shell quality",
-            "yolk color", "age at first egg"
+            "egg number",
+            "egg weight",
+            "shell quality",
+            "yolk color",
+            "age at first egg",
         ],
-        "growth": [
-            "body weight", "feed conversion", "breast meat yield"
-        ],
-        "health": [
-            "disease resistance", "Marek's disease", "avian influenza"
-        ],
+        "growth": ["body weight", "feed conversion", "breast meat yield"],
+        "health": ["disease resistance", "Marek's disease", "avian influenza"],
     },
     "sheep": {
-        "wool": [
-            "fleece weight", "fiber diameter", "staple length", "wool quality"
-        ],
-        "meat_quality": [
-            "carcass weight", "fat depth", "muscle depth", "meat yield"
-        ],
-        "reproduction": [
-            "lambing rate", "litter size", "lamb survival"
-        ],
+        "wool": ["fleece weight", "fiber diameter", "staple length", "wool quality"],
+        "meat_quality": ["carcass weight", "fat depth", "muscle depth", "meat yield"],
+        "reproduction": ["lambing rate", "litter size", "lamb survival"],
     },
 }
 
@@ -277,27 +299,46 @@ LIVESTOCK_QTL_DATABASES = {
 # Breed databases by species
 MAJOR_BREEDS = {
     "cattle": [
-        "Holstein", "Angus", "Hereford", "Charolais", "Limousin",
-        "Simmental", "Jersey", "Brown Swiss", "Brahman", "Wagyu"
+        "Holstein",
+        "Angus",
+        "Hereford",
+        "Charolais",
+        "Limousin",
+        "Simmental",
+        "Jersey",
+        "Brown Swiss",
+        "Brahman",
+        "Wagyu",
     ],
     "pig": [
-        "Yorkshire", "Landrace", "Duroc", "Hampshire", "Berkshire",
-        "Pietrain", "Large White", "Meishan"
+        "Yorkshire",
+        "Landrace",
+        "Duroc",
+        "Hampshire",
+        "Berkshire",
+        "Pietrain",
+        "Large White",
+        "Meishan",
     ],
     "chicken": [
-        "White Leghorn", "Rhode Island Red", "Plymouth Rock",
-        "Cornish", "New Hampshire", "Broiler", "Layer"
+        "White Leghorn",
+        "Rhode Island Red",
+        "Plymouth Rock",
+        "Cornish",
+        "New Hampshire",
+        "Broiler",
+        "Layer",
     ],
-    "sheep": [
-        "Merino", "Suffolk", "Dorper", "Romney", "Texel",
-        "Rambouillet", "Hampshire"
-    ],
-    "goat": [
-        "Boer", "Nubian", "Alpine", "Saanen", "LaMancha", "Angora"
-    ],
+    "sheep": ["Merino", "Suffolk", "Dorper", "Romney", "Texel", "Rambouillet", "Hampshire"],
+    "goat": ["Boer", "Nubian", "Alpine", "Saanen", "LaMancha", "Angora"],
     "horse": [
-        "Thoroughbred", "Quarter Horse", "Arabian", "Warmblood",
-        "Draft", "Morgan", "Appaloosa"
+        "Thoroughbred",
+        "Quarter Horse",
+        "Arabian",
+        "Warmblood",
+        "Draft",
+        "Morgan",
+        "Appaloosa",
     ],
 }
 
@@ -305,6 +346,7 @@ MAJOR_BREEDS = {
 @dataclass
 class LivestockConfig:
     """Configuration for the livestock client."""
+
     # Ensembl configuration
     ensembl_base_url: str = "https://rest.ensembl.org"
     ensembl_rate_limit: float = 15.0  # requests per second
@@ -325,9 +367,11 @@ class LivestockConfig:
 # Data Classes
 # =============================================================================
 
+
 @dataclass
 class GeneInfo:
     """Gene information from livestock databases."""
+
     id: str
     display_name: Optional[str] = None
     description: Optional[str] = None
@@ -375,6 +419,7 @@ class GeneInfo:
 @dataclass
 class GOAnnotation:
     """Gene Ontology annotation."""
+
     go_id: str
     term_name: str
     namespace: Optional[str] = None  # biological_process, molecular_function, cellular_component
@@ -396,6 +441,7 @@ class GOAnnotation:
 @dataclass
 class Variant:
     """Variant/SNP information."""
+
     id: str
     species: Optional[str] = None
     chromosome: Optional[str] = None
@@ -446,6 +492,7 @@ class Variant:
 @dataclass
 class CrossReference:
     """External cross-reference."""
+
     primary_id: str
     display_id: str
     dbname: str
@@ -469,6 +516,7 @@ class CrossReference:
 @dataclass
 class HomologyResult:
     """Homology/orthology result between livestock species."""
+
     id: str
     type: str  # ortholog_one2one, ortholog_one2many, paralog
     source_id: Optional[str] = None
@@ -502,6 +550,7 @@ class BatchResult:
 
     Used for batch queries to track successes and failures.
     """
+
     successful: List[Any] = field(default_factory=list)
     failed: List[Dict[str, Any]] = field(default_factory=list)
     total_requested: int = 0
@@ -523,8 +572,7 @@ class BatchResult:
     def to_dict(self) -> Dict[str, Any]:
         return {
             "successful": [
-                item.to_dict() if hasattr(item, 'to_dict') else item
-                for item in self.successful
+                item.to_dict() if hasattr(item, "to_dict") else item for item in self.successful
             ],
             "failed": self.failed,
             "total_requested": self.total_requested,
@@ -537,6 +585,7 @@ class BatchResult:
 @dataclass
 class TraitInfo:
     """Trait information from QTL databases."""
+
     trait_id: str
     trait_name: str
     species: str
@@ -564,6 +613,7 @@ class TraitInfo:
 @dataclass
 class QTLInfo:
     """QTL information for livestock."""
+
     qtl_id: str
     name: str
     species: str
@@ -603,6 +653,7 @@ class QTLInfo:
 @dataclass
 class BreedInfo:
     """Breed information for livestock."""
+
     breed_name: str
     species: str
     breed_type: Optional[str] = None  # dairy, beef, dual-purpose, etc.
@@ -628,6 +679,7 @@ class BreedInfo:
 @dataclass
 class ProductionProfile:
     """Production profile for a gene or gene set."""
+
     gene_id: str
     species: str
     trait_associations: Dict[str, List[str]] = field(default_factory=dict)
@@ -651,6 +703,7 @@ class ProductionProfile:
 @dataclass
 class VariantAnnotation:
     """Detailed variant annotation with functional predictions."""
+
     variant_id: str
     species: str
     chromosome: Optional[str] = None
@@ -694,6 +747,7 @@ class VariantAnnotation:
 @dataclass
 class SpeciesComparison:
     """Comparison results between two livestock species."""
+
     source_species: str
     target_species: str
     gene_id: Optional[str] = None
@@ -717,6 +771,7 @@ class SpeciesComparison:
 @dataclass
 class GeneSetAnalysis:
     """Analysis results for a set of genes."""
+
     gene_ids: List[str]
     species: str
     total_genes: int = 0
@@ -742,6 +797,7 @@ class GeneSetAnalysis:
 @dataclass
 class ExternalReference:
     """External database reference."""
+
     database: str
     identifier: str
     url: Optional[str] = None
@@ -759,6 +815,7 @@ class ExternalReference:
 # =============================================================================
 # Rate Limiter and Cache
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter for API requests."""
@@ -823,18 +880,22 @@ class ResponseCache:
 # Exception Classes
 # =============================================================================
 
+
 class LivestockError(Exception):
     """Base exception for livestock client errors."""
+
     pass
 
 
 class LivestockConnectionError(LivestockError):
     """Connection error to livestock database server."""
+
     pass
 
 
 class LivestockAPIError(LivestockError):
     """API error from livestock database server."""
+
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -842,22 +903,26 @@ class LivestockAPIError(LivestockError):
 
 class LivestockNotFoundError(LivestockError):
     """Resource not found error."""
+
     pass
 
 
 class LivestockRateLimitError(LivestockError):
     """Rate limit exceeded error."""
+
     pass
 
 
 class LivestockSpeciesError(LivestockError):
     """Invalid or unsupported species error."""
+
     pass
 
 
 # =============================================================================
 # Livestock Client
 # =============================================================================
+
 
 class LivestockClient:
     """
@@ -920,11 +985,13 @@ class LivestockClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": "AgBioData-MCP-LivestockClient/1.0",
-        })
+        self.session.headers.update(
+            {
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "AgBioData-MCP-LivestockClient/1.0",
+            }
+        )
 
         # Rate limiters for each data source
         self.ensembl_rate_limiter = RateLimiter(self.config.ensembl_rate_limit)
@@ -1058,8 +1125,7 @@ class LivestockClient:
         except requests.exceptions.HTTPError as e:
             logger.error(f"HTTP error for {url}: {e}")
             raise LivestockAPIError(
-                f"HTTP error: {e}",
-                status_code=e.response.status_code if e.response else None
+                f"HTTP error: {e}", status_code=e.response.status_code if e.response else None
             )
         except json.JSONDecodeError as e:
             logger.error(f"JSON decode error for {url}: {e}")
@@ -1141,8 +1207,7 @@ class LivestockClient:
         except requests.exceptions.HTTPError as e:
             logger.error(f"HTTP error for BovineGDB {url}: {e}")
             raise LivestockAPIError(
-                f"HTTP error: {e}",
-                status_code=e.response.status_code if e.response else None
+                f"HTTP error: {e}", status_code=e.response.status_code if e.response else None
             )
 
     # =========================================================================
@@ -1182,10 +1247,7 @@ class LivestockClient:
             species_info[species.value] = {
                 "ensembl_name": SPECIES_TO_ENSEMBL[species],
                 "taxon_id": SPECIES_TAXON_IDS[species],
-                "aliases": [
-                    alias for alias, sp in SPECIES_ALIASES.items()
-                    if sp == species
-                ],
+                "aliases": [alias for alias, sp in SPECIES_ALIASES.items() if sp == species],
             }
         return species_info
 
@@ -1206,8 +1268,7 @@ class LivestockClient:
         ensembl_name = self._get_ensembl_species(species_enum)
 
         result = self._make_ensembl_request(
-            "info/species",
-            params={"division": "EnsemblVertebrates"}
+            "info/species", params={"division": "EnsemblVertebrates"}
         )
 
         for sp in result.get("species", []):
@@ -1295,30 +1356,29 @@ class LivestockClient:
         # Try Ensembl symbol lookup
         try:
             result = self._make_ensembl_request(
-                f"lookup/symbol/{ensembl_name}/{query}",
-                params={"expand": 0}
+                f"lookup/symbol/{ensembl_name}/{query}", params={"expand": 0}
             )
-            results.append(GeneInfo(
-                id=result.get("id"),
-                display_name=result.get("display_name"),
-                description=result.get("description"),
-                species=result.get("species"),
-                biotype=result.get("biotype"),
-                source="ensembl",
-                chromosome=result.get("seq_region_name"),
-                start=result.get("start"),
-                end=result.get("end"),
-                strand=result.get("strand"),
-                assembly_name=result.get("assembly_name"),
-            ))
+            results.append(
+                GeneInfo(
+                    id=result.get("id"),
+                    display_name=result.get("display_name"),
+                    description=result.get("description"),
+                    species=result.get("species"),
+                    biotype=result.get("biotype"),
+                    source="ensembl",
+                    chromosome=result.get("seq_region_name"),
+                    start=result.get("start"),
+                    end=result.get("end"),
+                    strand=result.get("strand"),
+                    assembly_name=result.get("assembly_name"),
+                )
+            )
         except LivestockNotFoundError:
             pass
 
         # Try xrefs/name endpoint for more results
         try:
-            xref_results = self._make_ensembl_request(
-                f"xrefs/name/{ensembl_name}/{query}"
-            )
+            xref_results = self._make_ensembl_request(f"xrefs/name/{ensembl_name}/{query}")
             seen_ids = {g.id for g in results}
             for item in xref_results:
                 ensembl_id = item.get("id")
@@ -1358,8 +1418,7 @@ class LivestockClient:
         for endpoint in ["content/gene", "content/mRNA"]:
             try:
                 response = self._make_bovinegdb_request(
-                    endpoint,
-                    params={"name": query, "limit": 10}
+                    endpoint, params={"name": query, "limit": 10}
                 )
 
                 members = []
@@ -1370,18 +1429,20 @@ class LivestockClient:
 
                 for item in members:
                     if isinstance(item, dict):
-                        results.append(GeneInfo(
-                            id=str(item.get("uniquename", item.get("id", ""))),
-                            display_name=item.get("name", item.get("label")),
-                            description=item.get("description"),
-                            species="bos_taurus",
-                            biotype=item.get("type", "gene"),
-                            source="bovinegdb",
-                            chromosome=item.get("srcfeature", item.get("chromosome")),
-                            start=item.get("fmin", item.get("start")),
-                            end=item.get("fmax", item.get("end")),
-                            strand=item.get("strand"),
-                        ))
+                        results.append(
+                            GeneInfo(
+                                id=str(item.get("uniquename", item.get("id", ""))),
+                                display_name=item.get("name", item.get("label")),
+                                description=item.get("description"),
+                                species="bos_taurus",
+                                biotype=item.get("type", "gene"),
+                                source="bovinegdb",
+                                chromosome=item.get("srcfeature", item.get("chromosome")),
+                                start=item.get("fmin", item.get("start")),
+                                end=item.get("fmax", item.get("end")),
+                                strand=item.get("strand"),
+                            )
+                        )
             except LivestockNotFoundError:
                 continue
 
@@ -1454,8 +1515,7 @@ class LivestockClient:
             List of GOAnnotation objects
         """
         xrefs = self._make_ensembl_request(
-            f"xrefs/id/{gene_id}",
-            params={"external_db": "GO", "all_levels": 1}
+            f"xrefs/id/{gene_id}", params={"external_db": "GO", "all_levels": 1}
         )
 
         go_annotations = []
@@ -1472,14 +1532,16 @@ class LivestockClient:
                     elif "cellular_component" in info_text.lower():
                         namespace = "cellular_component"
 
-                go_annotations.append(GOAnnotation(
-                    go_id=xref.get("primary_id", ""),
-                    term_name=xref.get("description", xref.get("display_id", "")),
-                    namespace=namespace,
-                    evidence_code=xref.get("info_type"),
-                    gene_id=gene_id,
-                    source="ensembl",
-                ))
+                go_annotations.append(
+                    GOAnnotation(
+                        go_id=xref.get("primary_id", ""),
+                        term_name=xref.get("description", xref.get("display_id", "")),
+                        namespace=namespace,
+                        evidence_code=xref.get("info_type"),
+                        gene_id=gene_id,
+                        source="ensembl",
+                    )
+                )
 
         return go_annotations
 
@@ -1506,15 +1568,17 @@ class LivestockClient:
 
         xrefs = []
         for item in result:
-            xrefs.append(CrossReference(
-                primary_id=item.get("primary_id", ""),
-                display_id=item.get("display_id", ""),
-                dbname=item.get("dbname", ""),
-                db_display_name=item.get("db_display_name"),
-                description=item.get("description"),
-                info_type=item.get("info_type"),
-                synonyms=item.get("synonyms", []),
-            ))
+            xrefs.append(
+                CrossReference(
+                    primary_id=item.get("primary_id", ""),
+                    display_id=item.get("display_id", ""),
+                    dbname=item.get("dbname", ""),
+                    db_display_name=item.get("db_display_name"),
+                    description=item.get("description"),
+                    info_type=item.get("info_type"),
+                    synonyms=item.get("synonyms", []),
+                )
+            )
 
         return xrefs
 
@@ -1543,9 +1607,7 @@ class LivestockClient:
         species_enum = self._normalize_species(species)
         ensembl_name = self._get_ensembl_species(species_enum)
 
-        result = self._make_ensembl_request(
-            f"variation/{ensembl_name}/{variant_id}"
-        )
+        result = self._make_ensembl_request(f"variation/{ensembl_name}/{variant_id}")
 
         # Get mapping information
         mappings = result.get("mappings", [])
@@ -1595,8 +1657,7 @@ class LivestockClient:
         max_region_size = 5000000  # 5 Mb
         if end - start > max_region_size:
             logger.warning(
-                f"Region size exceeds {max_region_size}bp. "
-                f"Results may be incomplete."
+                f"Region size exceeds {max_region_size}bp. " f"Results may be incomplete."
             )
             end = start + max_region_size
 
@@ -1606,23 +1667,24 @@ class LivestockClient:
             params["consequence_type"] = consequence_type
 
         result = self._make_ensembl_request(
-            f"overlap/region/{ensembl_name}/{region}",
-            params={"feature": "variation", **params}
+            f"overlap/region/{ensembl_name}/{region}", params={"feature": "variation", **params}
         )
 
         variants = []
         for item in result:
-            variants.append(Variant(
-                id=item.get("id", ""),
-                species=ensembl_name,
-                chromosome=item.get("seq_region_name"),
-                start=item.get("start"),
-                end=item.get("end"),
-                strand=item.get("strand"),
-                alleles=item.get("alleles"),
-                consequence_type=item.get("consequence_type"),
-                source="ensembl",
-            ))
+            variants.append(
+                Variant(
+                    id=item.get("id", ""),
+                    species=ensembl_name,
+                    chromosome=item.get("seq_region_name"),
+                    start=item.get("start"),
+                    end=item.get("end"),
+                    strand=item.get("strand"),
+                    alleles=item.get("alleles"),
+                    consequence_type=item.get("consequence_type"),
+                    source="ensembl",
+                )
+            )
 
         return variants
 
@@ -1651,28 +1713,28 @@ class LivestockClient:
         # Use VEP (Variant Effect Predictor) endpoint
         region = f"{chromosome}:{position}:{position}/{alleles}"
 
-        result = self._make_ensembl_request(
-            f"vep/{ensembl_name}/region/{region}"
-        )
+        result = self._make_ensembl_request(f"vep/{ensembl_name}/region/{region}")
 
         consequences = []
         for item in result:
             for tc in item.get("transcript_consequences", []):
-                consequences.append({
-                    "gene_id": tc.get("gene_id"),
-                    "gene_symbol": tc.get("gene_symbol"),
-                    "transcript_id": tc.get("transcript_id"),
-                    "consequence_terms": tc.get("consequence_terms", []),
-                    "impact": tc.get("impact"),
-                    "biotype": tc.get("biotype"),
-                    "amino_acids": tc.get("amino_acids"),
-                    "codons": tc.get("codons"),
-                    "protein_position": tc.get("protein_start"),
-                    "sift_prediction": tc.get("sift_prediction"),
-                    "sift_score": tc.get("sift_score"),
-                    "polyphen_prediction": tc.get("polyphen_prediction"),
-                    "polyphen_score": tc.get("polyphen_score"),
-                })
+                consequences.append(
+                    {
+                        "gene_id": tc.get("gene_id"),
+                        "gene_symbol": tc.get("gene_symbol"),
+                        "transcript_id": tc.get("transcript_id"),
+                        "consequence_terms": tc.get("consequence_terms", []),
+                        "impact": tc.get("impact"),
+                        "biotype": tc.get("biotype"),
+                        "amino_acids": tc.get("amino_acids"),
+                        "codons": tc.get("codons"),
+                        "protein_position": tc.get("protein_start"),
+                        "sift_prediction": tc.get("sift_prediction"),
+                        "sift_score": tc.get("sift_score"),
+                        "polyphen_prediction": tc.get("polyphen_prediction"),
+                        "polyphen_score": tc.get("polyphen_score"),
+                    }
+                )
 
         return consequences
 
@@ -1709,8 +1771,7 @@ class LivestockClient:
             params["type"] = homology_type
 
         result = self._make_ensembl_request(
-            f"homology/id/{source_species}/{gene_id}",
-            params=params
+            f"homology/id/{source_species}/{gene_id}", params=params
         )
 
         homologies = []
@@ -1720,18 +1781,20 @@ class LivestockClient:
                 source = hom.get("source", {})
                 target = hom.get("target", {})
 
-                homologies.append(HomologyResult(
-                    id=hom.get("id", ""),
-                    type=hom.get("type", ""),
-                    source_id=source.get("id"),
-                    source_species=source.get("species"),
-                    target_id=target.get("id"),
-                    target_species=target.get("species"),
-                    target_description=target.get("description"),
-                    perc_id=target.get("perc_id"),
-                    perc_pos=target.get("perc_pos"),
-                    dn_ds=hom.get("dn_ds"),
-                ))
+                homologies.append(
+                    HomologyResult(
+                        id=hom.get("id", ""),
+                        type=hom.get("type", ""),
+                        source_id=source.get("id"),
+                        source_species=source.get("species"),
+                        target_id=target.get("id"),
+                        target_species=target.get("species"),
+                        target_description=target.get("description"),
+                        perc_id=target.get("perc_id"),
+                        perc_pos=target.get("perc_pos"),
+                        dn_ds=hom.get("dn_ds"),
+                    )
+                )
 
         return homologies
 
@@ -1838,10 +1901,7 @@ class LivestockClient:
         Returns:
             Dict with transcript details
         """
-        result = self._make_ensembl_request(
-            f"lookup/id/{transcript_id}",
-            params={"expand": 1}
-        )
+        result = self._make_ensembl_request(f"lookup/id/{transcript_id}", params={"expand": 1})
         return result
 
     def get_protein_domains(
@@ -1866,19 +1926,21 @@ class LivestockClient:
                 try:
                     result = self._make_ensembl_request(
                         f"overlap/translation/{transcript_id}",
-                        params={"feature": "protein_feature"}
+                        params={"feature": "protein_feature"},
                     )
                     for domain in result:
-                        domains.append({
-                            "transcript_id": transcript_id,
-                            "description": domain.get("description"),
-                            "start": domain.get("start"),
-                            "end": domain.get("end"),
-                            "id": domain.get("id"),
-                            "type": domain.get("type"),
-                            "interpro_id": domain.get("interpro", {}).get("id"),
-                            "interpro_desc": domain.get("interpro", {}).get("description"),
-                        })
+                        domains.append(
+                            {
+                                "transcript_id": transcript_id,
+                                "description": domain.get("description"),
+                                "start": domain.get("start"),
+                                "end": domain.get("end"),
+                                "id": domain.get("id"),
+                                "type": domain.get("type"),
+                                "interpro_id": domain.get("interpro", {}).get("id"),
+                                "interpro_desc": domain.get("interpro", {}).get("description"),
+                            }
+                        )
                 except LivestockError:
                     continue
 
@@ -1932,21 +1994,22 @@ class LivestockClient:
         region = f"{chromosome}:{start}-{end}"
 
         result = self._make_ensembl_request(
-            f"overlap/region/{ensembl_name}/{region}",
-            params={"feature": "regulatory"}
+            f"overlap/region/{ensembl_name}/{region}", params={"feature": "regulatory"}
         )
 
         features = []
         for item in result:
-            features.append({
-                "id": item.get("id"),
-                "type": item.get("feature_type"),
-                "chromosome": item.get("seq_region_name"),
-                "start": item.get("start"),
-                "end": item.get("end"),
-                "cell_type": item.get("cell_type"),
-                "activity": item.get("activity"),
-            })
+            features.append(
+                {
+                    "id": item.get("id"),
+                    "type": item.get("feature_type"),
+                    "chromosome": item.get("seq_region_name"),
+                    "start": item.get("start"),
+                    "end": item.get("end"),
+                    "cell_type": item.get("cell_type"),
+                    "activity": item.get("activity"),
+                }
+            )
 
         return features
 
@@ -2011,8 +2074,7 @@ class LivestockClient:
 
             # Try to get expression from Expression Atlas if available
             result = self._make_ensembl_request(
-                f"expression/atlas/id/{gene_id}",
-                params={"species": species}
+                f"expression/atlas/id/{gene_id}", params={"species": species}
             )
 
             return {
@@ -2044,8 +2106,7 @@ class LivestockClient:
         """
         try:
             result = self._make_ensembl_request(
-                f"genetree/member/id/{gene_id}",
-                params={"compara": "vertebrates"}
+                f"genetree/member/id/{gene_id}", params={"compara": "vertebrates"}
             )
             return result
         except LivestockError as e:
@@ -2082,11 +2143,13 @@ class LivestockClient:
                         ensembl_name = self._get_ensembl_species(species_enum)
                         if species.lower().replace(" ", "_") != ensembl_name:
                             return
-                    members.append({
-                        "gene_id": node.get("id"),
-                        "species": species,
-                        "protein_id": node.get("protein_id"),
-                    })
+                    members.append(
+                        {
+                            "gene_id": node.get("id"),
+                            "species": species,
+                            "protein_id": node.get("protein_id"),
+                        }
+                    )
                 for value in node.values():
                     extract_members(value)
             elif isinstance(node, list):
@@ -2139,8 +2202,7 @@ class LivestockClient:
 
         try:
             result = self._make_ensembl_request(
-                f"alignment/region/{ensembl_name}/{region}",
-                params=params
+                f"alignment/region/{ensembl_name}/{region}", params=params
             )
             return result
         except LivestockError as e:
@@ -2223,8 +2285,7 @@ class LivestockClient:
 
         try:
             result = self._make_ensembl_request(
-                f"ontology/id/{ontology_id}",
-                params={"relation": "isa", "species": ensembl_name}
+                f"ontology/id/{ontology_id}", params={"relation": "isa", "species": ensembl_name}
             )
 
             genes = []
@@ -2265,20 +2326,20 @@ class LivestockClient:
         species = gene.species or "bos_taurus"
 
         try:
-            result = self._make_ensembl_request(
-                f"phenotype/gene/{species}/{gene_id}"
-            )
+            result = self._make_ensembl_request(f"phenotype/gene/{species}/{gene_id}")
 
             phenotypes = []
             for item in result:
-                phenotypes.append({
-                    "description": item.get("description"),
-                    "source": item.get("source"),
-                    "risk_allele": item.get("risk_allele"),
-                    "p_value": item.get("p_value"),
-                    "genes": item.get("genes", []),
-                    "variants": item.get("variants", []),
-                })
+                phenotypes.append(
+                    {
+                        "description": item.get("description"),
+                        "source": item.get("source"),
+                        "risk_allele": item.get("risk_allele"),
+                        "p_value": item.get("p_value"),
+                        "genes": item.get("genes", []),
+                        "variants": item.get("variants", []),
+                    }
+                )
 
             return phenotypes
 
@@ -2304,19 +2365,19 @@ class LivestockClient:
         ensembl_name = self._get_ensembl_species(species_enum)
 
         try:
-            result = self._make_ensembl_request(
-                f"phenotype/variant/{ensembl_name}/{variant_id}"
-            )
+            result = self._make_ensembl_request(f"phenotype/variant/{ensembl_name}/{variant_id}")
 
             phenotypes = []
             for item in result:
-                phenotypes.append({
-                    "description": item.get("description"),
-                    "source": item.get("source"),
-                    "risk_allele": item.get("risk_allele"),
-                    "p_value": item.get("p_value"),
-                    "ontology_accessions": item.get("ontology_accessions", []),
-                })
+                phenotypes.append(
+                    {
+                        "description": item.get("description"),
+                        "source": item.get("source"),
+                        "risk_allele": item.get("risk_allele"),
+                        "p_value": item.get("p_value"),
+                        "ontology_accessions": item.get("ontology_accessions", []),
+                    }
+                )
 
             return phenotypes
 
@@ -2384,8 +2445,7 @@ class LivestockClient:
         # Get genes
         try:
             genes_result = self._make_ensembl_request(
-                f"overlap/region/{ensembl_name}/{region}",
-                params={"feature": "gene"}
+                f"overlap/region/{ensembl_name}/{region}", params={"feature": "gene"}
             )
             summary["genes"] = [
                 {"id": g.get("id"), "name": g.get("external_name"), "biotype": g.get("biotype")}
@@ -2398,8 +2458,7 @@ class LivestockClient:
         # Get variants
         try:
             variants_result = self._make_ensembl_request(
-                f"overlap/region/{ensembl_name}/{region}",
-                params={"feature": "variation"}
+                f"overlap/region/{ensembl_name}/{region}", params={"feature": "variation"}
             )
             summary["variants"] = variants_result[:100]  # Limit for summary
             summary["variant_count"] = len(variants_result)
@@ -2409,8 +2468,7 @@ class LivestockClient:
         # Get regulatory features
         try:
             reg_result = self._make_ensembl_request(
-                f"overlap/region/{ensembl_name}/{region}",
-                params={"feature": "regulatory"}
+                f"overlap/region/{ensembl_name}/{region}", params={"feature": "regulatory"}
             )
             summary["regulatory_features"] = reg_result
             summary["regulatory_count"] = len(reg_result)
@@ -2460,24 +2518,28 @@ class LivestockClient:
 
         # Use batch lookup for efficiency (max 1000)
         for i in range(0, len(gene_ids), 1000):
-            batch = gene_ids[i:i + 1000]
+            batch = gene_ids[i : i + 1000]
             try:
                 genes_dict = self.lookup_genes_batch(batch, species)
                 for gene_id, gene_info in genes_dict.items():
                     if gene_info:
                         result.successful.append(gene_info)
                     else:
-                        result.failed.append({
-                            "gene_id": gene_id,
-                            "error": "Not found",
-                        })
+                        result.failed.append(
+                            {
+                                "gene_id": gene_id,
+                                "error": "Not found",
+                            }
+                        )
             except LivestockError as e:
                 if continue_on_error:
                     for gene_id in batch:
-                        result.failed.append({
-                            "gene_id": gene_id,
-                            "error": str(e),
-                        })
+                        result.failed.append(
+                            {
+                                "gene_id": gene_id,
+                                "error": str(e),
+                            }
+                        )
                 else:
                     raise
 
@@ -2654,8 +2716,16 @@ class LivestockClient:
 
         if include_header:
             headers = [
-                "gene_id", "display_name", "description", "species", "biotype",
-                "chromosome", "start", "end", "strand", "source"
+                "gene_id",
+                "display_name",
+                "description",
+                "species",
+                "biotype",
+                "chromosome",
+                "start",
+                "end",
+                "strand",
+                "source",
             ]
             lines.append("\t".join(headers))
 
@@ -2721,8 +2791,16 @@ class LivestockClient:
 
         if include_header:
             headers = [
-                "variant_id", "species", "chromosome", "start", "end",
-                "alleles", "maf", "consequence_type", "gene_id", "gene_name"
+                "variant_id",
+                "species",
+                "chromosome",
+                "start",
+                "end",
+                "alleles",
+                "maf",
+                "consequence_type",
+                "gene_id",
+                "gene_name",
             ]
             lines.append("\t".join(headers))
 
@@ -2768,7 +2846,7 @@ class LivestockClient:
                     lines.append(f">{gene_id} {desc}")
                     # Wrap sequence at 60 characters
                     for i in range(0, len(sequence), 60):
-                        lines.append(sequence[i:i+60])
+                        lines.append(sequence[i : i + 60])
             except LivestockError:
                 continue
 
@@ -2792,10 +2870,7 @@ class LivestockClient:
         lines = []
 
         if include_header:
-            headers = [
-                "gene_id", "go_id", "term_name", "namespace",
-                "evidence_code", "source"
-            ]
+            headers = ["gene_id", "go_id", "term_name", "namespace", "evidence_code", "source"]
             lines.append("\t".join(headers))
 
         for ann in annotations:
@@ -2920,9 +2995,7 @@ class LivestockClient:
             # Check milk production genes
             if gene_symbol in CATTLE_MILK_GENES:
                 profile.is_candidate_gene = True
-                profile.trait_associations["milk_production"] = [
-                    CATTLE_MILK_GENES[gene_symbol]
-                ]
+                profile.trait_associations["milk_production"] = [CATTLE_MILK_GENES[gene_symbol]]
 
             # Check meat quality genes
             for sp, genes in MEAT_QUALITY_GENES.items():
@@ -3130,12 +3203,14 @@ class LivestockClient:
         references = []
 
         # Ensembl
-        references.append(ExternalReference(
-            database="Ensembl",
-            identifier=gene_id,
-            url=f"https://www.ensembl.org/id/{gene_id}",
-            description="Ensembl Gene Browser",
-        ))
+        references.append(
+            ExternalReference(
+                database="Ensembl",
+                identifier=gene_id,
+                url=f"https://www.ensembl.org/id/{gene_id}",
+                description="Ensembl Gene Browser",
+            )
+        )
 
         # Get xrefs from Ensembl
         try:
@@ -3149,30 +3224,36 @@ class LivestockClient:
                 elif xref.dbname == "GO":
                     url = f"https://www.ebi.ac.uk/QuickGO/term/{xref.primary_id}"
 
-                references.append(ExternalReference(
-                    database=xref.dbname,
-                    identifier=xref.primary_id,
-                    url=url,
-                    description=xref.description,
-                ))
+                references.append(
+                    ExternalReference(
+                        database=xref.dbname,
+                        identifier=xref.primary_id,
+                        url=url,
+                        description=xref.description,
+                    )
+                )
         except LivestockError:
             pass
 
         # Species-specific databases
         species = gene.species if gene else "bos_taurus"
         if "bos_taurus" in species:
-            references.append(ExternalReference(
-                database="BovineGDB",
-                identifier=gene.display_name or gene_id,
-                url=f"https://bovinegenome.org/?q={gene.display_name or gene_id}",
-                description="Bovine Genome Database",
-            ))
-            references.append(ExternalReference(
-                database="CattleQTLdb",
-                identifier=gene.display_name or gene_id,
-                url=f"https://www.animalgenome.org/cgi-bin/QTLdb/BT/qsearch?symbol={gene.display_name or gene_id}",
-                description="Cattle QTL Database",
-            ))
+            references.append(
+                ExternalReference(
+                    database="BovineGDB",
+                    identifier=gene.display_name or gene_id,
+                    url=f"https://bovinegenome.org/?q={gene.display_name or gene_id}",
+                    description="Bovine Genome Database",
+                )
+            )
+            references.append(
+                ExternalReference(
+                    database="CattleQTLdb",
+                    identifier=gene.display_name or gene_id,
+                    url=f"https://www.animalgenome.org/cgi-bin/QTLdb/BT/qsearch?symbol={gene.display_name or gene_id}",
+                    description="Cattle QTL Database",
+                )
+            )
 
         return references
 
@@ -3204,11 +3285,17 @@ class LivestockClient:
         # Add species-specific links
         if "bos_taurus" in species:
             links["bovinegdb"] = f"https://bovinegenome.org/?q={gene_name}"
-            links["cattle_qtldb"] = f"https://www.animalgenome.org/cgi-bin/QTLdb/BT/qsearch?symbol={gene_name}"
+            links["cattle_qtldb"] = (
+                f"https://www.animalgenome.org/cgi-bin/QTLdb/BT/qsearch?symbol={gene_name}"
+            )
         elif "sus_scrofa" in species:
-            links["pig_qtldb"] = f"https://www.animalgenome.org/cgi-bin/QTLdb/SS/qsearch?symbol={gene_name}"
+            links["pig_qtldb"] = (
+                f"https://www.animalgenome.org/cgi-bin/QTLdb/SS/qsearch?symbol={gene_name}"
+            )
         elif "gallus_gallus" in species:
-            links["chicken_qtldb"] = f"https://www.animalgenome.org/cgi-bin/QTLdb/GG/qsearch?symbol={gene_name}"
+            links["chicken_qtldb"] = (
+                f"https://www.animalgenome.org/cgi-bin/QTLdb/GG/qsearch?symbol={gene_name}"
+            )
 
         return links
 
@@ -3305,7 +3392,7 @@ class LivestockClient:
                 # Use a representative region to estimate
                 result = self._make_ensembl_request(
                     f"overlap/region/{ensembl_name}/{chromosome}:1-10000000",
-                    params={"feature": "gene"}
+                    params={"feature": "gene"},
                 )
                 stats["genes_in_region"] = len(result)
 
@@ -3337,6 +3424,7 @@ class LivestockClient:
 # =============================================================================
 # Convenience Functions
 # =============================================================================
+
 
 def get_livestock_client(**kwargs) -> LivestockClient:
     """Get a pre-configured Livestock Genomics client."""
@@ -3541,7 +3629,7 @@ def export_genes_to_gff3(
         gff3_content = client.export_genes_gff3(batch_result.successful)
 
         if output_file:
-            with open(output_file, 'w') as f:
+            with open(output_file, "w") as f:
                 f.write(gff3_content)
 
         return gff3_content
@@ -3568,7 +3656,7 @@ def export_genes_to_tsv(
         tsv_content = client.export_genes_tsv(batch_result.successful)
 
         if output_file:
-            with open(output_file, 'w') as f:
+            with open(output_file, "w") as f:
                 f.write(tsv_content)
 
         return tsv_content

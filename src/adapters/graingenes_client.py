@@ -58,17 +58,18 @@ Example usage:
     markers = client.search_markers(name="Xgwm*", chromosome="1A")
 """
 
+import hashlib
 import json
 import logging
-import time
-import hashlib
 import re
+import time
 from collections import defaultdict
-from typing import List, Dict, Optional, Any, Tuple, Union, Set
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
+
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -78,6 +79,7 @@ logger = logging.getLogger(__name__)
 
 class GrainGenesServer(Enum):
     """Supported GrainGenes server instances."""
+
     USDA = "usda"  # https://wheat.pw.usda.gov
     PRIMARY = "primary"  # https://graingenes.org
     CUSTOM = "custom"
@@ -86,6 +88,7 @@ class GrainGenesServer(Enum):
 @dataclass
 class GrainGenesConfig:
     """Configuration for GrainGenes client."""
+
     server: GrainGenesServer
     base_url: str
     name: str
@@ -135,9 +138,27 @@ GRAINGENES_SPECIES = {
 
 # Common wheat chromosomes
 WHEAT_CHROMOSOMES = [
-    "1A", "1B", "1D", "2A", "2B", "2D", "3A", "3B", "3D",
-    "4A", "4B", "4D", "5A", "5B", "5D", "6A", "6B", "6D",
-    "7A", "7B", "7D"
+    "1A",
+    "1B",
+    "1D",
+    "2A",
+    "2B",
+    "2D",
+    "3A",
+    "3B",
+    "3D",
+    "4A",
+    "4B",
+    "4D",
+    "5A",
+    "5B",
+    "5D",
+    "6A",
+    "6B",
+    "6D",
+    "7A",
+    "7B",
+    "7D",
 ]
 
 
@@ -147,9 +168,27 @@ BARLEY_CHROMOSOMES = ["1H", "2H", "3H", "4H", "5H", "6H", "7H"]
 
 # Oat chromosomes (diploid and hexaploid)
 OAT_CHROMOSOMES = [
-    "1A", "1C", "1D", "2A", "2C", "2D", "3A", "3C", "3D",
-    "4A", "4C", "4D", "5A", "5C", "5D", "6A", "6C", "6D",
-    "7A", "7C", "7D"
+    "1A",
+    "1C",
+    "1D",
+    "2A",
+    "2C",
+    "2D",
+    "3A",
+    "3C",
+    "3D",
+    "4A",
+    "4C",
+    "4D",
+    "5A",
+    "5C",
+    "5D",
+    "6A",
+    "6C",
+    "6D",
+    "7A",
+    "7C",
+    "7D",
 ]
 
 
@@ -206,30 +245,72 @@ WHEAT_QUALITY_GENES = {
 # Wheat trait categories for QTL analysis
 WHEAT_TRAIT_CATEGORIES = {
     "disease_resistance": [
-        "leaf rust", "stem rust", "stripe rust", "yellow rust",
-        "powdery mildew", "fusarium", "FHB", "septoria",
-        "tan spot", "scab", "blight", "smut", "bunts"
+        "leaf rust",
+        "stem rust",
+        "stripe rust",
+        "yellow rust",
+        "powdery mildew",
+        "fusarium",
+        "FHB",
+        "septoria",
+        "tan spot",
+        "scab",
+        "blight",
+        "smut",
+        "bunts",
     ],
     "abiotic_stress": [
-        "drought", "heat", "cold", "frost", "salt", "salinity",
-        "waterlogging", "aluminum tolerance", "boron tolerance"
+        "drought",
+        "heat",
+        "cold",
+        "frost",
+        "salt",
+        "salinity",
+        "waterlogging",
+        "aluminum tolerance",
+        "boron tolerance",
     ],
     "quality": [
-        "protein", "gluten", "hardness", "starch", "flour",
-        "bread making", "baking", "milling", "color", "yellow"
+        "protein",
+        "gluten",
+        "hardness",
+        "starch",
+        "flour",
+        "bread making",
+        "baking",
+        "milling",
+        "color",
+        "yellow",
     ],
     "yield": [
-        "grain yield", "biomass", "harvest index", "tiller",
-        "spike", "kernel", "grain weight", "test weight",
-        "thousand kernel weight", "TKW"
+        "grain yield",
+        "biomass",
+        "harvest index",
+        "tiller",
+        "spike",
+        "kernel",
+        "grain weight",
+        "test weight",
+        "thousand kernel weight",
+        "TKW",
     ],
     "morphology": [
-        "height", "heading", "flowering", "maturity",
-        "awns", "glume", "spike length", "peduncle"
+        "height",
+        "heading",
+        "flowering",
+        "maturity",
+        "awns",
+        "glume",
+        "spike length",
+        "peduncle",
     ],
     "phenology": [
-        "vernalization", "photoperiod", "earliness",
-        "heading date", "flowering time", "maturity"
+        "vernalization",
+        "photoperiod",
+        "earliness",
+        "heading date",
+        "flowering time",
+        "maturity",
     ],
 }
 
@@ -248,6 +329,7 @@ WHEAT_POPULATIONS = {
 # Data Classes for GrainGenes Responses
 # =============================================================================
 
+
 @dataclass
 class Gene:
     """
@@ -255,6 +337,7 @@ class Gene:
 
     Represents curated gene records and gene models from genome assemblies.
     """
+
     gene_id: str
     name: str
     symbol: Optional[str] = None
@@ -330,6 +413,7 @@ class QTL:
 
     Represents QTL records with associated trait, map position, and markers.
     """
+
     qtl_id: str
     name: str
     trait: Optional[str] = None
@@ -408,6 +492,7 @@ class Marker:
 
     Represents SSR, SNP, DArT, and other marker types.
     """
+
     marker_id: str
     name: str
     marker_type: Optional[str] = None  # SSR, SNP, DArT, RFLP, etc.
@@ -478,6 +563,7 @@ class Trait:
 
     Represents standardized trait ontology terms.
     """
+
     trait_id: str
     name: str
     description: Optional[str] = None
@@ -513,6 +599,7 @@ class Germplasm:
 
     Represents cultivars, landraces, and other genetic stocks.
     """
+
     germplasm_id: str
     name: str
     species: Optional[str] = None
@@ -555,6 +642,7 @@ class GeneticMap:
 
     Represents published genetic and physical maps.
     """
+
     map_id: str
     name: str
     species: Optional[str] = None
@@ -588,6 +676,7 @@ class GeneticMap:
 @dataclass
 class SearchResult:
     """Generic search result from GrainGenes."""
+
     result_type: str  # gene, qtl, marker, trait, germplasm, map
     result_id: str
     name: str
@@ -615,6 +704,7 @@ class BatchResult:
 
     Used for batch queries to track successes and failures.
     """
+
     successful: List[Any] = field(default_factory=list)
     failed: List[Dict[str, Any]] = field(default_factory=list)
     total_requested: int = 0
@@ -636,8 +726,7 @@ class BatchResult:
     def to_dict(self) -> Dict[str, Any]:
         return {
             "successful": [
-                item.to_dict() if hasattr(item, 'to_dict') else item
-                for item in self.successful
+                item.to_dict() if hasattr(item, "to_dict") else item for item in self.successful
             ],
             "failed": self.failed,
             "total_requested": self.total_requested,
@@ -650,6 +739,7 @@ class BatchResult:
 @dataclass
 class ChromosomeSummary:
     """Summary statistics for a chromosome."""
+
     chromosome: str
     gene_count: int = 0
     qtl_count: int = 0
@@ -679,6 +769,7 @@ class ChromosomeSummary:
 @dataclass
 class QTLComparison:
     """Comparison of QTLs for overlapping regions or traits."""
+
     qtl1: QTL
     qtl2: QTL
     overlap_type: str  # "physical", "genetic", "trait"
@@ -704,6 +795,7 @@ class QTLComparison:
 @dataclass
 class MarkerInterval:
     """Genetic interval defined by two markers."""
+
     marker_left: str
     marker_right: str
     chromosome: str
@@ -749,6 +841,7 @@ class MarkerInterval:
 @dataclass
 class DiseaseResistanceProfile:
     """Disease resistance profile for a germplasm or gene set."""
+
     germplasm_name: Optional[str] = None
     species: Optional[str] = None
     resistance_genes: Dict[str, List[Gene]] = field(default_factory=dict)
@@ -789,6 +882,7 @@ class DiseaseResistanceProfile:
 @dataclass
 class PhenologyProfile:
     """Phenological/developmental profile for vernalization and photoperiod."""
+
     germplasm_name: Optional[str] = None
     species: Optional[str] = None
     vernalization_genes: List[Gene] = field(default_factory=list)
@@ -816,6 +910,7 @@ class PhenologyProfile:
 @dataclass
 class QualityProfile:
     """Grain quality profile for wheat/Triticeae."""
+
     germplasm_name: Optional[str] = None
     species: Optional[str] = None
     glutenin_genes: List[Gene] = field(default_factory=list)
@@ -843,6 +938,7 @@ class QualityProfile:
 @dataclass
 class SpeciesStatistics:
     """Statistics for a species in GrainGenes."""
+
     species: str
     scientific_name: Optional[str] = None
     gene_count: int = 0
@@ -870,6 +966,7 @@ class SpeciesStatistics:
 @dataclass
 class CrossReference:
     """Cross-reference to external database."""
+
     database: str
     identifier: str
     url: Optional[str] = None
@@ -891,6 +988,7 @@ class HomoeologGroup:
 
     In wheat, genes on chromosomes 1A, 1B, and 1D are homoeologous.
     """
+
     group_id: str
     chromosome_group: int  # 1-7
     genes_a: List[Gene] = field(default_factory=list)
@@ -925,6 +1023,7 @@ class HomoeologGroup:
 # =============================================================================
 # Rate Limiter and Cache
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter for API requests."""
@@ -989,33 +1088,40 @@ class ResponseCache:
 # Exception Classes
 # =============================================================================
 
+
 class GrainGenesError(Exception):
     """Base exception for GrainGenes client errors."""
+
     pass
 
 
 class GrainGenesConnectionError(GrainGenesError):
     """Connection error to GrainGenes server."""
+
     pass
 
 
 class GrainGenesNotFoundError(GrainGenesError):
     """Resource not found error."""
+
     pass
 
 
 class GrainGenesValidationError(GrainGenesError):
     """Request validation error."""
+
     pass
 
 
 class GrainGenesRateLimitError(GrainGenesError):
     """Rate limit exceeded error."""
+
     pass
 
 
 class GrainGenesServerError(GrainGenesError):
     """Server-side error."""
+
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -1024,6 +1130,7 @@ class GrainGenesServerError(GrainGenesError):
 # =============================================================================
 # GrainGenes Client
 # =============================================================================
+
 
 class GrainGenesClient:
     """
@@ -1123,10 +1230,12 @@ class GrainGenesClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "Accept": "application/json, text/html, */*",
-            "User-Agent": "AgBioData-MCP-GrainGenesClient/1.0",
-        })
+        self.session.headers.update(
+            {
+                "Accept": "application/json, text/html, */*",
+                "User-Agent": "AgBioData-MCP-GrainGenesClient/1.0",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -1134,7 +1243,9 @@ class GrainGenesClient:
         # Cache
         self.cache = ResponseCache(self.config.cache_ttl) if enable_cache else None
 
-        logger.info(f"Initialized GrainGenes client for {self.config.name} at {self.config.base_url}")
+        logger.info(
+            f"Initialized GrainGenes client for {self.config.name} at {self.config.base_url}"
+        )
 
     def _build_url(self, endpoint: str, use_web_services: bool = True) -> str:
         """
@@ -1429,10 +1540,12 @@ class GrainGenesClient:
 
         alleles = []
         for allele_name in gene.alleles:
-            alleles.append({
-                "name": allele_name,
-                "gene": gene.name,
-            })
+            alleles.append(
+                {
+                    "name": allele_name,
+                    "gene": gene.name,
+                }
+            )
 
         return alleles
 
@@ -1870,11 +1983,13 @@ class GrainGenesClient:
         # Parse map positions
         map_positions = data.get("map_positions", [])
         if not map_positions and data.get("map"):
-            map_positions = [{
-                "map": data.get("map"),
-                "chromosome": data.get("chromosome"),
-                "position": data.get("position"),
-            }]
+            map_positions = [
+                {
+                    "map": data.get("map"),
+                    "chromosome": data.get("chromosome"),
+                    "position": data.get("position"),
+                }
+            ]
 
         return Marker(
             marker_id=str(data.get("marker_id", data.get("@id", data.get("id", "")))),
@@ -2301,65 +2416,90 @@ class GrainGenesClient:
         for search_type in search_types:
             try:
                 if search_type == "gene":
-                    items = self.search_genes(query=query, species=species, page=page, page_size=page_size)
+                    items = self.search_genes(
+                        query=query, species=species, page=page, page_size=page_size
+                    )
                     for item in items:
-                        results.append(SearchResult(
-                            result_type="gene",
-                            result_id=item.gene_id,
-                            name=item.display_name,
-                            description=item.description,
-                            properties={"chromosome": item.chromosome, "species": item.species},
-                        ))
+                        results.append(
+                            SearchResult(
+                                result_type="gene",
+                                result_id=item.gene_id,
+                                name=item.display_name,
+                                description=item.description,
+                                properties={"chromosome": item.chromosome, "species": item.species},
+                            )
+                        )
                 elif search_type == "qtl":
-                    items = self.search_qtls(query=query, species=species, page=page, page_size=page_size)
+                    items = self.search_qtls(
+                        query=query, species=species, page=page, page_size=page_size
+                    )
                     for item in items:
-                        results.append(SearchResult(
-                            result_type="qtl",
-                            result_id=item.qtl_id,
-                            name=item.name,
-                            description=item.trait,
-                            properties={"chromosome": item.chromosome, "trait": item.trait},
-                        ))
+                        results.append(
+                            SearchResult(
+                                result_type="qtl",
+                                result_id=item.qtl_id,
+                                name=item.name,
+                                description=item.trait,
+                                properties={"chromosome": item.chromosome, "trait": item.trait},
+                            )
+                        )
                 elif search_type == "marker":
-                    items = self.search_markers(query=query, species=species, page=page, page_size=page_size)
+                    items = self.search_markers(
+                        query=query, species=species, page=page, page_size=page_size
+                    )
                     for item in items:
-                        results.append(SearchResult(
-                            result_type="marker",
-                            result_id=item.marker_id,
-                            name=item.display_name,
-                            description=item.marker_type,
-                            properties={"chromosome": item.chromosome, "type": item.marker_type},
-                        ))
+                        results.append(
+                            SearchResult(
+                                result_type="marker",
+                                result_id=item.marker_id,
+                                name=item.display_name,
+                                description=item.marker_type,
+                                properties={
+                                    "chromosome": item.chromosome,
+                                    "type": item.marker_type,
+                                },
+                            )
+                        )
                 elif search_type == "trait":
                     items = self.search_traits(query=query, page=page, page_size=page_size)
                     for item in items:
-                        results.append(SearchResult(
-                            result_type="trait",
-                            result_id=item.trait_id,
-                            name=item.name,
-                            description=item.description,
-                            properties={"category": item.category},
-                        ))
+                        results.append(
+                            SearchResult(
+                                result_type="trait",
+                                result_id=item.trait_id,
+                                name=item.name,
+                                description=item.description,
+                                properties={"category": item.category},
+                            )
+                        )
                 elif search_type == "germplasm":
-                    items = self.search_germplasm(query=query, species=species, page=page, page_size=page_size)
+                    items = self.search_germplasm(
+                        query=query, species=species, page=page, page_size=page_size
+                    )
                     for item in items:
-                        results.append(SearchResult(
-                            result_type="germplasm",
-                            result_id=item.germplasm_id,
-                            name=item.name,
-                            description=item.germplasm_type,
-                            properties={"species": item.species, "type": item.germplasm_type},
-                        ))
+                        results.append(
+                            SearchResult(
+                                result_type="germplasm",
+                                result_id=item.germplasm_id,
+                                name=item.name,
+                                description=item.germplasm_type,
+                                properties={"species": item.species, "type": item.germplasm_type},
+                            )
+                        )
                 elif search_type == "map":
-                    items = self.search_maps(query=query, species=species, page=page, page_size=page_size)
+                    items = self.search_maps(
+                        query=query, species=species, page=page, page_size=page_size
+                    )
                     for item in items:
-                        results.append(SearchResult(
-                            result_type="map",
-                            result_id=item.map_id,
-                            name=item.name,
-                            description=item.map_type,
-                            properties={"species": item.species, "type": item.map_type},
-                        ))
+                        results.append(
+                            SearchResult(
+                                result_type="map",
+                                result_id=item.map_id,
+                                name=item.name,
+                                description=item.map_type,
+                                properties={"species": item.species, "type": item.map_type},
+                            )
+                        )
             except GrainGenesError as e:
                 logger.warning(f"Search failed for type {search_type}: {e}")
                 continue
@@ -2427,10 +2567,12 @@ class GrainGenesClient:
                 result.successful.append(gene)
             except GrainGenesError as e:
                 if continue_on_error:
-                    result.failed.append({
-                        "gene_id": gene_id,
-                        "error": str(e),
-                    })
+                    result.failed.append(
+                        {
+                            "gene_id": gene_id,
+                            "error": str(e),
+                        }
+                    )
                     logger.warning(f"Failed to get gene {gene_id}: {e}")
                 else:
                     raise
@@ -2460,10 +2602,12 @@ class GrainGenesClient:
                 result.successful.append(qtl)
             except GrainGenesError as e:
                 if continue_on_error:
-                    result.failed.append({
-                        "qtl_id": qtl_id,
-                        "error": str(e),
-                    })
+                    result.failed.append(
+                        {
+                            "qtl_id": qtl_id,
+                            "error": str(e),
+                        }
+                    )
                     logger.warning(f"Failed to get QTL {qtl_id}: {e}")
                 else:
                     raise
@@ -2493,10 +2637,12 @@ class GrainGenesClient:
                 result.successful.append(marker)
             except GrainGenesError as e:
                 if continue_on_error:
-                    result.failed.append({
-                        "marker_id": marker_id,
-                        "error": str(e),
-                    })
+                    result.failed.append(
+                        {
+                            "marker_id": marker_id,
+                            "error": str(e),
+                        }
+                    )
                     logger.warning(f"Failed to get marker {marker_id}: {e}")
                 else:
                     raise
@@ -2644,14 +2790,18 @@ class GrainGenesClient:
 
         if include_header:
             headers = [
-                "marker_id", "name", "marker_type", "chromosome", "species",
-                "physical_start", "physical_end"
+                "marker_id",
+                "name",
+                "marker_type",
+                "chromosome",
+                "species",
+                "physical_start",
+                "physical_end",
             ]
             if include_primers:
-                headers.extend([
-                    "primer_forward", "primer_reverse",
-                    "product_size", "annealing_temp"
-                ])
+                headers.extend(
+                    ["primer_forward", "primer_reverse", "product_size", "annealing_temp"]
+                )
             lines.append("\t".join(headers))
 
         for marker in markers:
@@ -2665,12 +2815,14 @@ class GrainGenesClient:
                 str(marker.physical_end or ""),
             ]
             if include_primers:
-                row.extend([
-                    marker.primer_forward or "",
-                    marker.primer_reverse or "",
-                    marker.product_size or "",
-                    str(marker.annealing_temp or ""),
-                ])
+                row.extend(
+                    [
+                        marker.primer_forward or "",
+                        marker.primer_reverse or "",
+                        marker.product_size or "",
+                        str(marker.annealing_temp or ""),
+                    ]
+                )
             lines.append("\t".join(row))
 
         return "\n".join(lines)
@@ -2694,11 +2846,24 @@ class GrainGenesClient:
 
         if include_header:
             headers = [
-                "qtl_id", "name", "trait", "trait_category", "chromosome",
-                "species", "map_name", "position_start", "position_end",
-                "position_peak", "lod_score", "r_squared",
-                "marker_left", "marker_right", "marker_peak",
-                "mapping_population", "population_type", "population_size"
+                "qtl_id",
+                "name",
+                "trait",
+                "trait_category",
+                "chromosome",
+                "species",
+                "map_name",
+                "position_start",
+                "position_end",
+                "position_peak",
+                "lod_score",
+                "r_squared",
+                "marker_left",
+                "marker_right",
+                "marker_peak",
+                "mapping_population",
+                "population_type",
+                "population_size",
             ]
             lines.append("\t".join(headers))
 
@@ -3056,8 +3221,12 @@ class GrainGenesClient:
         """
         if diseases is None:
             diseases = [
-                "leaf rust", "stem rust", "stripe rust",
-                "powdery mildew", "fusarium", "septoria"
+                "leaf rust",
+                "stem rust",
+                "stripe rust",
+                "powdery mildew",
+                "fusarium",
+                "septoria",
             ]
 
         profile = DiseaseResistanceProfile(species=species)
@@ -3177,9 +3346,7 @@ class GrainGenesClient:
         profile.photoperiod_genes = self.search_photoperiod_genes(
             chromosome=chromosome, species=species
         )
-        profile.dwarfing_genes = self.search_dwarfing_genes(
-            chromosome=chromosome, species=species
-        )
+        profile.dwarfing_genes = self.search_dwarfing_genes(chromosome=chromosome, species=species)
 
         # Get heading/flowering QTLs
         profile.heading_qtls = self.search_qtls(
@@ -3412,7 +3579,7 @@ class GrainGenesClient:
         comparisons = []
 
         for i, qtl1 in enumerate(qtls):
-            for qtl2 in qtls[i + 1:]:
+            for qtl2 in qtls[i + 1 :]:
                 # Check if same chromosome
                 if qtl1.chromosome and qtl2.chromosome and qtl1.chromosome == qtl2.chromosome:
                     # Calculate distance
@@ -3433,7 +3600,11 @@ class GrainGenesClient:
                                 distance_cm=distance,
                                 shared_markers=shared,
                                 same_chromosome=True,
-                                same_trait=(qtl1.trait == qtl2.trait) if qtl1.trait and qtl2.trait else False,
+                                same_trait=(
+                                    (qtl1.trait == qtl2.trait)
+                                    if qtl1.trait and qtl2.trait
+                                    else False
+                                ),
                             )
                             comparisons.append(comp)
 
@@ -3573,7 +3744,7 @@ class GrainGenesClient:
         groups = []
 
         # Parse gene symbol to find base name
-        base_name = re.sub(r'[-_]?[ABD]\d*$', '', gene_symbol)
+        base_name = re.sub(r"[-_]?[ABD]\d*$", "", gene_symbol)
 
         # Search for genes with this base name
         all_genes = self.search_genes(
@@ -3583,12 +3754,14 @@ class GrainGenesClient:
         )
 
         # Group by chromosome group (1-7)
-        by_chrom_group: Dict[int, Dict[str, List[Gene]]] = defaultdict(lambda: {"A": [], "B": [], "D": []})
+        by_chrom_group: Dict[int, Dict[str, List[Gene]]] = defaultdict(
+            lambda: {"A": [], "B": [], "D": []}
+        )
 
         for gene in all_genes:
             if gene.chromosome:
                 # Parse chromosome (e.g., "5A" -> group 5, subgenome A)
-                match = re.match(r'(\d+)([ABD])', gene.chromosome)
+                match = re.match(r"(\d+)([ABD])", gene.chromosome)
                 if match:
                     chrom_group = int(match.group(1))
                     subgenome = match.group(2)
@@ -3636,9 +3809,7 @@ class GrainGenesClient:
             "shared_traits": list(traits1 & traits2),
             "traits_only_in_1": list(traits1 - traits2),
             "traits_only_in_2": list(traits2 - traits1),
-            "shared_genes": list(
-                set(germ1.associated_genes) & set(germ2.associated_genes)
-            ),
+            "shared_genes": list(set(germ1.associated_genes) & set(germ2.associated_genes)),
         }
 
     # =========================================================================
@@ -3663,29 +3834,35 @@ class GrainGenesClient:
 
         for xref in gene.cross_references:
             if isinstance(xref, dict):
-                references.append(CrossReference(
-                    database=xref.get("database", xref.get("db", "unknown")),
-                    identifier=xref.get("identifier", xref.get("id", "")),
-                    url=xref.get("url"),
-                    description=xref.get("description"),
-                ))
+                references.append(
+                    CrossReference(
+                        database=xref.get("database", xref.get("db", "unknown")),
+                        identifier=xref.get("identifier", xref.get("id", "")),
+                        url=xref.get("url"),
+                        description=xref.get("description"),
+                    )
+                )
 
         # Add known cross-references based on naming patterns
         if gene.name:
             # ENSEMBL wheat genes
             if gene.name.startswith("Traes"):
-                references.append(CrossReference(
-                    database="Ensembl Plants",
-                    identifier=gene.name,
-                    url=f"https://plants.ensembl.org/Triticum_aestivum/Gene/Summary?g={gene.name}",
-                ))
+                references.append(
+                    CrossReference(
+                        database="Ensembl Plants",
+                        identifier=gene.name,
+                        url=f"https://plants.ensembl.org/Triticum_aestivum/Gene/Summary?g={gene.name}",
+                    )
+                )
             # UniProt references
             if gene.symbol:
-                references.append(CrossReference(
-                    database="UniProt",
-                    identifier=gene.symbol,
-                    url=f"https://www.uniprot.org/uniprotkb?query={gene.symbol}+wheat",
-                ))
+                references.append(
+                    CrossReference(
+                        database="UniProt",
+                        identifier=gene.symbol,
+                        url=f"https://www.uniprot.org/uniprotkb?query={gene.symbol}+wheat",
+                    )
+                )
 
         return references
 
@@ -3713,7 +3890,9 @@ class GrainGenesClient:
 
         # CerealsDB for SNP markers
         if marker.marker_type and "SNP" in marker.marker_type.upper():
-            links["cerealsdb"] = f"https://www.cerealsdb.uk.net/cerealgenomics/CerealsDB/search.php?s={marker.name}"
+            links["cerealsdb"] = (
+                f"https://www.cerealsdb.uk.net/cerealgenomics/CerealsDB/search.php?s={marker.name}"
+            )
 
         return {
             "marker": marker.to_dict(),
@@ -3736,6 +3915,7 @@ class GrainGenesClient:
 # =============================================================================
 # Convenience Functions
 # =============================================================================
+
 
 def get_graingenes_client(**kwargs) -> GrainGenesClient:
     """Get a pre-configured GrainGenes client (primary server)."""
@@ -3777,7 +3957,7 @@ def normalize_chromosome(chromosome: str) -> str:
     chrom = chromosome.upper().strip()
     for prefix in ["CHR", "CHROMOSOME", "CH"]:
         if chrom.startswith(prefix):
-            chrom = chrom[len(prefix):].strip()
+            chrom = chrom[len(prefix) :].strip()
 
     # Handle wheat-style chromosomes
     if re.match(r"^\d+[ABD][SL]?$", chrom):
@@ -3965,7 +4145,7 @@ def export_genes_to_gff3(
         gff3_content = client.export_genes_gff3(batch_result.successful)
 
         if output_file:
-            with open(output_file, 'w') as f:
+            with open(output_file, "w") as f:
                 f.write(gff3_content)
 
         return gff3_content
@@ -3997,7 +4177,7 @@ def export_markers_to_tsv(
         )
 
         if output_file:
-            with open(output_file, 'w') as f:
+            with open(output_file, "w") as f:
                 f.write(tsv_content)
 
         return tsv_content

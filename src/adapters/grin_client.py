@@ -41,17 +41,17 @@ Example usage:
     data = client.get_characterization_data("PI 587140")
 """
 
+import hashlib
 import json
 import logging
-import time
-import hashlib
 import re
-from typing import List, Dict, Optional, Any, Tuple, Union
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
-from urllib.parse import urlencode, quote
+from typing import Any, Dict, List, Optional, Tuple, Union
+from urllib.parse import quote, urlencode
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -64,8 +64,10 @@ logger = logging.getLogger(__name__)
 # Configuration and Constants
 # =============================================================================
 
+
 class GRINServer(Enum):
     """Supported GRIN server instances."""
+
     NPGS = "npgs"  # US National Plant Germplasm System (main)
     GRIN_GLOBAL = "grin_global"  # GRIN-Global network
 
@@ -73,6 +75,7 @@ class GRINServer(Enum):
 @dataclass
 class GRINConfig:
     """Configuration for GRIN client."""
+
     server: GRINServer
     base_url: str
     rate_limit: float = 2.0  # Requests per second (be respectful to USDA servers)
@@ -206,9 +209,30 @@ DESCRIPTOR_CATEGORIES = {
 
 # Common trait categories by crop
 CROP_TRAIT_CATEGORIES = {
-    "maize": ["kernel_color", "kernel_type", "ear_height", "plant_height", "maturity", "disease_resistance"],
-    "soybean": ["seed_coat_color", "hilum_color", "flower_color", "maturity_group", "oil_content", "protein_content"],
-    "wheat": ["kernel_color", "plant_height", "heading_date", "winter_hardiness", "disease_resistance", "grain_quality"],
+    "maize": [
+        "kernel_color",
+        "kernel_type",
+        "ear_height",
+        "plant_height",
+        "maturity",
+        "disease_resistance",
+    ],
+    "soybean": [
+        "seed_coat_color",
+        "hilum_color",
+        "flower_color",
+        "maturity_group",
+        "oil_content",
+        "protein_content",
+    ],
+    "wheat": [
+        "kernel_color",
+        "plant_height",
+        "heading_date",
+        "winter_hardiness",
+        "disease_resistance",
+        "grain_quality",
+    ],
     "rice": ["grain_type", "grain_length", "amylose_content", "aroma", "plant_height", "maturity"],
     "tomato": ["fruit_color", "fruit_shape", "fruit_size", "growth_habit", "disease_resistance"],
     "cotton": ["fiber_length", "fiber_strength", "fiber_fineness", "lint_percent", "boll_size"],
@@ -217,10 +241,45 @@ CROP_TRAIT_CATEGORIES = {
 # Geographic regions for germplasm origin
 GEOGRAPHIC_REGIONS = {
     "NORTH_AMERICA": ["United States", "Canada", "Mexico"],
-    "CENTRAL_AMERICA": ["Guatemala", "Honduras", "El Salvador", "Nicaragua", "Costa Rica", "Panama", "Belize"],
-    "SOUTH_AMERICA": ["Brazil", "Argentina", "Peru", "Colombia", "Chile", "Ecuador", "Bolivia", "Venezuela"],
-    "EUROPE": ["Germany", "France", "United Kingdom", "Italy", "Spain", "Poland", "Ukraine", "Russia"],
-    "ASIA": ["China", "India", "Japan", "South Korea", "Thailand", "Vietnam", "Indonesia", "Philippines"],
+    "CENTRAL_AMERICA": [
+        "Guatemala",
+        "Honduras",
+        "El Salvador",
+        "Nicaragua",
+        "Costa Rica",
+        "Panama",
+        "Belize",
+    ],
+    "SOUTH_AMERICA": [
+        "Brazil",
+        "Argentina",
+        "Peru",
+        "Colombia",
+        "Chile",
+        "Ecuador",
+        "Bolivia",
+        "Venezuela",
+    ],
+    "EUROPE": [
+        "Germany",
+        "France",
+        "United Kingdom",
+        "Italy",
+        "Spain",
+        "Poland",
+        "Ukraine",
+        "Russia",
+    ],
+    "ASIA": [
+        "China",
+        "India",
+        "Japan",
+        "South Korea",
+        "Thailand",
+        "Vietnam",
+        "Indonesia",
+        "Philippines",
+    ],
     "AFRICA": ["Ethiopia", "Kenya", "Nigeria", "South Africa", "Egypt", "Morocco", "Tanzania"],
     "OCEANIA": ["Australia", "New Zealand", "Papua New Guinea"],
 }
@@ -244,9 +303,11 @@ CROP_CENTERS_OF_DIVERSITY = {
 # Data Classes
 # =============================================================================
 
+
 @dataclass
 class Accession:
     """Plant germplasm accession from GRIN."""
+
     accession_id: str  # Primary identifier (e.g., "PI 587140")
     accession_number: Optional[str] = None
     # Taxonomy
@@ -332,6 +393,7 @@ class Accession:
 @dataclass
 class Taxon:
     """Taxonomic information from GRIN."""
+
     taxon_id: str
     genus: str
     species: Optional[str] = None
@@ -397,6 +459,7 @@ class Taxon:
 @dataclass
 class CharacterizationData:
     """Characterization/evaluation data for an accession."""
+
     accession_id: str
     descriptor_name: str
     descriptor_code: Optional[str] = None
@@ -428,6 +491,7 @@ class CharacterizationData:
 @dataclass
 class CropDescriptor:
     """Crop descriptor definition from GRIN."""
+
     descriptor_id: str
     name: str
     code: Optional[str] = None
@@ -461,6 +525,7 @@ class CropDescriptor:
 @dataclass
 class SearchResults:
     """Container for search results with pagination info."""
+
     results: List[Any]
     total_count: int
     offset: int = 0
@@ -481,6 +546,7 @@ class SearchResults:
 @dataclass
 class ImageInfo:
     """Image information for an accession."""
+
     image_id: str
     accession_id: str
     url: Optional[str] = None
@@ -508,6 +574,7 @@ class ImageInfo:
 @dataclass
 class InventoryInfo:
     """Inventory/availability information for an accession."""
+
     accession_id: str
     inventory_id: Optional[str] = None
     form: Optional[str] = None  # seed, cutting, etc.
@@ -539,6 +606,7 @@ class InventoryInfo:
 @dataclass
 class CollectionExpedition:
     """Collection expedition/trip information."""
+
     expedition_id: str
     name: Optional[str] = None
     collectors: List[str] = field(default_factory=list)
@@ -570,6 +638,7 @@ class CollectionExpedition:
 @dataclass
 class GeographicRegion:
     """Geographic region information."""
+
     region_id: str
     name: str
     region_type: str  # country, state, province, district
@@ -597,6 +666,7 @@ class GeographicRegion:
 @dataclass
 class TraitObservation:
     """Trait observation/phenotype data."""
+
     observation_id: str
     accession_id: str
     trait_name: str
@@ -635,9 +705,11 @@ class TraitObservation:
 # Enhanced Data Classes for Batch Operations
 # =============================================================================
 
+
 @dataclass
 class BatchResult:
     """Result of a batch operation with detailed tracking."""
+
     successful: List[Any] = field(default_factory=list)
     failed: List[Dict[str, Any]] = field(default_factory=list)
     total_requested: int = 0
@@ -676,6 +748,7 @@ class BatchResult:
 @dataclass
 class AccessionProfile:
     """Comprehensive accession profile with characterization data."""
+
     accession_id: str
     taxon: Optional[str] = None
     origin_country: Optional[str] = None
@@ -703,6 +776,7 @@ class AccessionProfile:
 @dataclass
 class TaxonSummary:
     """Summary statistics for a taxon."""
+
     taxon_id: str
     genus: str
     species: Optional[str] = None
@@ -730,6 +804,7 @@ class TaxonSummary:
 @dataclass
 class CollectionAnalysis:
     """Analysis of a germplasm collection."""
+
     genus: str
     species: Optional[str] = None
     total_accessions: int = 0
@@ -762,6 +837,7 @@ class CollectionAnalysis:
 # Rate Limiter
 # =============================================================================
 
+
 class RateLimiter:
     """Thread-safe rate limiter for API requests."""
 
@@ -784,6 +860,7 @@ class RateLimiter:
 # =============================================================================
 # Response Cache
 # =============================================================================
+
 
 class ResponseCache:
     """Simple in-memory cache for API responses with TTL."""
@@ -829,18 +906,22 @@ class ResponseCache:
 # Exceptions
 # =============================================================================
 
+
 class GRINError(Exception):
     """Base exception for GRIN client errors."""
+
     pass
 
 
 class GRINConnectionError(GRINError):
     """Connection error to GRIN server."""
+
     pass
 
 
 class GRINAPIError(GRINError):
     """API error from GRIN server."""
+
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -848,22 +929,26 @@ class GRINAPIError(GRINError):
 
 class GRINNotFoundError(GRINError):
     """Resource not found error."""
+
     pass
 
 
 class GRINRateLimitError(GRINError):
     """Rate limit exceeded error."""
+
     pass
 
 
 class GRINParseError(GRINError):
     """Error parsing GRIN response."""
+
     pass
 
 
 # =============================================================================
 # GRIN Client
 # =============================================================================
+
 
 class GRINClient:
     """
@@ -934,11 +1019,13 @@ class GRINClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "User-Agent": "AgBioData-MCP-GRINClient/1.0 (Research use; https://agbiodata.org)",
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-            "Accept-Language": "en-US,en;q=0.5",
-        })
+        self.session.headers.update(
+            {
+                "User-Agent": "AgBioData-MCP-GRINClient/1.0 (Research use; https://agbiodata.org)",
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept-Language": "en-US,en;q=0.5",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -1015,9 +1102,7 @@ class GRINClient:
                 raise GRINNotFoundError(f"Resource not found: {endpoint}")
             elif response.status_code == 429:
                 retry_after = response.headers.get("Retry-After", "60")
-                raise GRINRateLimitError(
-                    f"Rate limit exceeded. Retry after {retry_after} seconds."
-                )
+                raise GRINRateLimitError(f"Rate limit exceeded. Retry after {retry_after} seconds.")
             elif response.status_code == 400:
                 raise GRINAPIError(f"Bad request: {response.text[:500]}", status_code=400)
 
@@ -1758,9 +1843,7 @@ class GRINClient:
         distribution: Dict[str, int] = {}
         for acc in results.results:
             if acc.origin_country:
-                distribution[acc.origin_country] = distribution.get(
-                    acc.origin_country, 0
-                ) + 1
+                distribution[acc.origin_country] = distribution.get(acc.origin_country, 0) + 1
 
         return dict(sorted(distribution.items(), key=lambda x: -x[1]))
 
@@ -2171,11 +2254,13 @@ class GRINClient:
             if v1 == v2:
                 matches.append({"descriptor": desc, "value": v1})
             else:
-                differences.append({
-                    "descriptor": desc,
-                    "accession1_value": v1,
-                    "accession2_value": v2,
-                })
+                differences.append(
+                    {
+                        "descriptor": desc,
+                        "accession1_value": v1,
+                        "accession2_value": v2,
+                    }
+                )
 
         return {
             "accession1": acc1.to_dict(),
@@ -2228,8 +2313,7 @@ class GRINClient:
                 score += 10
 
             # Check geographic proximity
-            if (acc.latitude and acc.longitude and
-                reference.latitude and reference.longitude):
+            if acc.latitude and acc.longitude and reference.latitude and reference.longitude:
                 lat_diff = abs(acc.latitude - reference.latitude)
                 lon_diff = abs(acc.longitude - reference.longitude)
                 if lat_diff < 1 and lon_diff < 1:
@@ -2237,10 +2321,12 @@ class GRINClient:
                 elif lat_diff < 5 and lon_diff < 5:
                     score += 10
 
-            results.append({
-                "accession": acc.to_dict(),
-                "similarity_score": score,
-            })
+            results.append(
+                {
+                    "accession": acc.to_dict(),
+                    "similarity_score": score,
+                }
+            )
 
         # Sort by similarity score
         results.sort(key=lambda x: -x["similarity_score"])
@@ -2307,13 +2393,9 @@ class GRINClient:
 
         for acc in results.results:
             if acc.origin_country:
-                countries[acc.origin_country] = countries.get(
-                    acc.origin_country, 0
-                ) + 1
+                countries[acc.origin_country] = countries.get(acc.origin_country, 0) + 1
             if acc.genebank_site:
-                genebanks[acc.genebank_site] = genebanks.get(
-                    acc.genebank_site, 0
-                ) + 1
+                genebanks[acc.genebank_site] = genebanks.get(acc.genebank_site, 0) + 1
             if acc.latitude and acc.longitude:
                 has_coords += 1
 
@@ -2326,9 +2408,7 @@ class GRINClient:
             "genebank_distribution": dict(sorted(genebanks.items(), key=lambda x: -x[1])),
             "georeferenced_count": has_coords,
             "georeferenced_percentage": (
-                (has_coords / results.total_count * 100)
-                if results.total_count > 0
-                else 0
+                (has_coords / results.total_count * 100) if results.total_count > 0 else 0
             ),
         }
 
@@ -2371,9 +2451,9 @@ class GRINClient:
                 species_key = f"{acc.genus} {acc.species}"
                 species[species_key] = species.get(species_key, 0) + 1
             if acc.availability:
-                availability_status[acc.availability] = availability_status.get(
-                    acc.availability, 0
-                ) + 1
+                availability_status[acc.availability] = (
+                    availability_status.get(acc.availability, 0) + 1
+                )
 
         return {
             "filters": params,
@@ -2405,10 +2485,22 @@ class GRINClient:
             TSV formatted string
         """
         headers = [
-            "Accession_ID", "Genus", "Species", "Taxon", "Common_Name",
-            "Country", "State", "Collection_Site", "Latitude", "Longitude",
-            "Elevation", "Collection_Date", "Collector", "Genebank_Site",
-            "Availability", "Improvement_Status"
+            "Accession_ID",
+            "Genus",
+            "Species",
+            "Taxon",
+            "Common_Name",
+            "Country",
+            "State",
+            "Collection_Site",
+            "Latitude",
+            "Longitude",
+            "Elevation",
+            "Collection_Date",
+            "Collector",
+            "Genebank_Site",
+            "Availability",
+            "Improvement_Status",
         ]
 
         lines = []
@@ -2470,14 +2562,16 @@ class GRINClient:
         mapping_data = []
         for acc in accessions:
             if acc.latitude and acc.longitude:
-                mapping_data.append({
-                    "accession_id": acc.accession_id,
-                    "latitude": acc.latitude,
-                    "longitude": acc.longitude,
-                    "taxon": acc.full_taxon,
-                    "country": acc.origin_country,
-                    "site": acc.collection_site,
-                })
+                mapping_data.append(
+                    {
+                        "accession_id": acc.accession_id,
+                        "latitude": acc.latitude,
+                        "longitude": acc.longitude,
+                        "taxon": acc.full_taxon,
+                        "country": acc.origin_country,
+                        "site": acc.collection_site,
+                    }
+                )
         return mapping_data
 
     # =========================================================================
@@ -2542,6 +2636,7 @@ class GRINClient:
             BatchResult with successful accessions and error tracking
         """
         import time as time_module
+
         start_time = time_module.time()
         result = BatchResult(total_requested=len(accession_ids))
 
@@ -2576,6 +2671,7 @@ class GRINClient:
             BatchResult with taxa results
         """
         import time as time_module
+
         start_time = time_module.time()
         result = BatchResult(total_requested=len(taxa_queries))
 
@@ -2584,11 +2680,13 @@ class GRINClient:
                 genus = query.get("genus", "")
                 species = query.get("species")
                 taxa = self.search_taxonomy(genus=genus, species=species, limit=10)
-                result.add_success({
-                    "query": query,
-                    "results": taxa.results,
-                    "count": taxa.total_count,
-                })
+                result.add_success(
+                    {
+                        "query": query,
+                        "results": taxa.results,
+                        "count": taxa.total_count,
+                    }
+                )
             except GRINError as e:
                 result.add_failure(f"query_{i}", str(e), query)
             except Exception as e:
@@ -2611,6 +2709,7 @@ class GRINClient:
             BatchResult with AccessionProfile objects
         """
         import time as time_module
+
         start_time = time_module.time()
         result = BatchResult(total_requested=len(accession_ids))
 
@@ -2755,11 +2854,13 @@ class GRINClient:
             if center not in distribution:
                 gaps.append(center)
             elif distribution[center] < 10:
-                underrepresented.append({
-                    "region": center,
-                    "count": distribution[center],
-                    "note": "Low representation from center of diversity",
-                })
+                underrepresented.append(
+                    {
+                        "region": center,
+                        "count": distribution[center],
+                        "note": "Low representation from center of diversity",
+                    }
+                )
 
         return {
             "genus": genus,
@@ -2794,18 +2895,22 @@ class GRINClient:
                 stats = self.get_collection_statistics(genus=genus, species=species)
                 summary = self.get_taxon_summary(genus=genus, species=species)
 
-                comparisons.append({
-                    "taxon": f"{genus} {species}" if species else genus,
-                    "accession_count": stats.get("total_accessions", 0),
-                    "country_count": summary.get("country_count", 0),
-                    "georeferenced_pct": summary.get("georeferenced_percentage", 0),
-                    "available_count": summary.get("available_count", 0),
-                })
+                comparisons.append(
+                    {
+                        "taxon": f"{genus} {species}" if species else genus,
+                        "accession_count": stats.get("total_accessions", 0),
+                        "country_count": summary.get("country_count", 0),
+                        "georeferenced_pct": summary.get("georeferenced_percentage", 0),
+                        "available_count": summary.get("available_count", 0),
+                    }
+                )
             except GRINError:
-                comparisons.append({
-                    "taxon": f"{genus} {species}" if species else genus,
-                    "error": "Failed to retrieve data",
-                })
+                comparisons.append(
+                    {
+                        "taxon": f"{genus} {species}" if species else genus,
+                        "error": "Failed to retrieve data",
+                    }
+                )
 
         return {
             "taxa_compared": len(taxa),
@@ -2877,8 +2982,14 @@ class GRINClient:
             TSV formatted string
         """
         headers = [
-            "Accession_ID", "Descriptor_Name", "Descriptor_Code",
-            "Value", "Numeric_Value", "Unit", "Observation_Date", "Method"
+            "Accession_ID",
+            "Descriptor_Name",
+            "Descriptor_Code",
+            "Value",
+            "Numeric_Value",
+            "Unit",
+            "Observation_Date",
+            "Method",
         ]
 
         lines = []
@@ -2918,8 +3029,7 @@ class GRINClient:
         data = result.to_dict()
         if include_items:
             data["successful_items"] = [
-                item.to_dict() if hasattr(item, "to_dict") else item
-                for item in result.successful
+                item.to_dict() if hasattr(item, "to_dict") else item for item in result.successful
             ]
             data["failed_items"] = result.failed
         return json.dumps(data, indent=2, default=str)
@@ -3019,10 +3129,7 @@ class GRINClient:
 
         # Simple regex-based parsing for common patterns
         # This is a fallback - ideally would use structured data
-        accession_pattern = re.compile(
-            r'(?:PI|Ames|NSL|G|Grif|W\d)\s*\d+',
-            re.IGNORECASE
-        )
+        accession_pattern = re.compile(r"(?:PI|Ames|NSL|G|Grif|W\d)\s*\d+", re.IGNORECASE)
 
         # Find all accession IDs in the content
         found_ids = set(accession_pattern.findall(html_content))
@@ -3103,8 +3210,7 @@ class GRINClient:
         # Parse taxonomy entries
         # Look for patterns like: Genus species Authority
         taxon_pattern = re.compile(
-            r'<a[^>]*>([A-Z][a-z]+)\s+([a-z]+)(?:\s+([^<]+))?</a>',
-            re.IGNORECASE
+            r"<a[^>]*>([A-Z][a-z]+)\s+([a-z]+)(?:\s+([^<]+))?</a>", re.IGNORECASE
         )
 
         for match in taxon_pattern.finditer(html_content):
@@ -3158,8 +3264,7 @@ class GRINClient:
 
         # Parse common names
         common_name_pattern = re.compile(
-            r'Common Name[^:]*:\s*</td>\s*<td[^>]*>\s*([^<]+)',
-            re.IGNORECASE
+            r"Common Name[^:]*:\s*</td>\s*<td[^>]*>\s*([^<]+)", re.IGNORECASE
         )
         common_names = []
         for match in common_name_pattern.finditer(html_content):
@@ -3188,8 +3293,7 @@ class GRINClient:
         # Look for evaluation/characterization data patterns
         # Format varies by descriptor type
         data_pattern = re.compile(
-            r'<tr[^>]*>\s*<td[^>]*>([^<]+)</td>\s*<td[^>]*>([^<]+)</td>',
-            re.IGNORECASE
+            r"<tr[^>]*>\s*<td[^>]*>([^<]+)</td>\s*<td[^>]*>([^<]+)</td>", re.IGNORECASE
         )
 
         for match in data_pattern.finditer(html_content):
@@ -3227,8 +3331,8 @@ class GRINClient:
 
         # Parse descriptor entries
         descriptor_pattern = re.compile(
-            r'<tr[^>]*>\s*<td[^>]*>([^<]+)</td>\s*<td[^>]*>([^<]+)</td>\s*<td[^>]*>([^<]+)</td>',
-            re.IGNORECASE
+            r"<tr[^>]*>\s*<td[^>]*>([^<]+)</td>\s*<td[^>]*>([^<]+)</td>\s*<td[^>]*>([^<]+)</td>",
+            re.IGNORECASE,
         )
 
         for match in descriptor_pattern.finditer(html_content):
@@ -3259,8 +3363,7 @@ class GRINClient:
         """
         # Look for patterns like "1-100 of 5,432 results"
         count_pattern = re.compile(
-            r'of\s+([\d,]+)\s+(?:results?|accessions?|records?)',
-            re.IGNORECASE
+            r"of\s+([\d,]+)\s+(?:results?|accessions?|records?)", re.IGNORECASE
         )
 
         match = count_pattern.search(html_content)
@@ -3272,9 +3375,7 @@ class GRINClient:
 
         return None
 
-    def _parse_accession_images(
-        self, html_content: str, accession_id: str
-    ) -> List[ImageInfo]:
+    def _parse_accession_images(self, html_content: str, accession_id: str) -> List[ImageInfo]:
         """
         Parse image information from accession detail page.
 
@@ -3288,10 +3389,7 @@ class GRINClient:
         images = []
 
         # Look for image patterns
-        image_pattern = re.compile(
-            r'<img[^>]*src=["\']([^"\']+)["\'][^>]*>',
-            re.IGNORECASE
-        )
+        image_pattern = re.compile(r'<img[^>]*src=["\']([^"\']+)["\'][^>]*>', re.IGNORECASE)
 
         for idx, match in enumerate(image_pattern.finditer(html_content)):
             url = match.group(1)
@@ -3367,10 +3465,7 @@ class GRINClient:
         regions = []
 
         # Look for region entries with counts
-        region_pattern = re.compile(
-            r'<a[^>]*>([^<]+)</a>\s*\((\d+)\)',
-            re.IGNORECASE
-        )
+        region_pattern = re.compile(r"<a[^>]*>([^<]+)</a>\s*\((\d+)\)", re.IGNORECASE)
 
         for idx, match in enumerate(region_pattern.finditer(html_content)):
             name = match.group(1).strip()
@@ -3400,8 +3495,8 @@ class GRINClient:
 
         # Look for expedition entries
         expedition_pattern = re.compile(
-            r'<tr[^>]*>\s*<td[^>]*>([^<]+)</td>\s*<td[^>]*>([^<]+)</td>\s*<td[^>]*>([^<]+)</td>',
-            re.IGNORECASE
+            r"<tr[^>]*>\s*<td[^>]*>([^<]+)</td>\s*<td[^>]*>([^<]+)</td>\s*<td[^>]*>([^<]+)</td>",
+            re.IGNORECASE,
         )
 
         for idx, match in enumerate(expedition_pattern.finditer(html_content)):
@@ -3417,7 +3512,7 @@ class GRINClient:
                 )
 
                 # Parse date range
-                date_match = re.search(r'(\d{4})', dates)
+                date_match = re.search(r"(\d{4})", dates)
                 if date_match:
                     expedition.start_date = date_match.group(1)
 
@@ -3429,6 +3524,7 @@ class GRINClient:
 # =============================================================================
 # Convenience Functions
 # =============================================================================
+
 
 def get_grin_client(**kwargs) -> GRINClient:
     """Get a pre-configured GRIN client for NPGS."""
@@ -3477,11 +3573,7 @@ if __name__ == "__main__":
         # Test accession search
         print("\n2. Searching for maize accessions...")
         try:
-            results = client.search_accessions(
-                genus="Zea",
-                species="mays",
-                limit=5
-            )
+            results = client.search_accessions(genus="Zea", species="mays", limit=5)
             print(f"   Found {results.total_count} total results")
             for acc in results.results[:5]:
                 print(f"   - {acc.accession_id}")
@@ -3514,11 +3606,7 @@ if __name__ == "__main__":
         print("\n6. Searching by coordinates (near Ames, IA)...")
         try:
             geo_results = client.search_by_coordinates(
-                latitude=42.0,
-                longitude=-93.6,
-                radius_km=100,
-                genus="Zea",
-                limit=5
+                latitude=42.0, longitude=-93.6, radius_km=100, genus="Zea", limit=5
             )
             print(f"   Found {geo_results.total_count} accessions nearby")
         except GRINError as e:
@@ -3527,10 +3615,7 @@ if __name__ == "__main__":
         # Test geographic distribution
         print("\n7. Getting geographic distribution for Zea...")
         try:
-            distribution = client.get_geographic_distribution(
-                genus="Zea",
-                species="mays"
-            )
+            distribution = client.get_geographic_distribution(genus="Zea", species="mays")
             top_countries = list(distribution.items())[:5]
             for country, count in top_countries:
                 print(f"   - {country}: {count} accessions")
@@ -3550,11 +3635,7 @@ if __name__ == "__main__":
         # Test available accessions search
         print("\n9. Searching for available maize accessions...")
         try:
-            available = client.search_available_accessions(
-                genus="Zea",
-                species="mays",
-                limit=5
-            )
+            available = client.search_available_accessions(genus="Zea", species="mays", limit=5)
             print(f"   Found {available.total_count} available accessions")
         except GRINError as e:
             print(f"   Error: {e}")
@@ -3562,10 +3643,7 @@ if __name__ == "__main__":
         # Test crop wild relatives
         print("\n10. Searching for maize wild relatives...")
         try:
-            wild = client.search_crop_wild_relatives(
-                crop="maize",
-                limit=5
-            )
+            wild = client.search_crop_wild_relatives(crop="maize", limit=5)
             print(f"   Found {wild.total_count} wild relative accessions")
         except GRINError as e:
             print(f"   Error: {e}")

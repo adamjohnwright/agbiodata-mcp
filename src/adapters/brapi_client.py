@@ -42,16 +42,17 @@ Example usage:
     observations = client.get_observations(studyDbId="study123")
 """
 
+import hashlib
 import json
 import logging
 import time
-import hashlib
 from collections import defaultdict
-from typing import List, Dict, Optional, Any, Tuple, Union, Set
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
+
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -61,6 +62,7 @@ logger = logging.getLogger(__name__)
 
 class BrAPIServer(Enum):
     """Supported BrAPI server instances."""
+
     CASSAVABASE = "cassavabase"
     MUSABASE = "musabase"
     SWEETPOTATOBASE = "sweetpotatobase"
@@ -71,6 +73,7 @@ class BrAPIServer(Enum):
 @dataclass
 class BrAPIConfig:
     """Configuration for BrAPI client."""
+
     server: BrAPIServer
     base_url: str
     name: str
@@ -119,72 +122,220 @@ SERVER_CONFIGS = {
 # Cassava (Manihot esculenta) important traits
 CASSAVA_TRAITS = {
     # Yield and quality
-    "fresh_root_yield": {"category": "yield", "unit": "t/ha", "description": "Fresh storage root yield per hectare"},
-    "dry_matter_content": {"category": "quality", "unit": "%", "description": "Dry matter percentage in roots"},
-    "harvest_index": {"category": "yield", "unit": "ratio", "description": "Root to total biomass ratio"},
-    "root_number": {"category": "yield", "unit": "count", "description": "Number of storage roots per plant"},
-    "root_weight": {"category": "yield", "unit": "kg", "description": "Average weight per storage root"},
-    "starch_content": {"category": "quality", "unit": "%", "description": "Starch percentage in dry matter"},
+    "fresh_root_yield": {
+        "category": "yield",
+        "unit": "t/ha",
+        "description": "Fresh storage root yield per hectare",
+    },
+    "dry_matter_content": {
+        "category": "quality",
+        "unit": "%",
+        "description": "Dry matter percentage in roots",
+    },
+    "harvest_index": {
+        "category": "yield",
+        "unit": "ratio",
+        "description": "Root to total biomass ratio",
+    },
+    "root_number": {
+        "category": "yield",
+        "unit": "count",
+        "description": "Number of storage roots per plant",
+    },
+    "root_weight": {
+        "category": "yield",
+        "unit": "kg",
+        "description": "Average weight per storage root",
+    },
+    "starch_content": {
+        "category": "quality",
+        "unit": "%",
+        "description": "Starch percentage in dry matter",
+    },
     # Biotic stress resistance
-    "cmd_resistance": {"category": "disease", "unit": "score", "description": "Cassava mosaic disease resistance (1-5)"},
-    "cbsd_resistance": {"category": "disease", "unit": "score", "description": "Cassava brown streak disease resistance (1-5)"},
-    "cgm_resistance": {"category": "pest", "unit": "score", "description": "Cassava green mite resistance (1-5)"},
-    "cmd_severity": {"category": "disease", "unit": "score", "description": "CMD severity score (1-5)"},
-    "cbsd_root_severity": {"category": "disease", "unit": "score", "description": "CBSD root necrosis severity (1-5)"},
-    "cbsd_foliar_severity": {"category": "disease", "unit": "score", "description": "CBSD foliar severity (1-5)"},
+    "cmd_resistance": {
+        "category": "disease",
+        "unit": "score",
+        "description": "Cassava mosaic disease resistance (1-5)",
+    },
+    "cbsd_resistance": {
+        "category": "disease",
+        "unit": "score",
+        "description": "Cassava brown streak disease resistance (1-5)",
+    },
+    "cgm_resistance": {
+        "category": "pest",
+        "unit": "score",
+        "description": "Cassava green mite resistance (1-5)",
+    },
+    "cmd_severity": {
+        "category": "disease",
+        "unit": "score",
+        "description": "CMD severity score (1-5)",
+    },
+    "cbsd_root_severity": {
+        "category": "disease",
+        "unit": "score",
+        "description": "CBSD root necrosis severity (1-5)",
+    },
+    "cbsd_foliar_severity": {
+        "category": "disease",
+        "unit": "score",
+        "description": "CBSD foliar severity (1-5)",
+    },
     # Morphology
-    "plant_height": {"category": "morphology", "unit": "cm", "description": "Plant height at harvest"},
-    "branching_level": {"category": "morphology", "unit": "count", "description": "Number of branching levels"},
-    "root_cortex_color": {"category": "morphology", "unit": "category", "description": "Color of root cortex (cream/yellow/pink)"},
-    "root_pulp_color": {"category": "morphology", "unit": "category", "description": "Color of root pulp (white/cream/yellow)"},
+    "plant_height": {
+        "category": "morphology",
+        "unit": "cm",
+        "description": "Plant height at harvest",
+    },
+    "branching_level": {
+        "category": "morphology",
+        "unit": "count",
+        "description": "Number of branching levels",
+    },
+    "root_cortex_color": {
+        "category": "morphology",
+        "unit": "category",
+        "description": "Color of root cortex (cream/yellow/pink)",
+    },
+    "root_pulp_color": {
+        "category": "morphology",
+        "unit": "category",
+        "description": "Color of root pulp (white/cream/yellow)",
+    },
     # Carotenoids
-    "total_carotenoid": {"category": "nutrition", "unit": "µg/g", "description": "Total carotenoid content"},
-    "beta_carotene": {"category": "nutrition", "unit": "µg/g", "description": "Beta-carotene content"},
+    "total_carotenoid": {
+        "category": "nutrition",
+        "unit": "µg/g",
+        "description": "Total carotenoid content",
+    },
+    "beta_carotene": {
+        "category": "nutrition",
+        "unit": "µg/g",
+        "description": "Beta-carotene content",
+    },
 }
 
 # Sweet potato (Ipomoea batatas) important traits
 SWEETPOTATO_TRAITS = {
     # Yield
-    "storage_root_yield": {"category": "yield", "unit": "t/ha", "description": "Storage root yield per hectare"},
-    "marketable_root_yield": {"category": "yield", "unit": "t/ha", "description": "Marketable storage root yield"},
+    "storage_root_yield": {
+        "category": "yield",
+        "unit": "t/ha",
+        "description": "Storage root yield per hectare",
+    },
+    "marketable_root_yield": {
+        "category": "yield",
+        "unit": "t/ha",
+        "description": "Marketable storage root yield",
+    },
     "vine_yield": {"category": "yield", "unit": "t/ha", "description": "Vine biomass yield"},
-    "root_number": {"category": "yield", "unit": "count", "description": "Number of storage roots per plant"},
+    "root_number": {
+        "category": "yield",
+        "unit": "count",
+        "description": "Number of storage roots per plant",
+    },
     # Quality
-    "dry_matter_content": {"category": "quality", "unit": "%", "description": "Dry matter percentage"},
+    "dry_matter_content": {
+        "category": "quality",
+        "unit": "%",
+        "description": "Dry matter percentage",
+    },
     "starch_content": {"category": "quality", "unit": "%", "description": "Starch percentage"},
     "sugar_content": {"category": "quality", "unit": "%", "description": "Total sugar content"},
     "protein_content": {"category": "quality", "unit": "%", "description": "Protein content"},
     # Nutrition (biofortification)
-    "beta_carotene": {"category": "nutrition", "unit": "µg/g", "description": "Beta-carotene content (orange-fleshed)"},
+    "beta_carotene": {
+        "category": "nutrition",
+        "unit": "µg/g",
+        "description": "Beta-carotene content (orange-fleshed)",
+    },
     "iron_content": {"category": "nutrition", "unit": "mg/kg", "description": "Iron content"},
     "zinc_content": {"category": "nutrition", "unit": "mg/kg", "description": "Zinc content"},
     # Disease resistance
-    "spvd_resistance": {"category": "disease", "unit": "score", "description": "Sweet potato virus disease resistance"},
-    "alternaria_resistance": {"category": "disease", "unit": "score", "description": "Alternaria blight resistance"},
-    "weevil_resistance": {"category": "pest", "unit": "score", "description": "Sweet potato weevil resistance"},
+    "spvd_resistance": {
+        "category": "disease",
+        "unit": "score",
+        "description": "Sweet potato virus disease resistance",
+    },
+    "alternaria_resistance": {
+        "category": "disease",
+        "unit": "score",
+        "description": "Alternaria blight resistance",
+    },
+    "weevil_resistance": {
+        "category": "pest",
+        "unit": "score",
+        "description": "Sweet potato weevil resistance",
+    },
     # Root characteristics
-    "root_flesh_color": {"category": "morphology", "unit": "category", "description": "Flesh color (white/cream/yellow/orange/purple)"},
+    "root_flesh_color": {
+        "category": "morphology",
+        "unit": "category",
+        "description": "Flesh color (white/cream/yellow/orange/purple)",
+    },
     "root_skin_color": {"category": "morphology", "unit": "category", "description": "Skin color"},
-    "root_shape": {"category": "morphology", "unit": "category", "description": "Storage root shape"},
+    "root_shape": {
+        "category": "morphology",
+        "unit": "category",
+        "description": "Storage root shape",
+    },
 }
 
 # Yam (Dioscorea spp.) important traits
 YAM_TRAITS = {
     # Yield
-    "tuber_yield": {"category": "yield", "unit": "t/ha", "description": "Fresh tuber yield per hectare"},
-    "tuber_number": {"category": "yield", "unit": "count", "description": "Number of tubers per plant"},
+    "tuber_yield": {
+        "category": "yield",
+        "unit": "t/ha",
+        "description": "Fresh tuber yield per hectare",
+    },
+    "tuber_number": {
+        "category": "yield",
+        "unit": "count",
+        "description": "Number of tubers per plant",
+    },
     "tuber_weight": {"category": "yield", "unit": "kg", "description": "Average tuber weight"},
     # Quality
-    "dry_matter_content": {"category": "quality", "unit": "%", "description": "Dry matter percentage"},
+    "dry_matter_content": {
+        "category": "quality",
+        "unit": "%",
+        "description": "Dry matter percentage",
+    },
     "starch_content": {"category": "quality", "unit": "%", "description": "Starch percentage"},
-    "oxidation_score": {"category": "quality", "unit": "score", "description": "Tuber flesh oxidation (browning)"},
-    "pounding_quality": {"category": "quality", "unit": "score", "description": "Quality for pounded yam"},
+    "oxidation_score": {
+        "category": "quality",
+        "unit": "score",
+        "description": "Tuber flesh oxidation (browning)",
+    },
+    "pounding_quality": {
+        "category": "quality",
+        "unit": "score",
+        "description": "Quality for pounded yam",
+    },
     # Disease resistance
-    "yam_mosaic_virus": {"category": "disease", "unit": "score", "description": "Yam mosaic virus resistance"},
-    "anthracnose_resistance": {"category": "disease", "unit": "score", "description": "Anthracnose resistance"},
-    "nematode_resistance": {"category": "pest", "unit": "score", "description": "Root-knot nematode resistance"},
+    "yam_mosaic_virus": {
+        "category": "disease",
+        "unit": "score",
+        "description": "Yam mosaic virus resistance",
+    },
+    "anthracnose_resistance": {
+        "category": "disease",
+        "unit": "score",
+        "description": "Anthracnose resistance",
+    },
+    "nematode_resistance": {
+        "category": "pest",
+        "unit": "score",
+        "description": "Root-knot nematode resistance",
+    },
     # Morphology
-    "tuber_flesh_color": {"category": "morphology", "unit": "category", "description": "Flesh color"},
+    "tuber_flesh_color": {
+        "category": "morphology",
+        "unit": "category",
+        "description": "Flesh color",
+    },
     "tuber_shape": {"category": "morphology", "unit": "category", "description": "Tuber shape"},
     "vine_type": {"category": "morphology", "unit": "category", "description": "Vine growth habit"},
 }
@@ -193,46 +344,130 @@ YAM_TRAITS = {
 BANANA_TRAITS = {
     # Yield
     "bunch_weight": {"category": "yield", "unit": "kg", "description": "Bunch weight at harvest"},
-    "hands_per_bunch": {"category": "yield", "unit": "count", "description": "Number of hands per bunch"},
-    "fingers_per_hand": {"category": "yield", "unit": "count", "description": "Number of fingers per hand"},
+    "hands_per_bunch": {
+        "category": "yield",
+        "unit": "count",
+        "description": "Number of hands per bunch",
+    },
+    "fingers_per_hand": {
+        "category": "yield",
+        "unit": "count",
+        "description": "Number of fingers per hand",
+    },
     "finger_length": {"category": "yield", "unit": "cm", "description": "Average finger length"},
-    "finger_circumference": {"category": "yield", "unit": "cm", "description": "Average finger circumference"},
+    "finger_circumference": {
+        "category": "yield",
+        "unit": "cm",
+        "description": "Average finger circumference",
+    },
     # Quality
-    "pulp_dry_matter": {"category": "quality", "unit": "%", "description": "Pulp dry matter content"},
+    "pulp_dry_matter": {
+        "category": "quality",
+        "unit": "%",
+        "description": "Pulp dry matter content",
+    },
     "total_sugar": {"category": "quality", "unit": "%", "description": "Total sugar content"},
     "starch_content": {"category": "quality", "unit": "%", "description": "Starch content"},
     # Nutrition
-    "provitamin_a": {"category": "nutrition", "unit": "µg/g", "description": "Provitamin A carotenoids"},
+    "provitamin_a": {
+        "category": "nutrition",
+        "unit": "µg/g",
+        "description": "Provitamin A carotenoids",
+    },
     "iron_content": {"category": "nutrition", "unit": "mg/kg", "description": "Iron content"},
     # Disease resistance
-    "black_sigatoka": {"category": "disease", "unit": "score", "description": "Black Sigatoka resistance"},
-    "fusarium_wilt_tr4": {"category": "disease", "unit": "score", "description": "Fusarium wilt TR4 resistance"},
-    "banana_bunchy_top": {"category": "disease", "unit": "score", "description": "Banana bunchy top virus resistance"},
-    "banana_streak_virus": {"category": "disease", "unit": "score", "description": "Banana streak virus resistance"},
+    "black_sigatoka": {
+        "category": "disease",
+        "unit": "score",
+        "description": "Black Sigatoka resistance",
+    },
+    "fusarium_wilt_tr4": {
+        "category": "disease",
+        "unit": "score",
+        "description": "Fusarium wilt TR4 resistance",
+    },
+    "banana_bunchy_top": {
+        "category": "disease",
+        "unit": "score",
+        "description": "Banana bunchy top virus resistance",
+    },
+    "banana_streak_virus": {
+        "category": "disease",
+        "unit": "score",
+        "description": "Banana streak virus resistance",
+    },
     # Morphology
     "plant_height": {"category": "morphology", "unit": "cm", "description": "Pseudostem height"},
-    "days_to_flowering": {"category": "phenology", "unit": "days", "description": "Days from planting to flowering"},
-    "days_to_harvest": {"category": "phenology", "unit": "days", "description": "Days from planting to harvest"},
+    "days_to_flowering": {
+        "category": "phenology",
+        "unit": "days",
+        "description": "Days from planting to flowering",
+    },
+    "days_to_harvest": {
+        "category": "phenology",
+        "unit": "days",
+        "description": "Days from planting to harvest",
+    },
 }
 
 # Important breeding programs using BrAPI
 BRAPI_BREEDING_PROGRAMS = {
-    "IITA_cassava": {"organization": "IITA", "crop": "cassava", "focus": "CMD/CBSD resistance, yield"},
+    "IITA_cassava": {
+        "organization": "IITA",
+        "crop": "cassava",
+        "focus": "CMD/CBSD resistance, yield",
+    },
     "IITA_yam": {"organization": "IITA", "crop": "yam", "focus": "Yield, quality"},
-    "CIP_sweetpotato": {"organization": "CIP", "crop": "sweetpotato", "focus": "OFSP, virus resistance"},
+    "CIP_sweetpotato": {
+        "organization": "CIP",
+        "crop": "sweetpotato",
+        "focus": "OFSP, virus resistance",
+    },
     "CIAT_cassava": {"organization": "CIAT", "crop": "cassava", "focus": "Latin America, quality"},
-    "NRCRI_cassava": {"organization": "NRCRI Nigeria", "crop": "cassava", "focus": "National program"},
-    "IITA_banana": {"organization": "IITA", "crop": "banana", "focus": "East Africa Highland banana"},
-    "Bioversity_banana": {"organization": "Bioversity", "crop": "banana", "focus": "Germplasm conservation"},
+    "NRCRI_cassava": {
+        "organization": "NRCRI Nigeria",
+        "crop": "cassava",
+        "focus": "National program",
+    },
+    "IITA_banana": {
+        "organization": "IITA",
+        "crop": "banana",
+        "focus": "East Africa Highland banana",
+    },
+    "Bioversity_banana": {
+        "organization": "Bioversity",
+        "crop": "banana",
+        "focus": "Germplasm conservation",
+    },
 }
 
 # BrAPI standard trait ontologies
 TRAIT_ONTOLOGIES = {
-    "CO_334": {"name": "Cassava Ontology", "crop": "cassava", "url": "https://cropontology.org/ontology/CO_334"},
-    "CO_331": {"name": "Sweet Potato Ontology", "crop": "sweetpotato", "url": "https://cropontology.org/ontology/CO_331"},
-    "CO_343": {"name": "Yam Ontology", "crop": "yam", "url": "https://cropontology.org/ontology/CO_343"},
-    "CO_325": {"name": "Musa Ontology", "crop": "banana", "url": "https://cropontology.org/ontology/CO_325"},
-    "CO_320": {"name": "Potato Ontology", "crop": "potato", "url": "https://cropontology.org/ontology/CO_320"},
+    "CO_334": {
+        "name": "Cassava Ontology",
+        "crop": "cassava",
+        "url": "https://cropontology.org/ontology/CO_334",
+    },
+    "CO_331": {
+        "name": "Sweet Potato Ontology",
+        "crop": "sweetpotato",
+        "url": "https://cropontology.org/ontology/CO_331",
+    },
+    "CO_343": {
+        "name": "Yam Ontology",
+        "crop": "yam",
+        "url": "https://cropontology.org/ontology/CO_343",
+    },
+    "CO_325": {
+        "name": "Musa Ontology",
+        "crop": "banana",
+        "url": "https://cropontology.org/ontology/CO_325",
+    },
+    "CO_320": {
+        "name": "Potato Ontology",
+        "crop": "potato",
+        "url": "https://cropontology.org/ontology/CO_320",
+    },
 }
 
 # Biological status codes (MCPD standard)
@@ -260,9 +495,11 @@ BIOLOGICAL_STATUS_CODES = {
 # Data Classes for BrAPI Responses
 # =============================================================================
 
+
 @dataclass
 class Germplasm:
     """Germplasm/accession information from BrAPI."""
+
     germplasmDbId: str
     germplasmName: Optional[str] = None
     accessionNumber: Optional[str] = None
@@ -313,12 +550,18 @@ class Germplasm:
     @property
     def display_name(self) -> str:
         """Return best available display name."""
-        return self.defaultDisplayName or self.germplasmName or self.accessionNumber or self.germplasmDbId
+        return (
+            self.defaultDisplayName
+            or self.germplasmName
+            or self.accessionNumber
+            or self.germplasmDbId
+        )
 
 
 @dataclass
 class Study:
     """Study/trial information from BrAPI."""
+
     studyDbId: str
     studyName: Optional[str] = None
     studyCode: Optional[str] = None
@@ -369,6 +612,7 @@ class Study:
 @dataclass
 class Observation:
     """Phenotype observation from BrAPI."""
+
     observationDbId: str
     observationUnitDbId: Optional[str] = None
     observationUnitName: Optional[str] = None
@@ -408,6 +652,7 @@ class Observation:
 @dataclass
 class ObservationVariable:
     """Observation variable (trait) definition from BrAPI."""
+
     observationVariableDbId: str
     observationVariableName: Optional[str] = None
     observationVariablePUI: Optional[str] = None
@@ -444,6 +689,7 @@ class ObservationVariable:
 @dataclass
 class Variant:
     """Genetic variant from BrAPI."""
+
     variantDbId: str
     variantNames: List[str] = field(default_factory=list)
     variantType: Optional[str] = None
@@ -501,6 +747,7 @@ class Variant:
 @dataclass
 class Marker:
     """Genetic marker from BrAPI."""
+
     markerDbId: str
     markerName: Optional[str] = None
     synonyms: List[str] = field(default_factory=list)
@@ -526,6 +773,7 @@ class Marker:
 @dataclass
 class MarkerPosition:
     """Marker position on a genomic map from BrAPI."""
+
     markerPositionDbId: str
     markerDbId: Optional[str] = None
     markerName: Optional[str] = None
@@ -551,6 +799,7 @@ class MarkerPosition:
 @dataclass
 class Call:
     """Genotype call from BrAPI."""
+
     callSetDbId: str
     callSetName: Optional[str] = None
     variantDbId: Optional[str] = None
@@ -580,6 +829,7 @@ class Call:
 @dataclass
 class ServerInfo:
     """BrAPI server information."""
+
     serverName: Optional[str] = None
     serverDescription: Optional[str] = None
     organizationName: Optional[str] = None
@@ -605,6 +855,7 @@ class ServerInfo:
 @dataclass
 class BatchResult:
     """Result from a batch query operation with detailed tracking."""
+
     successful: List[Any] = field(default_factory=list)
     failed: List[Dict[str, Any]] = field(default_factory=list)
     total_requested: int = 0
@@ -633,6 +884,7 @@ class BatchResult:
 @dataclass
 class GermplasmProfile:
     """Comprehensive germplasm profile with all associated data."""
+
     germplasm: Germplasm
     pedigree: Optional[Dict[str, Any]] = None
     progeny: List[Dict[str, Any]] = field(default_factory=list)
@@ -654,6 +906,7 @@ class GermplasmProfile:
 @dataclass
 class StudyAnalysis:
     """Analysis results for a breeding study."""
+
     study: Study
     germplasm_count: int = 0
     observation_count: int = 0
@@ -681,6 +934,7 @@ class StudyAnalysis:
 @dataclass
 class TraitCorrelation:
     """Correlation between two traits."""
+
     trait1_name: str
     trait1_id: str
     trait2_name: str
@@ -706,6 +960,7 @@ class TraitCorrelation:
 @dataclass
 class SelectionIndex:
     """Selection index for multi-trait selection."""
+
     name: str
     traits: List[Dict[str, Any]] = field(default_factory=list)  # trait_id, weight
     germplasm_scores: Dict[str, float] = field(default_factory=dict)  # germplasm_id: score
@@ -725,6 +980,7 @@ class SelectionIndex:
 @dataclass
 class PedigreeTree:
     """Pedigree tree structure for a germplasm."""
+
     germplasm_id: str
     germplasm_name: str
     parents: List[Dict[str, Any]] = field(default_factory=list)
@@ -746,6 +1002,7 @@ class PedigreeTree:
 @dataclass
 class CrossReference:
     """Cross-reference to external database."""
+
     brapi_id: str
     brapi_server: str
     database: str
@@ -767,6 +1024,7 @@ class CrossReference:
 # =============================================================================
 # Rate Limiter and Cache
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter for API requests."""
@@ -831,38 +1089,46 @@ class ResponseCache:
 # Exception Classes
 # =============================================================================
 
+
 class BrAPIError(Exception):
     """Base exception for BrAPI client errors."""
+
     pass
 
 
 class BrAPIConnectionError(BrAPIError):
     """Connection error to BrAPI server."""
+
     pass
 
 
 class BrAPIAuthenticationError(BrAPIError):
     """Authentication error with BrAPI server."""
+
     pass
 
 
 class BrAPINotFoundError(BrAPIError):
     """Resource not found error."""
+
     pass
 
 
 class BrAPIValidationError(BrAPIError):
     """Request validation error."""
+
     pass
 
 
 class BrAPIRateLimitError(BrAPIError):
     """Rate limit exceeded error."""
+
     pass
 
 
 class BrAPIServerError(BrAPIError):
     """Server-side error."""
+
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -871,6 +1137,7 @@ class BrAPIServerError(BrAPIError):
 # =============================================================================
 # BrAPI Client
 # =============================================================================
+
 
 class BrAPIClient:
     """
@@ -975,11 +1242,13 @@ class BrAPIClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": "AgBioData-MCP-BrAPIClient/1.0",
-        })
+        self.session.headers.update(
+            {
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "AgBioData-MCP-BrAPIClient/1.0",
+            }
+        )
 
         # Add auth token if provided
         if self.config.auth_token:
@@ -1086,7 +1355,9 @@ class BrAPIClient:
                     error_data = response.json()
                     metadata = error_data.get("metadata", {})
                     status = metadata.get("status", [])
-                    error_msg = "; ".join([s.get("message", "") for s in status if s.get("messageType") == "ERROR"])
+                    error_msg = "; ".join(
+                        [s.get("message", "") for s in status if s.get("messageType") == "ERROR"]
+                    )
                     if not error_msg:
                         error_msg = str(response.text)
                 except Exception:
@@ -2446,25 +2717,23 @@ class BrAPIClient:
 
                 result.successful.append(germ_data)
             except BrAPINotFoundError:
-                result.failed.append({
-                    "germplasm_id": germ_id,
-                    "error": "Germplasm not found",
-                    "error_type": "NotFoundError"
-                })
+                result.failed.append(
+                    {
+                        "germplasm_id": germ_id,
+                        "error": "Germplasm not found",
+                        "error_type": "NotFoundError",
+                    }
+                )
                 errors_by_type["NotFoundError"] += 1
             except BrAPIError as e:
-                result.failed.append({
-                    "germplasm_id": germ_id,
-                    "error": str(e),
-                    "error_type": type(e).__name__
-                })
+                result.failed.append(
+                    {"germplasm_id": germ_id, "error": str(e), "error_type": type(e).__name__}
+                )
                 errors_by_type[type(e).__name__] += 1
             except Exception as e:
-                result.failed.append({
-                    "germplasm_id": germ_id,
-                    "error": str(e),
-                    "error_type": type(e).__name__
-                })
+                result.failed.append(
+                    {"germplasm_id": germ_id, "error": str(e), "error_type": type(e).__name__}
+                )
                 errors_by_type[type(e).__name__] += 1
 
         result.errors_by_type = dict(errors_by_type)
@@ -2493,25 +2762,23 @@ class BrAPIClient:
                 study = self.get_study(study_id)
                 result.successful.append(study.to_dict())
             except BrAPINotFoundError:
-                result.failed.append({
-                    "study_id": study_id,
-                    "error": "Study not found",
-                    "error_type": "NotFoundError"
-                })
+                result.failed.append(
+                    {
+                        "study_id": study_id,
+                        "error": "Study not found",
+                        "error_type": "NotFoundError",
+                    }
+                )
                 errors_by_type["NotFoundError"] += 1
             except BrAPIError as e:
-                result.failed.append({
-                    "study_id": study_id,
-                    "error": str(e),
-                    "error_type": type(e).__name__
-                })
+                result.failed.append(
+                    {"study_id": study_id, "error": str(e), "error_type": type(e).__name__}
+                )
                 errors_by_type[type(e).__name__] += 1
             except Exception as e:
-                result.failed.append({
-                    "study_id": study_id,
-                    "error": str(e),
-                    "error_type": type(e).__name__
-                })
+                result.failed.append(
+                    {"study_id": study_id, "error": str(e), "error_type": type(e).__name__}
+                )
                 errors_by_type[type(e).__name__] += 1
 
         result.errors_by_type = dict(errors_by_type)
@@ -2540,25 +2807,23 @@ class BrAPIClient:
                 variable = self.get_observation_variable(var_id)
                 result.successful.append(variable.to_dict())
             except BrAPINotFoundError:
-                result.failed.append({
-                    "variable_id": var_id,
-                    "error": "Variable not found",
-                    "error_type": "NotFoundError"
-                })
+                result.failed.append(
+                    {
+                        "variable_id": var_id,
+                        "error": "Variable not found",
+                        "error_type": "NotFoundError",
+                    }
+                )
                 errors_by_type["NotFoundError"] += 1
             except BrAPIError as e:
-                result.failed.append({
-                    "variable_id": var_id,
-                    "error": str(e),
-                    "error_type": type(e).__name__
-                })
+                result.failed.append(
+                    {"variable_id": var_id, "error": str(e), "error_type": type(e).__name__}
+                )
                 errors_by_type[type(e).__name__] += 1
             except Exception as e:
-                result.failed.append({
-                    "variable_id": var_id,
-                    "error": str(e),
-                    "error_type": type(e).__name__
-                })
+                result.failed.append(
+                    {"variable_id": var_id, "error": str(e), "error_type": type(e).__name__}
+                )
                 errors_by_type[type(e).__name__] += 1
 
         result.errors_by_type = dict(errors_by_type)
@@ -2588,11 +2853,21 @@ class BrAPIClient:
 
         if include_header:
             headers = [
-                "germplasmDbId", "germplasmName", "accessionNumber",
-                "germplasmPUI", "genus", "species", "subtaxa",
-                "commonCropName", "instituteCode", "instituteName",
-                "biologicalStatus", "countryOfOrigin", "pedigree",
-                "seedSource", "synonyms"
+                "germplasmDbId",
+                "germplasmName",
+                "accessionNumber",
+                "germplasmPUI",
+                "genus",
+                "species",
+                "subtaxa",
+                "commonCropName",
+                "instituteCode",
+                "instituteName",
+                "biologicalStatus",
+                "countryOfOrigin",
+                "pedigree",
+                "seedSource",
+                "synonyms",
             ]
             lines.append("\t".join(headers))
 
@@ -2666,10 +2941,17 @@ class BrAPIClient:
 
         if include_header:
             headers = [
-                "observationDbId", "observationUnitDbId", "observationUnitName",
-                "germplasmDbId", "germplasmName", "studyDbId",
-                "observationVariableDbId", "observationVariableName",
-                "value", "observationTimeStamp", "collector"
+                "observationDbId",
+                "observationUnitDbId",
+                "observationUnitName",
+                "germplasmDbId",
+                "germplasmName",
+                "studyDbId",
+                "observationVariableDbId",
+                "observationVariableName",
+                "value",
+                "observationTimeStamp",
+                "collector",
             ]
             lines.append("\t".join(headers))
 
@@ -2759,10 +3041,21 @@ class BrAPIClient:
 
         if include_header:
             headers = [
-                "studyDbId", "studyName", "studyCode", "studyType",
-                "startDate", "endDate", "active", "trialDbId", "trialName",
-                "programDbId", "programName", "locationDbId", "locationName",
-                "commonCropName", "seasons"
+                "studyDbId",
+                "studyName",
+                "studyCode",
+                "studyType",
+                "startDate",
+                "endDate",
+                "active",
+                "trialDbId",
+                "trialName",
+                "programDbId",
+                "programName",
+                "locationDbId",
+                "locationName",
+                "commonCropName",
+                "seasons",
             ]
             lines.append("\t".join(headers))
 
@@ -2818,7 +3111,11 @@ class BrAPIClient:
             ref = variant.referenceBases or "."
             alt = ",".join(variant.alternateBases) if variant.alternateBases else "."
             qual = "."
-            filt = "PASS" if variant.filtersPassed else ("." if variant.filtersFailed is None else ";".join(variant.filtersFailed))
+            filt = (
+                "PASS"
+                if variant.filtersPassed
+                else ("." if variant.filtersFailed is None else ";".join(variant.filtersFailed))
+            )
             info = f"TYPE={variant.variantType}" if variant.variantType else "."
 
             lines.append(f"{chrom}\t{pos}\t{var_id}\t{ref}\t{alt}\t{qual}\t{filt}\t{info}")
@@ -2875,9 +3172,7 @@ class BrAPIClient:
                 profile.observations = observations
 
                 # Extract unique study IDs
-                profile.studies = list(set(
-                    obs.studyDbId for obs in observations if obs.studyDbId
-                ))
+                profile.studies = list(set(obs.studyDbId for obs in observations if obs.studyDbId))
             except BrAPIError:
                 pass
 
@@ -2961,7 +3256,7 @@ class BrAPIClient:
                         if len(values) > 1:
                             mean = sum(values) / len(values)
                             variance = sum((x - mean) ** 2 for x in values) / (len(values) - 1)
-                            analysis.summary_statistics[trait_name]["std"] = variance ** 0.5
+                            analysis.summary_statistics[trait_name]["std"] = variance**0.5
 
         except BrAPIError as e:
             logger.warning(f"Error getting observations for study {study_id}: {e}")
@@ -3015,15 +3310,13 @@ class BrAPIClient:
                                     gp1 = parent_pedigree.get("parent1", {})
                                     gp2 = parent_pedigree.get("parent2", {})
                                     if gp1.get("germplasmDbId"):
-                                        tree.grandparents.append({
-                                            **gp1,
-                                            "via_parent": parent.get("germplasmName")
-                                        })
+                                        tree.grandparents.append(
+                                            {**gp1, "via_parent": parent.get("germplasmName")}
+                                        )
                                     if gp2.get("germplasmDbId"):
-                                        tree.grandparents.append({
-                                            **gp2,
-                                            "via_parent": parent.get("germplasmName")
-                                        })
+                                        tree.grandparents.append(
+                                            {**gp2, "via_parent": parent.get("germplasmName")}
+                                        )
                             except BrAPIError:
                                 pass
         except BrAPIError:
@@ -3092,13 +3385,15 @@ class BrAPIClient:
                         if max_value is not None and value > max_value:
                             continue
 
-                        results.append({
-                            "germplasmDbId": obs.germplasmDbId,
-                            "germplasmName": obs.germplasmName,
-                            "trait_name": obs.observationVariableName,
-                            "value": value,
-                            "studyDbId": obs.studyDbId,
-                        })
+                        results.append(
+                            {
+                                "germplasmDbId": obs.germplasmDbId,
+                                "germplasmName": obs.germplasmName,
+                                "trait_name": obs.observationVariableName,
+                                "value": value,
+                                "studyDbId": obs.studyDbId,
+                            }
+                        )
                         seen_germplasm.add(obs.germplasmDbId)
 
                         if len(results) >= limit:
@@ -3160,11 +3455,15 @@ class BrAPIClient:
         n = len(values)
         mean = sum(values) / n
         sorted_values = sorted(values)
-        median = sorted_values[n // 2] if n % 2 == 1 else (sorted_values[n // 2 - 1] + sorted_values[n // 2]) / 2
+        median = (
+            sorted_values[n // 2]
+            if n % 2 == 1
+            else (sorted_values[n // 2 - 1] + sorted_values[n // 2]) / 2
+        )
 
         if n > 1:
             variance = sum((x - mean) ** 2 for x in values) / (n - 1)
-            std = variance ** 0.5
+            std = variance**0.5
         else:
             std = 0
 
@@ -3398,6 +3697,7 @@ class BrAPIClient:
 # Convenience Functions
 # =============================================================================
 
+
 def get_cassavabase_client(**kwargs) -> BrAPIClient:
     """Get a pre-configured CassavaBase client."""
     return BrAPIClient(BrAPIServer.CASSAVABASE, **kwargs)
@@ -3441,6 +3741,7 @@ def create_custom_client(base_url: str, name: str = "Custom", **kwargs) -> BrAPI
 # =============================================================================
 # Additional Convenience Functions
 # =============================================================================
+
 
 def search_cassava_germplasm(query: str, limit: int = 100) -> List[Germplasm]:
     """
@@ -3575,10 +3876,7 @@ def get_available_servers() -> Dict[str, str]:
     Returns:
         Dictionary mapping server names to URLs
     """
-    return {
-        config.name: config.base_url
-        for config in SERVER_CONFIGS.values()
-    }
+    return {config.name: config.base_url for config in SERVER_CONFIGS.values()}
 
 
 def batch_search_germplasm(
@@ -3603,17 +3901,21 @@ def batch_search_germplasm(
         for query in queries:
             try:
                 germplasm = client.list_germplasm(germplasmName=query, pageSize=20)
-                result.successful.append({
-                    "query": query,
-                    "results": [g.to_dict() for g in germplasm],
-                    "count": len(germplasm),
-                })
+                result.successful.append(
+                    {
+                        "query": query,
+                        "results": [g.to_dict() for g in germplasm],
+                        "count": len(germplasm),
+                    }
+                )
             except BrAPIError as e:
-                result.failed.append({
-                    "query": query,
-                    "error": str(e),
-                    "error_type": type(e).__name__,
-                })
+                result.failed.append(
+                    {
+                        "query": query,
+                        "error": str(e),
+                        "error_type": type(e).__name__,
+                    }
+                )
                 errors_by_type[type(e).__name__] += 1
 
     result.errors_by_type = dict(errors_by_type)

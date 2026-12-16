@@ -14,15 +14,16 @@ Identifiers are normalized to enable matching across databases that may use
 different naming conventions (e.g., Zm00001d012345 vs GRMZM2G012345 for maize genes).
 """
 
-from dataclasses import dataclass, field
-from typing import Optional, Dict, List, Set, Any
-from enum import Enum
 import hashlib
 import re
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Any, Dict, List, Optional, Set
 
 
 class EntityType(Enum):
     """Types of biological entities supported by AgBioData MCP."""
+
     GENE = "gene"
     VARIANT = "variant"
     ACCESSION = "accession"
@@ -35,6 +36,7 @@ class EntityType(Enum):
 
 class Organism(Enum):
     """Organisms represented in AgBioData databases."""
+
     # Plants
     MAIZE = "Zea mays"
     SOYBEAN = "Glycine max"
@@ -71,6 +73,7 @@ class Entity:
         attributes: Key-value annotations (ontology terms, descriptions, etc.)
         alternate_ids: Other identifiers that map to this entity
     """
+
     identifier: str
     entity_type: EntityType
     source_database: str
@@ -96,7 +99,7 @@ class Entity:
             return ""
         normalized = identifier.strip().upper()
         # Remove version suffixes (e.g., .1, .2)
-        normalized = re.sub(r'\.\d+$', '', normalized)
+        normalized = re.sub(r"\.\d+$", "", normalized)
         return normalized
 
     def get_hash(self) -> bytes:
@@ -107,7 +110,7 @@ class Entity:
         security for set intersection operations.
         """
         # Include type and identifier in hash to avoid collisions across types
-        hash_input = f"{self.entity_type.value}:{self.identifier}".encode('utf-8')
+        hash_input = f"{self.entity_type.value}:{self.identifier}".encode("utf-8")
         return hashlib.sha256(hash_input).digest()[:16]
 
     def get_canonical_hash(self) -> bytes:
@@ -125,13 +128,15 @@ class Entity:
 
         if canonical:
             # Use canonical ID for hash
-            hash_input = f"{self.entity_type.value}:canonical:{canonical.canonical}".encode('utf-8')
+            hash_input = f"{self.entity_type.value}:canonical:{canonical.canonical}".encode("utf-8")
         else:
             # No known mapping - try alternate IDs
             for alt_id in self.alternate_ids:
                 canonical = mapper.get_canonical(alt_id)
                 if canonical:
-                    hash_input = f"{self.entity_type.value}:canonical:{canonical.canonical}".encode('utf-8')
+                    hash_input = f"{self.entity_type.value}:canonical:{canonical.canonical}".encode(
+                        "utf-8"
+                    )
                     break
             else:
                 # Fall back to regular hash
@@ -141,9 +146,9 @@ class Entity:
 
     def get_hash_int(self) -> int:
         """Get hash as an integer for arithmetic secret sharing."""
-        return int.from_bytes(self.get_hash(), byteorder='big')
+        return int.from_bytes(self.get_hash(), byteorder="big")
 
-    def matches(self, other: 'Entity') -> bool:
+    def matches(self, other: "Entity") -> bool:
         """Check if this entity matches another (same type and identifier)."""
         if self.entity_type != other.entity_type:
             return False
@@ -168,7 +173,7 @@ class Entity:
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> 'Entity':
+    def from_dict(cls, data: Dict[str, Any]) -> "Entity":
         """Create entity from dictionary."""
         entity_type = EntityType(data["entity_type"])
         organism = Organism(data.get("organism", "unknown"))
@@ -221,7 +226,7 @@ class Gene(Entity):
         go_terms: Optional[List[str]] = None,
         attributes: Optional[Dict[str, Any]] = None,
         alternate_ids: Optional[Set[str]] = None,
-        **kwargs
+        **kwargs,
     ):
         attrs = attributes or {}
         if symbol:
@@ -295,7 +300,7 @@ class Variant(Entity):
         gene_id: Optional[str] = None,
         attributes: Optional[Dict[str, Any]] = None,
         alternate_ids: Optional[Set[str]] = None,
-        **kwargs
+        **kwargs,
     ):
         attrs = attributes or {}
         if chromosome:
@@ -350,7 +355,7 @@ class Accession(Entity):
         country_of_origin: Optional[str] = None,
         attributes: Optional[Dict[str, Any]] = None,
         alternate_ids: Optional[Set[str]] = None,
-        **kwargs
+        **kwargs,
     ):
         attrs = attributes or {}
         if name:
@@ -398,7 +403,7 @@ class Phenotype(Entity):
         linked_entity_id: Optional[str] = None,
         attributes: Optional[Dict[str, Any]] = None,
         alternate_ids: Optional[Set[str]] = None,
-        **kwargs
+        **kwargs,
     ):
         attrs = attributes or {}
         if trait_name:

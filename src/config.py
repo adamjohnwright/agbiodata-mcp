@@ -25,17 +25,18 @@ Usage:
     print(config.ensembl_rate_limit)
 """
 
-import os
 import logging
+import os
 from dataclasses import dataclass, field
-from typing import Optional, Dict, Any, List
 from enum import Enum
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
 
 class Environment(Enum):
     """Deployment environment."""
+
     DEVELOPMENT = "development"
     STAGING = "staging"
     PRODUCTION = "production"
@@ -44,6 +45,7 @@ class Environment(Enum):
 @dataclass
 class DatabaseConfig:
     """Configuration for a specific database."""
+
     name: str
     enabled: bool = True
     base_url: Optional[str] = None
@@ -62,6 +64,7 @@ class Config:
 
     All settings can be overridden via environment variables.
     """
+
     # Environment
     env: Environment = Environment.DEVELOPMENT
     debug: bool = False
@@ -100,9 +103,9 @@ class Config:
     # Validation settings
     max_gene_ids_per_request: int = 1000
     max_sequence_length: int = 100000
-    allowed_blast_programs: List[str] = field(default_factory=lambda: [
-        "blastn", "blastp", "blastx", "tblastn", "tblastx"
-    ])
+    allowed_blast_programs: List[str] = field(
+        default_factory=lambda: ["blastn", "blastp", "blastx", "tblastn", "tblastx"]
+    )
 
     def __post_init__(self):
         """Load configuration from environment variables."""
@@ -146,12 +149,24 @@ class Config:
 
         # Feature flags
         self.enable_caching = os.getenv("ENABLE_CACHING", "true").lower() in ("true", "1", "yes")
-        self.enable_rate_limiting = os.getenv("ENABLE_RATE_LIMITING", "true").lower() in ("true", "1", "yes")
-        self.enable_circuit_breaker = os.getenv("ENABLE_CIRCUIT_BREAKER", "true").lower() in ("true", "1", "yes")
+        self.enable_rate_limiting = os.getenv("ENABLE_RATE_LIMITING", "true").lower() in (
+            "true",
+            "1",
+            "yes",
+        )
+        self.enable_circuit_breaker = os.getenv("ENABLE_CIRCUIT_BREAKER", "true").lower() in (
+            "true",
+            "1",
+            "yes",
+        )
 
         # Circuit breaker
-        self.circuit_breaker_failure_threshold = int(os.getenv("CIRCUIT_BREAKER_FAILURE_THRESHOLD", "5"))
-        self.circuit_breaker_recovery_timeout = int(os.getenv("CIRCUIT_BREAKER_RECOVERY_TIMEOUT", "30"))
+        self.circuit_breaker_failure_threshold = int(
+            os.getenv("CIRCUIT_BREAKER_FAILURE_THRESHOLD", "5")
+        )
+        self.circuit_breaker_recovery_timeout = int(
+            os.getenv("CIRCUIT_BREAKER_RECOVERY_TIMEOUT", "30")
+        )
 
         # Validation limits
         self.max_gene_ids_per_request = int(os.getenv("MAX_GENE_IDS_PER_REQUEST", "1000"))

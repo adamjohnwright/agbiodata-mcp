@@ -10,17 +10,18 @@ Example use case:
      revealing which specific genes I'm interested in."
 """
 
-from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Any, Set
-from enum import Enum
-import logging
 import asyncio
+import logging
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Any, Dict, List, Optional, Set
 
-from .registry import ToolRegistry, Tool, ToolCategory
+from .registry import Tool, ToolCategory, ToolRegistry
 
 # Import real database adapter for actual API calls
 try:
-    from ..adapters.database_adapter import get_database_adapter, DatabaseAdapter
+    from ..adapters.database_adapter import DatabaseAdapter, get_database_adapter
+
     HAS_REAL_ADAPTER = True
 except ImportError:
     HAS_REAL_ADAPTER = False
@@ -31,6 +32,7 @@ logger = logging.getLogger(__name__)
 
 class EnrichmentType(Enum):
     """Types of enrichment analysis."""
+
     GO_BIOLOGICAL_PROCESS = "go_bp"
     GO_MOLECULAR_FUNCTION = "go_mf"
     GO_CELLULAR_COMPONENT = "go_cc"
@@ -41,6 +43,7 @@ class EnrichmentType(Enum):
 @dataclass
 class EnrichmentResult:
     """Result from a single database's enrichment analysis."""
+
     database: str
     enrichment_type: EnrichmentType
     term_id: str
@@ -56,6 +59,7 @@ class EnrichmentResult:
 @dataclass
 class FederatedEnrichmentResult:
     """Aggregated enrichment results across databases."""
+
     query_id: str
     enrichment_type: EnrichmentType
     databases_queried: List[str]
@@ -117,6 +121,7 @@ class FederatedEnrichment:
             privacy_mode: If True, don't return per-gene information
         """
         import secrets
+
         query_id = f"enrich_{secrets.token_hex(4)}"
 
         # Find databases to query
@@ -130,6 +135,7 @@ class FederatedEnrichment:
         # for databases that support real API calls
         if not tools_by_db and HAS_REAL_ADAPTER:
             from .registry import Tool, ToolCategory
+
             for db_name in databases:
                 # Check if database has a real adapter
                 adapter = get_database_adapter()
@@ -160,12 +166,14 @@ class FederatedEnrichment:
         tasks = []
         for db_name, tool in tools_by_db.items():
             db_gene_ids = gene_ids_by_db.get(db_name, gene_ids)  # Fall back to original list
-            tasks.append(self._run_enrichment(
-                tool=tool,
-                gene_ids=db_gene_ids,
-                enrichment_type=enrichment_type,
-                p_value_threshold=p_value_threshold,
-            ))
+            tasks.append(
+                self._run_enrichment(
+                    tool=tool,
+                    gene_ids=db_gene_ids,
+                    enrichment_type=enrichment_type,
+                    p_value_threshold=p_value_threshold,
+                )
+            )
 
         # Collect results
         all_results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -186,9 +194,7 @@ class FederatedEnrichment:
         return list(set(t.database for t in tools))
 
     def _find_enrichment_tools(
-        self,
-        databases: List[str],
-        enrichment_type: EnrichmentType
+        self, databases: List[str], enrichment_type: EnrichmentType
     ) -> Dict[str, Tool]:
         """Find enrichment tools for each database."""
         tools_by_db = {}
@@ -201,9 +207,11 @@ class FederatedEnrichment:
             if tools:
                 # Prefer GO enrichment for GO types, pathway for pathway
                 for tool in tools:
-                    if enrichment_type in [EnrichmentType.GO_BIOLOGICAL_PROCESS,
-                                           EnrichmentType.GO_MOLECULAR_FUNCTION,
-                                           EnrichmentType.GO_CELLULAR_COMPONENT]:
+                    if enrichment_type in [
+                        EnrichmentType.GO_BIOLOGICAL_PROCESS,
+                        EnrichmentType.GO_MOLECULAR_FUNCTION,
+                        EnrichmentType.GO_CELLULAR_COMPONENT,
+                    ]:
                         if "go" in tool.tool_id.lower():
                             tools_by_db[db_name] = tool
                             break
@@ -217,11 +225,7 @@ class FederatedEnrichment:
 
         return tools_by_db
 
-    def _map_gene_ids(
-        self,
-        gene_ids: List[str],
-        databases: List[str]
-    ) -> Dict[str, List[str]]:
+    def _map_gene_ids(self, gene_ids: List[str], databases: List[str]) -> Dict[str, List[str]]:
         """Return the gene IDs to send to each database.
 
         IDs are passed through unchanged; each upstream client resolves its
@@ -319,24 +323,27 @@ class FederatedEnrichment:
 
                 # Simplified p-value (exponential decay based on fold enrichment)
                 import math
+
                 p_value = max(0.001, math.exp(-fold_enrichment * gene_count / 2))
 
                 # Apply Benjamini-Hochberg-style adjustment (simplified)
                 adjusted_p_value = min(p_value * len(all_go_terms), 1.0)
 
                 if adjusted_p_value <= p_value_threshold:
-                    enrichment_results.append(EnrichmentResult(
-                        database=tool.database,
-                        enrichment_type=enrichment_type,
-                        term_id=go_id,
-                        term_name=term_info["term_name"],
-                        p_value=p_value,
-                        adjusted_p_value=adjusted_p_value,
-                        gene_count=gene_count,
-                        background_count=background_count,
-                        fold_enrichment=fold_enrichment,
-                        genes=list(term_info["genes"]),
-                    ))
+                    enrichment_results.append(
+                        EnrichmentResult(
+                            database=tool.database,
+                            enrichment_type=enrichment_type,
+                            term_id=go_id,
+                            term_name=term_info["term_name"],
+                            p_value=p_value,
+                            adjusted_p_value=adjusted_p_value,
+                            gene_count=gene_count,
+                            background_count=background_count,
+                            fold_enrichment=fold_enrichment,
+                            genes=list(term_info["genes"]),
+                        )
+                    )
 
             # Sort by p-value
             enrichment_results.sort(key=lambda x: x.p_value)
@@ -404,14 +411,16 @@ class FederatedEnrichment:
             combined_pval = min(r.p_value for r in term_results)
             databases_with_term = [r.database for r in term_results]
 
-            top_terms.append({
-                "term_id": term_id,
-                "term_name": term_results[0].term_name,
-                "combined_p_value": combined_pval,
-                "num_databases": len(databases_with_term),
-                "databases": databases_with_term if not privacy_mode else None,
-                "total_genes": sum(r.gene_count for r in term_results),
-            })
+            top_terms.append(
+                {
+                    "term_id": term_id,
+                    "term_name": term_results[0].term_name,
+                    "combined_p_value": combined_pval,
+                    "num_databases": len(databases_with_term),
+                    "databases": databases_with_term if not privacy_mode else None,
+                    "total_genes": sum(r.gene_count for r in term_results),
+                }
+            )
 
         # Sort by combined p-value and number of databases
         top_terms.sort(key=lambda x: (x["combined_p_value"], -x["num_databases"]))

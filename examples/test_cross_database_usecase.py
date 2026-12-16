@@ -11,11 +11,11 @@ Use cases tested:
 3. "What germplasm has this gene?" - Connect genomics to germplasm
 """
 
-import sys
 import os
+import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src', 'adapters'))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src', 'core'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src", "adapters"))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src", "core"))
 
 from datetime import datetime
 
@@ -40,52 +40,56 @@ def test_adapter_connectivity():
     print("Testing SoyBase (InterMine)...", end=" ")
     try:
         from intermine_client import get_soybase_client
+
         with get_soybase_client() as client:
             organisms = client.list_organisms()
-            results['SoyBase'] = f"OK - {len(organisms)} organisms"
+            results["SoyBase"] = f"OK - {len(organisms)} organisms"
             print(f"OK ({len(organisms)} organisms)")
     except Exception as e:
-        results['SoyBase'] = f"FAILED: {e}"
+        results["SoyBase"] = f"FAILED: {e}"
         print(f"FAILED: {e}")
 
     # Test Ensembl Plants
     print("Testing Ensembl Plants...", end=" ")
     try:
         from ensembl_client import get_ensembl_plants_client
+
         with get_ensembl_plants_client() as client:
             species = client.get_available_plant_species()
-            results['Ensembl Plants'] = f"OK - {len(species)} species"
+            results["Ensembl Plants"] = f"OK - {len(species)} species"
             print(f"OK ({len(species)} species)")
     except Exception as e:
-        results['Ensembl Plants'] = f"FAILED: {e}"
+        results["Ensembl Plants"] = f"FAILED: {e}"
         print(f"FAILED: {e}")
 
     # Test EVA
     print("Testing EVA (Variant Archive)...", end=" ")
     try:
         from eva_client import get_eva_client
+
         with get_eva_client() as client:
             studies = client.get_all_studies()
-            results['EVA'] = f"OK - {len(studies)} studies"
+            results["EVA"] = f"OK - {len(studies)} studies"
             print(f"OK ({len(studies)} studies)")
     except Exception as e:
-        results['EVA'] = f"FAILED: {e}"
+        results["EVA"] = f"FAILED: {e}"
         print(f"FAILED: {e}")
 
     # Test GRIN
     print("Testing GRIN (Germplasm)...", end=" ")
     try:
         from grin_client import get_grin_client
+
         with get_grin_client() as client:
             if client.ping():
                 crops = client.get_supported_crops()
-                results['GRIN'] = f"OK - {len(crops)} crops supported"
+                results["GRIN"] = f"OK - {len(crops)} crops supported"
                 print(f"OK ({len(crops)} crops)")
             else:
-                results['GRIN'] = "FAILED: Server not responding"
+                results["GRIN"] = "FAILED: Server not responding"
                 print("FAILED: Server not responding")
     except Exception as e:
-        results['GRIN'] = f"FAILED: {e}"
+        results["GRIN"] = f"FAILED: {e}"
         print(f"FAILED: {e}")
 
     return results
@@ -107,14 +111,15 @@ def test_usecase_gene_lookup():
     print_subheader("Querying Ensembl Plants")
     try:
         from ensembl_client import get_ensembl_plants_client
+
         with get_ensembl_plants_client() as client:
             gene = client.lookup_gene(gene_id)
             if gene:
-                results['ensembl'] = {
-                    'id': gene.id,
-                    'location': f"{gene.seq_region_name}:{gene.start}-{gene.end}",
-                    'biotype': gene.biotype,
-                    'description': gene.description,
+                results["ensembl"] = {
+                    "id": gene.id,
+                    "location": f"{gene.seq_region_name}:{gene.start}-{gene.end}",
+                    "biotype": gene.biotype,
+                    "description": gene.description,
                 }
                 print(f"Found in Ensembl Plants:")
                 print(f"  ID: {gene.id}")
@@ -130,14 +135,19 @@ def test_usecase_gene_lookup():
     print_subheader("Querying SoyBase for Related Genes")
     try:
         from intermine_client import get_soybase_client
+
         with get_soybase_client() as client:
             # Search for genes with similar function
             genes = client.search_genes("Zm00001e000001", limit=3)
             if genes:
-                results['soybase_related'] = [g.primary_id for g in genes]
+                results["soybase_related"] = [g.primary_id for g in genes]
                 print(f"Found {len(genes)} potentially related genes in SoyBase:")
                 for g in genes[:3]:
-                    desc = g.description[:60] + "..." if g.description and len(g.description) > 60 else g.description
+                    desc = (
+                        g.description[:60] + "..."
+                        if g.description and len(g.description) > 60
+                        else g.description
+                    )
                     print(f"  - {g.primary_id}: {desc}")
             else:
                 print("No related genes found in SoyBase")
@@ -163,13 +173,18 @@ def test_usecase_functional_search():
     print_subheader("Searching SoyBase")
     try:
         from intermine_client import get_soybase_client
+
         with get_soybase_client() as client:
             genes = client.search_genes("drought tolerance", organism="G. max", limit=5)
             if genes:
-                results['soybase'] = [g.primary_id for g in genes]
+                results["soybase"] = [g.primary_id for g in genes]
                 print(f"Found {len(genes)} drought-related genes in soybean:")
                 for g in genes[:5]:
-                    desc = g.description[:50] + "..." if g.description and len(g.description) > 50 else g.description
+                    desc = (
+                        g.description[:50] + "..."
+                        if g.description and len(g.description) > 50
+                        else g.description
+                    )
                     print(f"  - {g.primary_id}: {desc}")
             else:
                 print("No drought genes found")
@@ -180,10 +195,11 @@ def test_usecase_functional_search():
     print_subheader("Searching by GO Term (GO:0009414 - response to water deprivation)")
     try:
         from intermine_client import get_soybase_client
+
         with get_soybase_client() as client:
             genes = client.get_genes_by_go_term("GO:0009414", organism="G. max", limit=5)
             if genes:
-                results['soybase_go'] = [g.primary_id for g in genes]
+                results["soybase_go"] = [g.primary_id for g in genes]
                 print(f"Found {len(genes)} genes with GO:0009414:")
                 for g in genes[:5]:
                     print(f"  - {g.primary_id}")
@@ -210,16 +226,13 @@ def test_usecase_germplasm_connection():
     print_subheader("Querying GRIN for Maize Germplasm")
     try:
         from grin_client import get_grin_client
+
         with get_grin_client() as client:
-            search_results = client.search_accessions(
-                genus="Zea",
-                species="mays",
-                limit=10
-            )
+            search_results = client.search_accessions(genus="Zea", species="mays", limit=10)
             if search_results.results:
-                results['grin'] = {
-                    'total': search_results.total_count,
-                    'samples': [a.accession_id for a in search_results.results[:5]]
+                results["grin"] = {
+                    "total": search_results.total_count,
+                    "samples": [a.accession_id for a in search_results.results[:5]],
                 }
                 print(f"Found {search_results.total_count} maize accessions in GRIN:")
                 for acc in search_results.results[:5]:
@@ -234,10 +247,11 @@ def test_usecase_germplasm_connection():
     print_subheader("Geographic Distribution of Maize Germplasm")
     try:
         from grin_client import get_grin_client
+
         with get_grin_client() as client:
             distribution = client.get_geographic_distribution(genus="Zea", species="mays")
             if distribution:
-                results['distribution'] = dict(list(distribution.items())[:10])
+                results["distribution"] = dict(list(distribution.items())[:10])
                 print("Top countries with maize germplasm:")
                 for country, count in list(distribution.items())[:10]:
                     print(f"  - {country}: {count} accessions")
@@ -252,7 +266,7 @@ def test_id_mapping():
     print_header("Testing ID Mapping System")
 
     try:
-        from id_mapping import get_id_mapper, IDNormalizer
+        from id_mapping import IDNormalizer, get_id_mapper
 
         mapper = get_id_mapper()
         stats = mapper.get_statistics()
@@ -288,6 +302,7 @@ def test_id_mapping():
     except Exception as e:
         print(f"ID mapping test failed: {e}")
         import traceback
+
         traceback.print_exc()
 
 

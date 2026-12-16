@@ -7,14 +7,38 @@ from src.core import gene_search
 from src.core.gene_search import list_organisms, resolve_organism, search_genes
 
 SPECIES = [
-    {"name": "glycine_max", "display_name": "Glycine max", "common_name": "Soybean",
-     "taxon_id": "3847", "assembly": "Glycine_max_v2.1", "strain": None},
-    {"name": "zea_mays", "display_name": "Zea mays", "common_name": "Maize",
-     "taxon_id": "4577", "assembly": "Zm-B73-REFERENCE-NAM-5.0", "strain": None},
-    {"name": "triticum_aestivum", "display_name": "Triticum aestivum", "common_name": "Bread wheat",
-     "taxon_id": "4565", "assembly": "IWGSC", "strain": None},
-    {"name": "triticum_aestivum_landmark", "display_name": "Triticum aestivum Landmark",
-     "common_name": "Bread wheat", "taxon_id": "4565", "assembly": "Landmark", "strain": "Landmark"},
+    {
+        "name": "glycine_max",
+        "display_name": "Glycine max",
+        "common_name": "Soybean",
+        "taxon_id": "3847",
+        "assembly": "Glycine_max_v2.1",
+        "strain": None,
+    },
+    {
+        "name": "zea_mays",
+        "display_name": "Zea mays",
+        "common_name": "Maize",
+        "taxon_id": "4577",
+        "assembly": "Zm-B73-REFERENCE-NAM-5.0",
+        "strain": None,
+    },
+    {
+        "name": "triticum_aestivum",
+        "display_name": "Triticum aestivum",
+        "common_name": "Bread wheat",
+        "taxon_id": "4565",
+        "assembly": "IWGSC",
+        "strain": None,
+    },
+    {
+        "name": "triticum_aestivum_landmark",
+        "display_name": "Triticum aestivum Landmark",
+        "common_name": "Bread wheat",
+        "taxon_id": "4565",
+        "assembly": "Landmark",
+        "strain": "Landmark",
+    },
 ]
 
 
@@ -98,7 +122,7 @@ def test_query_all_plants():
 
 def test_query_one_species_and_sanitised():
     session = FakeSession()
-    search_genes('starch: synthase (SSII)*', organism="maize", limit=5, session=session)
+    search_genes("starch: synthase (SSII)*", organism="maize", limit=5, session=session)
     params = session.calls[0][1]
     assert params["query"] == "(starch synthase SSII) AND system_name:zea_mays"
     assert params["size"] == 5
@@ -121,9 +145,13 @@ def test_results_parsed():
         {
             "hitCount": 14,
             "entries": [
-                entry("GLYMA_14G084700", "DREB1",
-                      "dehydration responsive element binding protein [Source:NCBI gene (formerly Entrezgene);Acc:547642]",
-                      "Glycine max", "glycine_max"),
+                entry(
+                    "GLYMA_14G084700",
+                    "DREB1",
+                    "dehydration responsive element binding protein [Source:NCBI gene (formerly Entrezgene);Acc:547642]",
+                    "Glycine max",
+                    "glycine_max",
+                ),
                 entry("Zm00001eb000080", None, None, "Zea mays", "zea_mays"),
             ],
         }

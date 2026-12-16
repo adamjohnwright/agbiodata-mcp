@@ -4,33 +4,34 @@ Tests for Tool Registry and Federated Tools.
 Tests the ToolRegistry, FederatedBLAST, and FederatedEnrichment classes.
 """
 
-import pytest
 import asyncio
-import sys
 import os
+import sys
+
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src.tools.registry import (
-    ToolCategory,
-    ToolEndpoint,
-    Tool,
-    ToolRegistry,
-    KNOWN_TOOLS,
-)
 from src.tools.blast import (
-    BlastProgram,
     BlastDatabase,
     BlastHit,
+    BlastProgram,
     BlastResult,
-    FederatedBlastResult,
     FederatedBLAST,
+    FederatedBlastResult,
 )
 from src.tools.enrichment import (
-    EnrichmentType,
     EnrichmentResult,
-    FederatedEnrichmentResult,
+    EnrichmentType,
     FederatedEnrichment,
+    FederatedEnrichmentResult,
+)
+from src.tools.registry import (
+    KNOWN_TOOLS,
+    Tool,
+    ToolCategory,
+    ToolEndpoint,
+    ToolRegistry,
 )
 
 
@@ -70,7 +71,7 @@ class TestToolEndpoint:
             method="GET",
             auth_required=True,
             rate_limit=5,
-            timeout_seconds=60
+            timeout_seconds=60,
         )
         assert endpoint.method == "GET"
         assert endpoint.auth_required is True
@@ -88,7 +89,7 @@ class TestTool:
             name="Test BLAST",
             category=ToolCategory.BLAST,
             database="TestDB",
-            description="A test BLAST tool"
+            description="A test BLAST tool",
         )
         assert tool.tool_id == "test_blast"
         assert tool.category == ToolCategory.BLAST
@@ -103,7 +104,7 @@ class TestTool:
             category=ToolCategory.BLAST,
             database="TestDB",
             description="A test BLAST tool",
-            endpoint=endpoint
+            endpoint=endpoint,
         )
         assert tool.endpoint.url == "https://example.com/blast"
 
@@ -115,7 +116,7 @@ class TestTool:
             category=ToolCategory.BLAST,
             database="TestDB",
             description="A test BLAST tool",
-            organisms=["Zea mays", "Glycine max"]
+            organisms=["Zea mays", "Glycine max"],
         )
         assert "Zea mays" in tool.organisms
         assert "Glycine max" in tool.organisms
@@ -130,7 +131,7 @@ class TestTool:
             description="A test BLAST tool",
             input_types=["sequence"],
             output_types=["blast_hits"],
-            organisms=["Zea mays"]
+            organisms=["Zea mays"],
         )
         d = tool.to_dict()
 
@@ -168,7 +169,7 @@ class TestToolRegistry:
             name="Custom Tool",
             category=ToolCategory.BLAST,
             database="CustomDB",
-            description="A custom tool"
+            description="A custom tool",
         )
         registry.register(tool)
 
@@ -217,10 +218,7 @@ class TestToolRegistry:
     def test_find_tools_combined_filters(self):
         """Test finding tools with combined filters."""
         registry = ToolRegistry(load_defaults=True)
-        tools = registry.find_tools(
-            category=ToolCategory.BLAST,
-            organism="Zea mays"
-        )
+        tools = registry.find_tools(category=ToolCategory.BLAST, organism="Zea mays")
 
         for tool in tools:
             assert tool.category == ToolCategory.BLAST
@@ -309,7 +307,7 @@ class TestBlastHit:
             subject_start=1,
             subject_end=100,
             evalue=1e-50,
-            bit_score=200.0
+            bit_score=200.0,
         )
         assert hit.database == "TestDB"
         assert hit.identity == 95.5
@@ -350,7 +348,7 @@ class TestFederatedBLAST:
             query_sequence=query,
             program=BlastProgram.BLASTN,
             databases=["MaizeGDB"],
-            evalue_threshold=1e-5
+            evalue_threshold=1e-5,
         )
 
         assert isinstance(result, FederatedBlastResult)
@@ -366,7 +364,7 @@ class TestFederatedBLAST:
             query_sequence=query,
             program=BlastProgram.BLASTN,
             databases=["MaizeGDB", "SoyBase"],
-            evalue_threshold=1e-5
+            evalue_threshold=1e-5,
         )
 
         assert len(result.databases_queried) == 2
@@ -380,7 +378,7 @@ class TestFederatedBLAST:
             query_sequence=query,
             program=BlastProgram.BLASTN,
             databases=["MaizeGDB"],
-            identity_threshold=90.0
+            identity_threshold=90.0,
         )
 
         # All hits should meet identity threshold
@@ -396,7 +394,7 @@ class TestFederatedBLAST:
             query_sequence=query,
             program=BlastProgram.BLASTN,
             databases=["MaizeGDB"],
-            privacy_mode=True
+            privacy_mode=True,
         )
 
         # Privacy mode should not include per-database results
@@ -408,9 +406,7 @@ class TestFederatedBLAST:
         query = "ATGGCGATCGATCGATCGATCG"
 
         result = await blast.search(
-            query_sequence=query,
-            program=BlastProgram.BLASTN,
-            databases=None  # All databases
+            query_sequence=query, program=BlastProgram.BLASTN, databases=None  # All databases
         )
 
         assert len(result.databases_queried) > 0
@@ -442,7 +438,7 @@ class TestEnrichmentResult:
             adjusted_p_value=0.01,
             gene_count=10,
             background_count=100,
-            fold_enrichment=5.0
+            fold_enrichment=5.0,
         )
         assert result.term_id == "GO:0009414"
         assert result.p_value == 0.001
@@ -482,7 +478,7 @@ class TestFederatedEnrichment:
         result = await enrichment.analyze(
             gene_ids=gene_ids,
             enrichment_type=EnrichmentType.GO_BIOLOGICAL_PROCESS,
-            databases=["MaizeGDB"]
+            databases=["MaizeGDB"],
         )
 
         assert isinstance(result, FederatedEnrichmentResult)
@@ -496,7 +492,7 @@ class TestFederatedEnrichment:
         result = await enrichment.analyze(
             gene_ids=gene_ids,
             enrichment_type=EnrichmentType.GO_BIOLOGICAL_PROCESS,
-            databases=["MaizeGDB", "Gramene"]
+            databases=["MaizeGDB", "Gramene"],
         )
 
         assert len(result.databases_queried) == 2
@@ -507,9 +503,7 @@ class TestFederatedEnrichment:
         gene_ids = ["GENE001", "GENE002", "GENE003"]
 
         result = await enrichment.analyze(
-            gene_ids=gene_ids,
-            enrichment_type=EnrichmentType.PATHWAY,
-            databases=["SoyBase"]
+            gene_ids=gene_ids, enrichment_type=EnrichmentType.PATHWAY, databases=["SoyBase"]
         )
 
         assert result.enrichment_type == EnrichmentType.PATHWAY
@@ -523,7 +517,7 @@ class TestFederatedEnrichment:
             gene_ids=gene_ids,
             enrichment_type=EnrichmentType.GO_BIOLOGICAL_PROCESS,
             databases=["MaizeGDB"],
-            privacy_mode=True
+            privacy_mode=True,
         )
 
         # Privacy mode should not include per-database results
@@ -537,7 +531,7 @@ class TestFederatedEnrichment:
         result = await enrichment.analyze(
             gene_ids=gene_ids,
             enrichment_type=EnrichmentType.GO_BIOLOGICAL_PROCESS,
-            databases=["MaizeGDB"]
+            databases=["MaizeGDB"],
         )
 
         # Should have top terms

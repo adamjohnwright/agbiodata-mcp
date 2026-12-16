@@ -53,15 +53,16 @@ Example usage:
     suggestions = client.suggest("flowering")
 """
 
+import hashlib
 import json
 import logging
 import time
-import hashlib
-from typing import List, Dict, Optional, Any, Tuple, Union
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
+from typing import Any, Dict, List, Optional, Tuple, Union
+
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -71,6 +72,7 @@ logger = logging.getLogger(__name__)
 
 class WheatISServer(Enum):
     """Supported WheatIS/FAIDARE server instances."""
+
     WHEATIS = "wheatis"  # Wheat-specific portal
     FAIDARE = "faidare"  # Full FAIDARE portal (all crops)
     CUSTOM = "custom"
@@ -79,6 +81,7 @@ class WheatISServer(Enum):
 @dataclass
 class WheatISConfig:
     """Configuration for WheatIS client."""
+
     server: WheatISServer
     base_url: str
     name: str
@@ -109,6 +112,7 @@ SERVER_CONFIGS = {
 # Data types supported by WheatIS/FAIDARE
 class DataType(Enum):
     """Data types available in WheatIS/FAIDARE search."""
+
     GERMPLASM = "Germplasm"
     STUDY = "Study"
     SITE = "Site"
@@ -138,6 +142,7 @@ WHEAT_SPECIES = {
 # Data Classes for WheatIS Responses
 # =============================================================================
 
+
 @dataclass
 class SearchResult:
     """
@@ -145,6 +150,7 @@ class SearchResult:
 
     Represents any type of data returned by the federated search.
     """
+
     identifier: str
     name: str
     entry_type: str
@@ -183,6 +189,7 @@ class GermplasmResult:
 
     Represents genetic resources from genebanks and research collections.
     """
+
     germplasm_id: str
     name: str
     accession_number: Optional[str] = None
@@ -245,6 +252,7 @@ class GeneResult:
 
     Represents genes, markers, and other genomic features.
     """
+
     gene_id: str
     name: str
     symbol: Optional[str] = None
@@ -315,6 +323,7 @@ class MarkerResult:
 
     Represents SSR, SNP, DArT, and other marker types.
     """
+
     marker_id: str
     name: str
     marker_type: Optional[str] = None  # SSR, SNP, DArT, RFLP, etc.
@@ -373,6 +382,7 @@ class StudyResult:
 
     Represents phenotyping studies, field trials, and experiments.
     """
+
     study_id: str
     name: str
     description: Optional[str] = None
@@ -438,6 +448,7 @@ class SiteResult:
 
     Represents experimental sites and locations.
     """
+
     site_id: str
     name: str
     country: Optional[str] = None
@@ -478,6 +489,7 @@ class SiteResult:
 @dataclass
 class Suggestion:
     """Autocomplete suggestion from WheatIS/FAIDARE."""
+
     text: str
     category: Optional[str] = None
     count: Optional[int] = None
@@ -495,6 +507,7 @@ class Suggestion:
 @dataclass
 class SearchResponse:
     """Complete search response with pagination and facets."""
+
     results: List[SearchResult]
     total_count: int
     page: int
@@ -522,6 +535,7 @@ class QTLResult:
 
     Represents mapped QTL from linkage analysis or GWAS studies.
     """
+
     qtl_id: str
     name: str
     trait_name: Optional[str] = None
@@ -582,6 +596,7 @@ class TraitResult:
 
     Represents phenotypic traits and observation variables.
     """
+
     trait_id: str
     name: str
     description: Optional[str] = None
@@ -625,6 +640,7 @@ class PublicationResult:
 
     Represents scientific publications associated with data.
     """
+
     publication_id: str
     title: str
     authors: List[str] = field(default_factory=list)
@@ -692,6 +708,7 @@ class PhenotypeResult:
 
     Represents individual phenotype observations/measurements.
     """
+
     observation_id: str
     germplasm_id: str
     germplasm_name: Optional[str] = None
@@ -733,6 +750,7 @@ class PhenotypeResult:
 @dataclass
 class DataSourceSummary:
     """Summary information about a federated data source."""
+
     source_id: str
     source_name: str
     base_url: Optional[str] = None
@@ -772,6 +790,7 @@ class DataSourceSummary:
 @dataclass
 class FederatedSearchSummary:
     """Summary of a federated search across multiple sources."""
+
     query: str
     total_results: int
     sources_searched: int
@@ -797,6 +816,7 @@ class FederatedSearchSummary:
 @dataclass
 class GenomicRegion:
     """Represents a genomic region for range queries."""
+
     chromosome: str
     start: Optional[int] = None
     end: Optional[int] = None
@@ -819,6 +839,7 @@ class GenomicRegion:
 @dataclass
 class CrossReference:
     """Cross-reference between entries in different databases."""
+
     source_id: str
     source_type: str
     source_database: str
@@ -842,6 +863,7 @@ class CrossReference:
 @dataclass
 class BatchSearchResult:
     """Result of a batch search operation."""
+
     queries: List[str]
     results: Dict[str, SearchResponse]
     total_results: int
@@ -861,6 +883,7 @@ class BatchSearchResult:
 # =============================================================================
 # Rate Limiter and Cache
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter for API requests."""
@@ -925,33 +948,40 @@ class ResponseCache:
 # Exception Classes
 # =============================================================================
 
+
 class WheatISError(Exception):
     """Base exception for WheatIS client errors."""
+
     pass
 
 
 class WheatISConnectionError(WheatISError):
     """Connection error to WheatIS server."""
+
     pass
 
 
 class WheatISNotFoundError(WheatISError):
     """Resource not found error."""
+
     pass
 
 
 class WheatISValidationError(WheatISError):
     """Request validation error."""
+
     pass
 
 
 class WheatISRateLimitError(WheatISError):
     """Rate limit exceeded error."""
+
     pass
 
 
 class WheatISServerError(WheatISError):
     """Server-side error."""
+
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -960,6 +990,7 @@ class WheatISServerError(WheatISError):
 # =============================================================================
 # WheatIS Client
 # =============================================================================
+
 
 class WheatISClient:
     """
@@ -1059,11 +1090,13 @@ class WheatISClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": "AgBioData-MCP-WheatISClient/1.0",
-        })
+        self.session.headers.update(
+            {
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "AgBioData-MCP-WheatISClient/1.0",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -1648,7 +1681,9 @@ class WheatISClient:
             common_crop_name=data.get("commonCropName", data.get("crop")),
             holding_institute=data.get("holdingInstitute", data.get("instituteName")),
             institute_code=data.get("instituteCode"),
-            biological_status=data.get("biologicalStatusOfAccessionCode", data.get("biologicalStatus")),
+            biological_status=data.get(
+                "biologicalStatusOfAccessionCode", data.get("biologicalStatus")
+            ),
             country_of_origin=data.get("countryOfOriginCode", data.get("country")),
             collection_date=data.get("collectionDate", data.get("acquisitionDate")),
             source_database=data.get("databaseName", data.get("source")),
@@ -1777,7 +1812,10 @@ class WheatISClient:
             start_date=data.get("startDate"),
             end_date=data.get("endDate"),
             active=data.get("active"),
-            location_name=data.get("locationName", location_info.get("locationName") if isinstance(location_info, dict) else None),
+            location_name=data.get(
+                "locationName",
+                location_info.get("locationName") if isinstance(location_info, dict) else None,
+            ),
             location_country=data.get("locationCountry", data.get("country")),
             latitude=latitude,
             longitude=longitude,
@@ -2292,10 +2330,13 @@ class WheatISClient:
         except WheatISNotFoundError:
             # Fall back to search with position filter
             query = str(region)
-            response = self._make_request("api/search", params={
-                "q": query,
-                **{k: v for k, v in params.items() if k not in ("chromosome", "start", "end")}
-            })
+            response = self._make_request(
+                "api/search",
+                params={
+                    "q": query,
+                    **{k: v for k, v in params.items() if k not in ("chromosome", "start", "end")},
+                },
+            )
 
         return self._parse_search_response(response, str(region), page, page_size)
 
@@ -2326,8 +2367,11 @@ class WheatISClient:
             page_size=100,
         )
 
-        return [self._parse_gene_result(r.properties) for r in response.results
-                if r.entry_type == DataType.GENE.value]
+        return [
+            self._parse_gene_result(r.properties)
+            for r in response.results
+            if r.entry_type == DataType.GENE.value
+        ]
 
     def find_markers_in_region(
         self,
@@ -2358,12 +2402,16 @@ class WheatISClient:
             page_size=100,
         )
 
-        results = [self._parse_marker_result(r.properties) for r in response.results
-                   if r.entry_type == DataType.MARKER.value]
+        results = [
+            self._parse_marker_result(r.properties)
+            for r in response.results
+            if r.entry_type == DataType.MARKER.value
+        ]
 
         if marker_type:
-            results = [m for m in results if m.marker_type and
-                      m.marker_type.lower() == marker_type.lower()]
+            results = [
+                m for m in results if m.marker_type and m.marker_type.lower() == marker_type.lower()
+            ]
 
         return results
 
@@ -2414,10 +2462,10 @@ class WheatISClient:
             for qtl in qtls:
                 # Check if QTL overlaps with the region
                 qtl_start = qtl.start_position or qtl.peak_position or 0
-                qtl_end = qtl.end_position or qtl.peak_position or float('inf')
+                qtl_end = qtl.end_position or qtl.peak_position or float("inf")
 
                 region_start = start or 0
-                region_end = end or float('inf')
+                region_end = end or float("inf")
 
                 if qtl_start <= region_end and qtl_end >= region_start:
                     filtered.append(qtl)
@@ -2443,6 +2491,7 @@ class WheatISClient:
             FederatedSearchSummary with counts by source and type
         """
         import time as time_module
+
         start_time = time_module.time()
 
         response = self.search(query, page_size=0)
@@ -2521,23 +2570,25 @@ class WheatISClient:
         summaries = []
 
         for source in sources:
-            summaries.append(DataSourceSummary(
-                source_id=source.get("id", ""),
-                source_name=source.get("name", ""),
-                base_url=source.get("url", source.get("baseUrl")),
-                description=source.get("description"),
-                institution=source.get("institution"),
-                country=source.get("country"),
-                crops=source.get("crops", []),
-                data_types=source.get("dataTypes", source.get("types", [])),
-                germplasm_count=source.get("germplasmCount", 0),
-                study_count=source.get("studyCount", 0),
-                gene_count=source.get("geneCount", 0),
-                marker_count=source.get("markerCount", 0),
-                is_active=source.get("isActive", source.get("active", True)),
-                last_indexed=source.get("lastIndexed"),
-                brapi_version=source.get("brapiVersion"),
-            ))
+            summaries.append(
+                DataSourceSummary(
+                    source_id=source.get("id", ""),
+                    source_name=source.get("name", ""),
+                    base_url=source.get("url", source.get("baseUrl")),
+                    description=source.get("description"),
+                    institution=source.get("institution"),
+                    country=source.get("country"),
+                    crops=source.get("crops", []),
+                    data_types=source.get("dataTypes", source.get("types", [])),
+                    germplasm_count=source.get("germplasmCount", 0),
+                    study_count=source.get("studyCount", 0),
+                    gene_count=source.get("geneCount", 0),
+                    marker_count=source.get("markerCount", 0),
+                    is_active=source.get("isActive", source.get("active", True)),
+                    last_indexed=source.get("lastIndexed"),
+                    brapi_version=source.get("brapiVersion"),
+                )
+            )
 
         return summaries
 
@@ -2606,20 +2657,20 @@ class WheatISClient:
         results = results[:max_results]
 
         # Build TSV
-        lines = [
-            "identifier\tname\ttype\tspecies\tdatabase\tdescription\turl"
-        ]
+        lines = ["identifier\tname\ttype\tspecies\tdatabase\tdescription\turl"]
 
         for r in results:
-            line = "\t".join([
-                r.identifier,
-                r.name,
-                r.entry_type,
-                r.species or "",
-                r.database_name or "",
-                (r.description or "").replace("\t", " ").replace("\n", " ")[:200],
-                r.url or "",
-            ])
+            line = "\t".join(
+                [
+                    r.identifier,
+                    r.name,
+                    r.entry_type,
+                    r.species or "",
+                    r.database_name or "",
+                    (r.description or "").replace("\t", " ").replace("\n", " ")[:200],
+                    r.url or "",
+                ]
+            )
             lines.append(line)
 
         return "\n".join(lines)
@@ -2654,39 +2705,41 @@ class WheatISClient:
                 else:
                     species = g.species
 
-            line = "\t".join([
-                g.institute_code or "",  # INSTCODE
-                g.accession_number or "",  # ACCENUMB
-                "",  # COLLNUMB
-                "",  # COLLCODE
-                genus,  # GENUS
-                species,  # SPECIES
-                "",  # SPAUTHOR
-                g.subtaxa or "",  # SUBTAXA
-                "",  # SUBTAUTHOR
-                g.common_crop_name or "",  # CROPNAME
-                g.name,  # ACCENAME
-                "",  # ACQDATE
-                g.country_of_origin or "",  # ORIGCTY
-                "",  # COLLSITE
-                "",  # DECLATITUDE
-                "",  # DECLONGITUDE
-                "",  # ELEVATION
-                g.collection_date or "",  # COLLDATE
-                "",  # BREDCODE
-                "",  # BREDNAME
-                g.biological_status or "",  # BIOLSTATUS
-                g.pedigree or "",  # ANCEST
-                "",  # COLLSRC
-                "",  # DONORCODE
-                "",  # DONORNUMB
-                "",  # OTHERNUMB
-                "",  # DUPLSITE
-                "",  # DUPLINST
-                "",  # STORAGE
-                "",  # MLSSTAT
-                "",  # REMARKS
-            ])
+            line = "\t".join(
+                [
+                    g.institute_code or "",  # INSTCODE
+                    g.accession_number or "",  # ACCENUMB
+                    "",  # COLLNUMB
+                    "",  # COLLCODE
+                    genus,  # GENUS
+                    species,  # SPECIES
+                    "",  # SPAUTHOR
+                    g.subtaxa or "",  # SUBTAXA
+                    "",  # SUBTAUTHOR
+                    g.common_crop_name or "",  # CROPNAME
+                    g.name,  # ACCENAME
+                    "",  # ACQDATE
+                    g.country_of_origin or "",  # ORIGCTY
+                    "",  # COLLSITE
+                    "",  # DECLATITUDE
+                    "",  # DECLONGITUDE
+                    "",  # ELEVATION
+                    g.collection_date or "",  # COLLDATE
+                    "",  # BREDCODE
+                    "",  # BREDNAME
+                    g.biological_status or "",  # BIOLSTATUS
+                    g.pedigree or "",  # ANCEST
+                    "",  # COLLSRC
+                    "",  # DONORCODE
+                    "",  # DONORNUMB
+                    "",  # OTHERNUMB
+                    "",  # DUPLSITE
+                    "",  # DUPLINST
+                    "",  # STORAGE
+                    "",  # MLSSTAT
+                    "",  # REMARKS
+                ]
+            )
             lines.append(line)
 
         return "\n".join(lines)
@@ -2765,15 +2818,17 @@ class WheatISClient:
             # Extract external references
             ext_refs = details.get("externalReferences", [])
             for ref in ext_refs:
-                xrefs.append(CrossReference(
-                    source_id=identifier,
-                    source_type=entry_type or "Unknown",
-                    source_database=details.get("databaseName", ""),
-                    target_id=ref.get("id", ref.get("referenceId", "")),
-                    target_type=ref.get("referenceType", "Unknown"),
-                    target_database=ref.get("referenceSource", ref.get("source", "")),
-                    relationship=ref.get("relationship", "related"),
-                ))
+                xrefs.append(
+                    CrossReference(
+                        source_id=identifier,
+                        source_type=entry_type or "Unknown",
+                        source_database=details.get("databaseName", ""),
+                        target_id=ref.get("id", ref.get("referenceId", "")),
+                        target_type=ref.get("referenceType", "Unknown"),
+                        target_database=ref.get("referenceSource", ref.get("source", "")),
+                        relationship=ref.get("relationship", "related"),
+                    )
+                )
 
         except WheatISNotFoundError:
             pass
@@ -2849,23 +2904,27 @@ class WheatISClient:
                 if isinstance(item, str):
                     suggestions.append(Suggestion(text=item))
                 elif isinstance(item, dict):
-                    suggestions.append(Suggestion(
-                        text=item.get("text", item.get("value", "")),
-                        category=item.get("category", item.get("type")),
-                        count=item.get("count"),
-                        score=item.get("score"),
-                    ))
+                    suggestions.append(
+                        Suggestion(
+                            text=item.get("text", item.get("value", "")),
+                            category=item.get("category", item.get("type")),
+                            count=item.get("count"),
+                            score=item.get("score"),
+                        )
+                    )
         elif isinstance(response, dict):
             for item in response.get("suggestions", response.get("data", [])):
                 if isinstance(item, str):
                     suggestions.append(Suggestion(text=item))
                 elif isinstance(item, dict):
-                    suggestions.append(Suggestion(
-                        text=item.get("text", item.get("value", "")),
-                        category=item.get("category", item.get("type")),
-                        count=item.get("count"),
-                        score=item.get("score"),
-                    ))
+                    suggestions.append(
+                        Suggestion(
+                            text=item.get("text", item.get("value", "")),
+                            category=item.get("category", item.get("type")),
+                            count=item.get("count"),
+                            score=item.get("score"),
+                        )
+                    )
 
         return suggestions[:limit]
 
@@ -2978,6 +3037,7 @@ class WheatISClient:
 # Convenience Functions
 # =============================================================================
 
+
 def get_wheatis_client(**kwargs) -> WheatISClient:
     """Get a pre-configured WheatIS client (wheat-specific portal)."""
     return WheatISClient(WheatISServer.WHEATIS, **kwargs)
@@ -3052,7 +3112,9 @@ if __name__ == "__main__":
         # Test gene search
         print("\n4. Searching for genes related to 'flowering time'...")
         try:
-            genes = client.search_genes(query="flowering time", species="Triticum aestivum", page_size=5)
+            genes = client.search_genes(
+                query="flowering time", species="Triticum aestivum", page_size=5
+            )
             print(f"   Found {len(genes)} genes:")
             for g in genes[:5]:
                 print(f"   - {g.display_name}: {g.description or 'No description'}")

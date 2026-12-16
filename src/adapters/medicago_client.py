@@ -18,16 +18,17 @@ Features:
 - Proper error handling with retries
 """
 
+import hashlib
 import json
 import logging
 import time
-import hashlib
-from typing import List, Dict, Optional, Any, Tuple
+from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from threading import Lock
-from collections import defaultdict
 from enum import Enum
+from threading import Lock
+from typing import Any, Dict, List, Optional, Tuple
+
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -42,6 +43,7 @@ MEDICMINE_BASE_URL = "https://mines.legumeinfo.org/medicmine"
 @dataclass
 class MedicagoConfig:
     """Configuration for MedicagoMine client."""
+
     base_url: str = MEDICMINE_BASE_URL
     rate_limit: float = 2.0  # requests per second
     cache_ttl: int = 300  # cache TTL in seconds (5 minutes)
@@ -53,6 +55,7 @@ class MedicagoConfig:
 @dataclass
 class GOAnnotation:
     """Gene Ontology annotation."""
+
     go_id: str
     term_name: str
     namespace: Optional[str] = None  # biological_process, molecular_function, cellular_component
@@ -70,6 +73,7 @@ class GOAnnotation:
 @dataclass
 class HomologResult:
     """Homolog query result."""
+
     gene_id: str
     homolog_id: str
     homolog_symbol: Optional[str] = None
@@ -91,6 +95,7 @@ class HomologResult:
 @dataclass
 class GeneResult:
     """Gene query result with annotations."""
+
     primary_id: str
     symbol: Optional[str] = None
     name: Optional[str] = None
@@ -122,6 +127,7 @@ class GeneResult:
 @dataclass
 class SearchResult:
     """Search result item."""
+
     id: int
     type: str
     primary_id: str
@@ -145,6 +151,7 @@ class SearchResult:
 @dataclass
 class ProteinInfo:
     """Detailed protein information."""
+
     primary_id: str
     accession: Optional[str] = None
     name: Optional[str] = None
@@ -170,6 +177,7 @@ class ProteinInfo:
 @dataclass
 class PathwayInfo:
     """Pathway information."""
+
     pathway_id: str
     name: Optional[str] = None
     description: Optional[str] = None
@@ -191,6 +199,7 @@ class PathwayInfo:
 @dataclass
 class ExpressionProfile:
     """Gene expression profile across conditions."""
+
     gene_id: str
     expression_data: List[Dict[str, Any]] = field(default_factory=list)
     tissues: List[str] = field(default_factory=list)
@@ -214,6 +223,7 @@ class ExpressionProfile:
 @dataclass
 class GeneFamilyInfo:
     """Gene family information."""
+
     family_id: str
     description: Optional[str] = None
     member_count: int = 0
@@ -233,6 +243,7 @@ class GeneFamilyInfo:
 @dataclass
 class SyntenyBlock:
     """Synteny block information."""
+
     block_id: Optional[str] = None
     source_chromosome: Optional[str] = None
     source_organism: Optional[str] = None
@@ -262,6 +273,7 @@ class SyntenyBlock:
 @dataclass
 class CrossReference:
     """Cross-reference to external database."""
+
     source: str
     source_id: str
     target_db: str
@@ -281,6 +293,7 @@ class CrossReference:
 @dataclass
 class BatchResult:
     """Result of a batch operation with error tracking."""
+
     total_requested: int
     successful: int
     failed: int
@@ -300,6 +313,7 @@ class BatchResult:
 @dataclass
 class GOEnrichmentResult:
     """GO term enrichment result."""
+
     go_id: str
     term_name: str
     namespace: Optional[str] = None
@@ -323,6 +337,7 @@ class GOEnrichmentResult:
 @dataclass
 class GeneComparisonResult:
     """Result of comparing two or more genes."""
+
     genes: List[str]
     shared_go_terms: List[str] = field(default_factory=list)
     shared_domains: List[str] = field(default_factory=list)
@@ -344,6 +359,7 @@ class GeneComparisonResult:
 @dataclass
 class RegionFeatures:
     """Features within a genomic region."""
+
     chromosome: str
     start: int
     end: int
@@ -366,6 +382,7 @@ class RegionFeatures:
 
 class GONamespace(Enum):
     """GO term namespaces."""
+
     BIOLOGICAL_PROCESS = "biological_process"
     MOLECULAR_FUNCTION = "molecular_function"
     CELLULAR_COMPONENT = "cellular_component"
@@ -458,16 +475,19 @@ class ResponseCache:
 
 class MedicagoError(Exception):
     """Base exception for MedicagoMine client errors."""
+
     pass
 
 
 class MedicagoConnectionError(MedicagoError):
     """Connection error to MedicagoMine server."""
+
     pass
 
 
 class MedicagoQueryError(MedicagoError):
     """Query execution error."""
+
     pass
 
 
@@ -532,10 +552,12 @@ class MedicagoClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "Accept": "application/json",
-            "User-Agent": "AgBioData-MCP-MedicagoClient/1.0",
-        })
+        self.session.headers.update(
+            {
+                "Accept": "application/json",
+                "User-Agent": "AgBioData-MCP-MedicagoClient/1.0",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -618,8 +640,7 @@ class MedicagoClient:
             logger.error(f"HTTP error for {url}: {e}")
             if e.response.status_code == 403:
                 raise MedicagoConnectionError(
-                    "Access denied to MedicMine. "
-                    "The server may have protection enabled."
+                    "Access denied to MedicMine. " "The server may have protection enabled."
                 )
             raise MedicagoQueryError(f"HTTP error: {e}")
         except json.JSONDecodeError as e:
@@ -701,29 +722,31 @@ class MedicagoClient:
         logger.debug(f"Searching genes for: {query}")
 
         # Try searching in primaryIdentifier, symbol, and name
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand" constraintLogic="A OR B OR C">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand" constraintLogic="A OR B OR C">
   <constraint path="Gene.primaryIdentifier" op="CONTAINS" value="{query}" code="A"/>
   <constraint path="Gene.symbol" op="CONTAINS" value="{query}" code="B"/>
   <constraint path="Gene.name" op="CONTAINS" value="{query}" code="C"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
 
             genes = []
             for row in result.get("results", []):
-                genes.append(GeneResult(
-                    primary_id=row[0],
-                    symbol=row[1],
-                    name=row[2],
-                    description=row[3],
-                    organism=row[4],
-                    chromosome=row[5],
-                    start=row[6],
-                    end=row[7],
-                    strand=row[8],
-                    source_database="medicmine",
-                ))
+                genes.append(
+                    GeneResult(
+                        primary_id=row[0],
+                        symbol=row[1],
+                        name=row[2],
+                        description=row[3],
+                        organism=row[4],
+                        chromosome=row[5],
+                        start=row[6],
+                        end=row[7],
+                        strand=row[8],
+                        source_database="medicmine",
+                    )
+                )
 
             return genes
 
@@ -748,9 +771,9 @@ class MedicagoClient:
         """
         logger.debug(f"Getting gene by ID: {gene_id}")
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=1)
@@ -818,14 +841,14 @@ class MedicagoClient:
         logger.debug(f"Fetching GO annotations for: {gene_id}")
 
         if include_other_ontologies:
-            query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.ontologyAnnotations.ontologyTerm.identifier Gene.ontologyAnnotations.ontologyTerm.name Gene.ontologyAnnotations.ontologyTerm.namespace Gene.ontologyAnnotations.evidence.code.code">
+            query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.ontologyAnnotations.ontologyTerm.identifier Gene.ontologyAnnotations.ontologyTerm.name Gene.ontologyAnnotations.ontologyTerm.namespace Gene.ontologyAnnotations.evidence.code.code">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
         else:
-            query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.ontologyAnnotations.ontologyTerm.identifier Gene.ontologyAnnotations.ontologyTerm.name Gene.ontologyAnnotations.ontologyTerm.namespace Gene.ontologyAnnotations.evidence.code.code">
+            query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.ontologyAnnotations.ontologyTerm.identifier Gene.ontologyAnnotations.ontologyTerm.name Gene.ontologyAnnotations.ontologyTerm.namespace Gene.ontologyAnnotations.evidence.code.code">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
   <constraint path="Gene.ontologyAnnotations.ontologyTerm.identifier" op="CONTAINS" value="GO:"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml)
@@ -836,12 +859,14 @@ class MedicagoClient:
                 go_id = row[1]
                 if go_id and go_id not in seen_go_ids:
                     seen_go_ids.add(go_id)
-                    annotations.append(GOAnnotation(
-                        go_id=go_id,
-                        term_name=row[2],
-                        namespace=row[3],
-                        evidence_code=row[4] if len(row) > 4 else None,
-                    ))
+                    annotations.append(
+                        GOAnnotation(
+                            go_id=go_id,
+                            term_name=row[2],
+                            namespace=row[3],
+                            evidence_code=row[4] if len(row) > 4 else None,
+                        )
+                    )
 
             return annotations
 
@@ -890,23 +915,25 @@ class MedicagoClient:
 
         logic = " AND ".join(logic_parts)
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.homologues.homologue.primaryIdentifier Gene.homologues.homologue.symbol Gene.homologues.homologue.organism.shortName Gene.homologues.type Gene.homologues.dataSets.name" constraintLogic="{logic}">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.homologues.homologue.primaryIdentifier Gene.homologues.homologue.symbol Gene.homologues.homologue.organism.shortName Gene.homologues.type Gene.homologues.dataSets.name" constraintLogic="{logic}">
   {" ".join(constraints)}
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
 
             homologs = []
             for row in result.get("results", []):
-                homologs.append(HomologResult(
-                    gene_id=row[0],
-                    homolog_id=row[1],
-                    homolog_symbol=row[2],
-                    homolog_organism=row[3],
-                    homolog_type=row[4],
-                    data_source=row[5] if len(row) > 5 else None,
-                ))
+                homologs.append(
+                    HomologResult(
+                        gene_id=row[0],
+                        homolog_id=row[1],
+                        homolog_symbol=row[2],
+                        homolog_organism=row[3],
+                        homolog_type=row[4],
+                        data_source=row[5] if len(row) > 5 else None,
+                    )
+                )
 
             return homologs
 
@@ -948,15 +975,17 @@ class MedicagoClient:
         search_results = []
         for item in result.get("results", []):
             fields = item.get("fields", {})
-            search_results.append(SearchResult(
-                id=item.get("id", 0),
-                type=item.get("type", facet_type),
-                primary_id=fields.get("primaryIdentifier", ""),
-                name=fields.get("name"),
-                description=fields.get("description"),
-                organism=fields.get("organism.name"),
-                relevance=item.get("relevance", 0.0),
-            ))
+            search_results.append(
+                SearchResult(
+                    id=item.get("id", 0),
+                    type=item.get("type", facet_type),
+                    primary_id=fields.get("primaryIdentifier", ""),
+                    name=fields.get("name"),
+                    description=fields.get("description"),
+                    organism=fields.get("organism.name"),
+                    relevance=item.get("relevance", 0.0),
+                )
+            )
 
         return search_results
 
@@ -977,27 +1006,29 @@ class MedicagoClient:
         """
         logger.debug(f"Searching genes by GO term: {go_term}")
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand">
   <constraint path="Gene.ontologyAnnotations.ontologyTerm.identifier" op="=" value="{go_term}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
 
             genes = []
             for row in result.get("results", []):
-                genes.append(GeneResult(
-                    primary_id=row[0],
-                    symbol=row[1],
-                    name=row[2],
-                    description=row[3],
-                    organism=row[4],
-                    chromosome=row[5],
-                    start=row[6],
-                    end=row[7],
-                    strand=row[8],
-                    source_database="medicmine",
-                ))
+                genes.append(
+                    GeneResult(
+                        primary_id=row[0],
+                        symbol=row[1],
+                        name=row[2],
+                        description=row[3],
+                        organism=row[4],
+                        chromosome=row[5],
+                        start=row[6],
+                        end=row[7],
+                        strand=row[8],
+                        source_database="medicmine",
+                    )
+                )
 
             return genes
 
@@ -1012,18 +1043,20 @@ class MedicagoClient:
         Returns:
             List of organism dicts with name, shortName, and taxonId
         """
-        query_xml = '''<query model="genomic" view="Organism.name Organism.shortName Organism.taxonId" sortOrder="Organism.name ASC">
-</query>'''
+        query_xml = """<query model="genomic" view="Organism.name Organism.shortName Organism.taxonId" sortOrder="Organism.name ASC">
+</query>"""
 
         result = self._execute_query(query_xml)
 
         organisms = []
         for row in result.get("results", []):
-            organisms.append({
-                "name": row[0],
-                "short_name": row[1],
-                "taxon_id": row[2],
-            })
+            organisms.append(
+                {
+                    "name": row[0],
+                    "short_name": row[1],
+                    "taxon_id": row[2],
+                }
+            )
 
         return organisms
 
@@ -1042,21 +1075,23 @@ class MedicagoClient:
         """
         logger.debug(f"Fetching transcripts for gene: {gene_id}")
 
-        query_xml = f'''<query model="genomic" view="Gene.transcripts.primaryIdentifier Gene.transcripts.symbol Gene.transcripts.length Gene.transcripts.chromosomeLocation.start Gene.transcripts.chromosomeLocation.end">
+        query_xml = f"""<query model="genomic" view="Gene.transcripts.primaryIdentifier Gene.transcripts.symbol Gene.transcripts.length Gene.transcripts.chromosomeLocation.start Gene.transcripts.chromosomeLocation.end">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml)
             transcripts = []
             for row in result.get("results", []):
-                transcripts.append({
-                    "primary_id": row[0],
-                    "symbol": row[1],
-                    "length": row[2],
-                    "start": row[3],
-                    "end": row[4],
-                })
+                transcripts.append(
+                    {
+                        "primary_id": row[0],
+                        "symbol": row[1],
+                        "length": row[2],
+                        "start": row[3],
+                        "end": row[4],
+                    }
+                )
             return transcripts
         except MedicagoQueryError as e:
             logger.warning(f"Error fetching transcripts for {gene_id}: {e}")
@@ -1077,21 +1112,23 @@ class MedicagoClient:
         """
         logger.debug(f"Fetching proteins for gene: {gene_id}")
 
-        query_xml = f'''<query model="genomic" view="Gene.proteins.primaryIdentifier Gene.proteins.primaryAccession Gene.proteins.length Gene.proteins.molecularWeight Gene.proteins.name">
+        query_xml = f"""<query model="genomic" view="Gene.proteins.primaryIdentifier Gene.proteins.primaryAccession Gene.proteins.length Gene.proteins.molecularWeight Gene.proteins.name">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml)
             proteins = []
             for row in result.get("results", []):
-                proteins.append({
-                    "primary_id": row[0],
-                    "accession": row[1],
-                    "length": row[2],
-                    "molecular_weight": row[3],
-                    "name": row[4],
-                })
+                proteins.append(
+                    {
+                        "primary_id": row[0],
+                        "accession": row[1],
+                        "length": row[2],
+                        "molecular_weight": row[3],
+                        "name": row[4],
+                    }
+                )
             return proteins
         except MedicagoQueryError as e:
             logger.warning(f"Error fetching proteins for {gene_id}: {e}")
@@ -1112,9 +1149,9 @@ class MedicagoClient:
         """
         logger.debug(f"Fetching pathways for gene: {gene_id}")
 
-        query_xml = f'''<query model="genomic" view="Gene.pathways.identifier Gene.pathways.name Gene.pathways.dataSets.name">
+        query_xml = f"""<query model="genomic" view="Gene.pathways.identifier Gene.pathways.name Gene.pathways.dataSets.name">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml)
@@ -1124,11 +1161,13 @@ class MedicagoClient:
                 pw_id = row[0]
                 if pw_id and pw_id not in seen:
                     seen.add(pw_id)
-                    pathways.append({
-                        "pathway_id": pw_id,
-                        "name": row[1],
-                        "data_source": row[2] if len(row) > 2 else None,
-                    })
+                    pathways.append(
+                        {
+                            "pathway_id": pw_id,
+                            "name": row[1],
+                            "data_source": row[2] if len(row) > 2 else None,
+                        }
+                    )
             return pathways
         except MedicagoQueryError as e:
             logger.warning(f"Error fetching pathways for {gene_id}: {e}")
@@ -1149,21 +1188,23 @@ class MedicagoClient:
         """
         logger.debug(f"Fetching protein domains for gene: {gene_id}")
 
-        query_xml = f'''<query model="genomic" view="Gene.proteins.proteinDomainRegions.proteinDomain.primaryIdentifier Gene.proteins.proteinDomainRegions.proteinDomain.name Gene.proteins.proteinDomainRegions.proteinDomain.type Gene.proteins.proteinDomainRegions.start Gene.proteins.proteinDomainRegions.end">
+        query_xml = f"""<query model="genomic" view="Gene.proteins.proteinDomainRegions.proteinDomain.primaryIdentifier Gene.proteins.proteinDomainRegions.proteinDomain.name Gene.proteins.proteinDomainRegions.proteinDomain.type Gene.proteins.proteinDomainRegions.start Gene.proteins.proteinDomainRegions.end">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml)
             domains = []
             for row in result.get("results", []):
-                domains.append({
-                    "domain_id": row[0],
-                    "name": row[1],
-                    "type": row[2],
-                    "start": row[3],
-                    "end": row[4],
-                })
+                domains.append(
+                    {
+                        "domain_id": row[0],
+                        "name": row[1],
+                        "type": row[2],
+                        "start": row[3],
+                        "end": row[4],
+                    }
+                )
             return domains
         except MedicagoQueryError as e:
             logger.warning(f"Error fetching protein domains for {gene_id}: {e}")
@@ -1184,21 +1225,23 @@ class MedicagoClient:
         """
         logger.debug(f"Fetching expression data for gene: {gene_id}")
 
-        query_xml = f'''<query model="genomic" view="Gene.expressionValues.sample.primaryIdentifier Gene.expressionValues.sample.tissue Gene.expressionValues.sample.condition Gene.expressionValues.value Gene.expressionValues.unit">
+        query_xml = f"""<query model="genomic" view="Gene.expressionValues.sample.primaryIdentifier Gene.expressionValues.sample.tissue Gene.expressionValues.sample.condition Gene.expressionValues.value Gene.expressionValues.unit">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml)
             expression = []
             for row in result.get("results", []):
-                expression.append({
-                    "sample_id": row[0],
-                    "tissue": row[1],
-                    "condition": row[2],
-                    "value": row[3],
-                    "unit": row[4] if len(row) > 4 else None,
-                })
+                expression.append(
+                    {
+                        "sample_id": row[0],
+                        "tissue": row[1],
+                        "condition": row[2],
+                        "value": row[3],
+                        "unit": row[4] if len(row) > 4 else None,
+                    }
+                )
             return expression
         except MedicagoQueryError as e:
             logger.warning(f"Error fetching expression for {gene_id}: {e}")
@@ -1219,9 +1262,9 @@ class MedicagoClient:
         """
         logger.debug(f"Fetching publications for gene: {gene_id}")
 
-        query_xml = f'''<query model="genomic" view="Gene.publications.pubMedId Gene.publications.title Gene.publications.firstAuthor Gene.publications.year Gene.publications.journal">
+        query_xml = f"""<query model="genomic" view="Gene.publications.pubMedId Gene.publications.title Gene.publications.firstAuthor Gene.publications.year Gene.publications.journal">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml)
@@ -1231,13 +1274,15 @@ class MedicagoClient:
                 pmid = row[0]
                 if pmid and pmid not in seen:
                     seen.add(pmid)
-                    publications.append({
-                        "pubmed_id": pmid,
-                        "title": row[1],
-                        "first_author": row[2],
-                        "year": row[3],
-                        "journal": row[4] if len(row) > 4 else None,
-                    })
+                    publications.append(
+                        {
+                            "pubmed_id": pmid,
+                            "title": row[1],
+                            "first_author": row[2],
+                            "year": row[3],
+                            "journal": row[4] if len(row) > 4 else None,
+                        }
+                    )
             return publications
         except MedicagoQueryError as e:
             logger.warning(f"Error fetching publications for {gene_id}: {e}")
@@ -1260,26 +1305,30 @@ class MedicagoClient:
         """
         logger.debug(f"Fetching synteny for gene: {gene_id}")
 
-        constraints = [f'<constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}" code="A"/>']
+        constraints = [
+            f'<constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}" code="A"/>'
+        ]
         if target_organism:
             constraints.append(
                 f'<constraint path="Gene.syntenicRegions.syntenyBlock.syntenicRegions.chromosome.organism.shortName" op="=" value="{target_organism}" code="B"/>'
             )
 
-        query_xml = f'''<query model="genomic" view="Gene.syntenicRegions.syntenyBlock.syntenicRegions.chromosome.primaryIdentifier Gene.syntenicRegions.syntenyBlock.syntenicRegions.chromosome.organism.shortName Gene.syntenicRegions.syntenyBlock.syntenicRegions.start Gene.syntenicRegions.syntenyBlock.syntenicRegions.end">
+        query_xml = f"""<query model="genomic" view="Gene.syntenicRegions.syntenyBlock.syntenicRegions.chromosome.primaryIdentifier Gene.syntenicRegions.syntenyBlock.syntenicRegions.chromosome.organism.shortName Gene.syntenicRegions.syntenyBlock.syntenicRegions.start Gene.syntenicRegions.syntenyBlock.syntenicRegions.end">
   {" ".join(constraints)}
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml)
             synteny = []
             for row in result.get("results", []):
-                synteny.append({
-                    "target_chromosome": row[0],
-                    "target_organism": row[1],
-                    "start": row[2],
-                    "end": row[3],
-                })
+                synteny.append(
+                    {
+                        "target_chromosome": row[0],
+                        "target_organism": row[1],
+                        "start": row[2],
+                        "end": row[3],
+                    }
+                )
             return synteny
         except MedicagoQueryError as e:
             logger.warning(f"Error fetching synteny for {gene_id}: {e}")
@@ -1304,9 +1353,9 @@ class MedicagoClient:
         """
         logger.debug(f"Fetching flanking regions for gene: {gene_id}")
 
-        query_xml = f'''<query model="genomic" view="Gene.flankingRegions.primaryIdentifier Gene.flankingRegions.direction Gene.flankingRegions.distance Gene.flankingRegions.includeGene Gene.flankingRegions.length">
+        query_xml = f"""<query model="genomic" view="Gene.flankingRegions.primaryIdentifier Gene.flankingRegions.direction Gene.flankingRegions.distance Gene.flankingRegions.includeGene Gene.flankingRegions.length">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml)
@@ -1352,9 +1401,9 @@ class MedicagoClient:
         logger.debug(f"Fetching sequence for gene: {gene_id}")
 
         params = {
-            "query": f'''<query model="genomic" view="Gene.primaryIdentifier Gene.sequence.residues">
+            "query": f"""<query model="genomic" view="Gene.primaryIdentifier Gene.sequence.residues">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>''',
+</query>""",
             "format": "json",
         }
 
@@ -1388,37 +1437,45 @@ class MedicagoClient:
         """
         logger.debug(f"Fetching genes on chromosome: {chromosome}")
 
-        constraints = [f'<constraint path="Gene.chromosome.primaryIdentifier" op="=" value="{chromosome}" code="A"/>']
+        constraints = [
+            f'<constraint path="Gene.chromosome.primaryIdentifier" op="=" value="{chromosome}" code="A"/>'
+        ]
         logic = "A"
 
         if start is not None:
-            constraints.append(f'<constraint path="Gene.chromosomeLocation.start" op="&gt;=" value="{start}" code="B"/>')
+            constraints.append(
+                f'<constraint path="Gene.chromosomeLocation.start" op="&gt;=" value="{start}" code="B"/>'
+            )
             logic += " AND B"
 
         if end is not None:
-            constraints.append(f'<constraint path="Gene.chromosomeLocation.end" op="&lt;=" value="{end}" code="C"/>')
+            constraints.append(
+                f'<constraint path="Gene.chromosomeLocation.end" op="&lt;=" value="{end}" code="C"/>'
+            )
             logic += " AND C"
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand" constraintLogic="{logic}" sortOrder="Gene.chromosomeLocation.start ASC">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand" constraintLogic="{logic}" sortOrder="Gene.chromosomeLocation.start ASC">
   {" ".join(constraints)}
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
             genes = []
             for row in result.get("results", []):
-                genes.append(GeneResult(
-                    primary_id=row[0],
-                    symbol=row[1],
-                    name=row[2],
-                    description=row[3],
-                    organism=row[4],
-                    chromosome=row[5],
-                    start=row[6],
-                    end=row[7],
-                    strand=row[8],
-                    source_database="medicmine",
-                ))
+                genes.append(
+                    GeneResult(
+                        primary_id=row[0],
+                        symbol=row[1],
+                        name=row[2],
+                        description=row[3],
+                        organism=row[4],
+                        chromosome=row[5],
+                        start=row[6],
+                        end=row[7],
+                        strand=row[8],
+                        source_database="medicmine",
+                    )
+                )
             return genes
         except MedicagoQueryError as e:
             logger.error(f"Error fetching genes on {chromosome}: {e}")
@@ -1439,9 +1496,9 @@ class MedicagoClient:
         """
         logger.debug(f"Fetching gene family for: {gene_id}")
 
-        query_xml = f'''<query model="genomic" view="Gene.geneFamily.primaryIdentifier Gene.geneFamily.description Gene.geneFamily.genes.primaryIdentifier Gene.geneFamily.genes.organism.shortName">
+        query_xml = f"""<query model="genomic" view="Gene.geneFamily.primaryIdentifier Gene.geneFamily.description Gene.geneFamily.genes.primaryIdentifier Gene.geneFamily.genes.organism.shortName">
   <constraint path="Gene.primaryIdentifier" op="=" value="{gene_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml)
@@ -1452,15 +1509,13 @@ class MedicagoClient:
                 if current_family is None or current_family["family_id"] != family_id:
                     if current_family:
                         families.append(current_family)
-                    current_family = {
-                        "family_id": family_id,
-                        "description": row[1],
-                        "members": []
+                    current_family = {"family_id": family_id, "description": row[1], "members": []}
+                current_family["members"].append(
+                    {
+                        "gene_id": row[2],
+                        "organism": row[3],
                     }
-                current_family["members"].append({
-                    "gene_id": row[2],
-                    "organism": row[3],
-                })
+                )
             if current_family:
                 families.append(current_family)
             return families
@@ -1485,9 +1540,9 @@ class MedicagoClient:
         """
         logger.debug(f"Searching genes by protein domain: {domain_id}")
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand">
   <constraint path="Gene.proteins.proteinDomainRegions.proteinDomain.primaryIdentifier" op="=" value="{domain_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
@@ -1497,18 +1552,20 @@ class MedicagoClient:
                 gene_id = row[0]
                 if gene_id not in seen:
                     seen.add(gene_id)
-                    genes.append(GeneResult(
-                        primary_id=gene_id,
-                        symbol=row[1],
-                        name=row[2],
-                        description=row[3],
-                        organism=row[4],
-                        chromosome=row[5],
-                        start=row[6],
-                        end=row[7],
-                        strand=row[8],
-                        source_database="medicmine",
-                    ))
+                    genes.append(
+                        GeneResult(
+                            primary_id=gene_id,
+                            symbol=row[1],
+                            name=row[2],
+                            description=row[3],
+                            organism=row[4],
+                            chromosome=row[5],
+                            start=row[6],
+                            end=row[7],
+                            strand=row[8],
+                            source_database="medicmine",
+                        )
+                    )
             return genes
         except MedicagoQueryError as e:
             logger.error(f"Error searching by domain {domain_id}: {e}")
@@ -1524,14 +1581,16 @@ class MedicagoClient:
         result = self._make_request("lists")
         lists = []
         for lst in result.get("lists", []):
-            lists.append({
-                "name": lst.get("name"),
-                "title": lst.get("title"),
-                "description": lst.get("description"),
-                "size": lst.get("size"),
-                "type": lst.get("type"),
-                "status": lst.get("status"),
-            })
+            lists.append(
+                {
+                    "name": lst.get("name"),
+                    "title": lst.get("title"),
+                    "description": lst.get("description"),
+                    "size": lst.get("size"),
+                    "type": lst.get("type"),
+                    "status": lst.get("status"),
+                }
+            )
         return lists
 
     def get_list_contents(
@@ -1555,7 +1614,11 @@ class MedicagoClient:
             "size": limit,
         }
         result = self._make_request("list/results", params)
-        return [item.get("primaryIdentifier") for item in result.get("results", []) if item.get("primaryIdentifier")]
+        return [
+            item.get("primaryIdentifier")
+            for item in result.get("results", [])
+            if item.get("primaryIdentifier")
+        ]
 
     def get_templates(self) -> List[Dict[str, Any]]:
         """
@@ -1567,12 +1630,14 @@ class MedicagoClient:
         result = self._make_request("templates")
         templates = []
         for name, tpl in result.get("templates", {}).items():
-            templates.append({
-                "name": name,
-                "title": tpl.get("title"),
-                "description": tpl.get("description"),
-                "comment": tpl.get("comment"),
-            })
+            templates.append(
+                {
+                    "name": name,
+                    "title": tpl.get("title"),
+                    "description": tpl.get("description"),
+                    "comment": tpl.get("comment"),
+                }
+            )
         return templates
 
     # =========================================================================
@@ -1602,33 +1667,39 @@ class MedicagoClient:
         codes = []
 
         if trait:
-            constraints.append(f'<constraint path="QTL.trait.primaryIdentifier" op="CONTAINS" value="{trait}" code="A"/>')
+            constraints.append(
+                f'<constraint path="QTL.trait.primaryIdentifier" op="CONTAINS" value="{trait}" code="A"/>'
+            )
             codes.append("A")
 
         if chromosome:
-            constraints.append(f'<constraint path="QTL.chromosome.primaryIdentifier" op="=" value="{chromosome}" code="B"/>')
+            constraints.append(
+                f'<constraint path="QTL.chromosome.primaryIdentifier" op="=" value="{chromosome}" code="B"/>'
+            )
             codes.append("B")
 
         logic = " AND ".join(codes) if codes else ""
         logic_attr = f' constraintLogic="{logic}"' if logic else ""
 
-        query_xml = f'''<query model="genomic" view="QTL.primaryIdentifier QTL.name QTL.trait.primaryIdentifier QTL.chromosome.primaryIdentifier QTL.chromosomeLocation.start QTL.chromosomeLocation.end QTL.lod"{logic_attr}>
+        query_xml = f"""<query model="genomic" view="QTL.primaryIdentifier QTL.name QTL.trait.primaryIdentifier QTL.chromosome.primaryIdentifier QTL.chromosomeLocation.start QTL.chromosomeLocation.end QTL.lod"{logic_attr}>
   {" ".join(constraints)}
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
             qtls = []
             for row in result.get("results", []):
-                qtls.append({
-                    "qtl_id": row[0],
-                    "name": row[1],
-                    "trait": row[2],
-                    "chromosome": row[3],
-                    "start": row[4],
-                    "end": row[5],
-                    "lod": row[6] if len(row) > 6 else None,
-                })
+                qtls.append(
+                    {
+                        "qtl_id": row[0],
+                        "name": row[1],
+                        "trait": row[2],
+                        "chromosome": row[3],
+                        "start": row[4],
+                        "end": row[5],
+                        "lod": row[6] if len(row) > 6 else None,
+                    }
+                )
             return qtls
         except MedicagoQueryError as e:
             logger.warning(f"Error searching QTLs: {e}")
@@ -1653,25 +1724,27 @@ class MedicagoClient:
         Returns:
             List of QTL dictionaries
         """
-        query_xml = f'''<query model="genomic" view="QTL.primaryIdentifier QTL.name QTL.trait.primaryIdentifier QTL.chromosome.primaryIdentifier QTL.chromosomeLocation.start QTL.chromosomeLocation.end QTL.lod" constraintLogic="A AND B AND C">
+        query_xml = f"""<query model="genomic" view="QTL.primaryIdentifier QTL.name QTL.trait.primaryIdentifier QTL.chromosome.primaryIdentifier QTL.chromosomeLocation.start QTL.chromosomeLocation.end QTL.lod" constraintLogic="A AND B AND C">
   <constraint path="QTL.chromosome.primaryIdentifier" op="=" value="{chromosome}" code="A"/>
   <constraint path="QTL.chromosomeLocation.start" op="&gt;=" value="{start}" code="B"/>
   <constraint path="QTL.chromosomeLocation.end" op="&lt;=" value="{end}" code="C"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
             qtls = []
             for row in result.get("results", []):
-                qtls.append({
-                    "qtl_id": row[0],
-                    "name": row[1],
-                    "trait": row[2],
-                    "chromosome": row[3],
-                    "start": row[4],
-                    "end": row[5],
-                    "lod": row[6] if len(row) > 6 else None,
-                })
+                qtls.append(
+                    {
+                        "qtl_id": row[0],
+                        "name": row[1],
+                        "trait": row[2],
+                        "chromosome": row[3],
+                        "start": row[4],
+                        "end": row[5],
+                        "lod": row[6] if len(row) > 6 else None,
+                    }
+                )
             return qtls
         except MedicagoQueryError as e:
             logger.warning(f"Error fetching QTLs in region: {e}")
@@ -1698,32 +1771,38 @@ class MedicagoClient:
         codes = []
 
         if query:
-            constraints.append(f'<constraint path="GeneticMarker.primaryIdentifier" op="CONTAINS" value="{query}" code="A"/>')
+            constraints.append(
+                f'<constraint path="GeneticMarker.primaryIdentifier" op="CONTAINS" value="{query}" code="A"/>'
+            )
             codes.append("A")
 
         if chromosome:
-            constraints.append(f'<constraint path="GeneticMarker.chromosome.primaryIdentifier" op="=" value="{chromosome}" code="B"/>')
+            constraints.append(
+                f'<constraint path="GeneticMarker.chromosome.primaryIdentifier" op="=" value="{chromosome}" code="B"/>'
+            )
             codes.append("B")
 
         logic = " AND ".join(codes) if codes else ""
         logic_attr = f' constraintLogic="{logic}"' if logic else ""
 
-        query_xml = f'''<query model="genomic" view="GeneticMarker.primaryIdentifier GeneticMarker.name GeneticMarker.type GeneticMarker.chromosome.primaryIdentifier GeneticMarker.chromosomeLocation.start GeneticMarker.chromosomeLocation.end"{logic_attr}>
+        query_xml = f"""<query model="genomic" view="GeneticMarker.primaryIdentifier GeneticMarker.name GeneticMarker.type GeneticMarker.chromosome.primaryIdentifier GeneticMarker.chromosomeLocation.start GeneticMarker.chromosomeLocation.end"{logic_attr}>
   {" ".join(constraints)}
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
             markers = []
             for row in result.get("results", []):
-                markers.append({
-                    "marker_id": row[0],
-                    "name": row[1],
-                    "type": row[2],
-                    "chromosome": row[3],
-                    "start": row[4],
-                    "end": row[5],
-                })
+                markers.append(
+                    {
+                        "marker_id": row[0],
+                        "name": row[1],
+                        "type": row[2],
+                        "chromosome": row[3],
+                        "start": row[4],
+                        "end": row[5],
+                    }
+                )
             return markers
         except MedicagoQueryError as e:
             logger.warning(f"Error searching markers: {e}")
@@ -1768,19 +1847,21 @@ class MedicagoClient:
         Returns:
             List of chromosome dictionaries
         """
-        query_xml = '''<query model="genomic" view="Chromosome.primaryIdentifier Chromosome.name Chromosome.length Chromosome.organism.shortName" sortOrder="Chromosome.primaryIdentifier ASC">
-</query>'''
+        query_xml = """<query model="genomic" view="Chromosome.primaryIdentifier Chromosome.name Chromosome.length Chromosome.organism.shortName" sortOrder="Chromosome.primaryIdentifier ASC">
+</query>"""
 
         try:
             result = self._execute_query(query_xml)
             chromosomes = []
             for row in result.get("results", []):
-                chromosomes.append({
-                    "chromosome_id": row[0],
-                    "name": row[1],
-                    "length": row[2],
-                    "organism": row[3],
-                })
+                chromosomes.append(
+                    {
+                        "chromosome_id": row[0],
+                        "name": row[1],
+                        "length": row[2],
+                        "organism": row[3],
+                    }
+                )
             return chromosomes
         except MedicagoQueryError as e:
             logger.warning(f"Error listing chromosomes: {e}")
@@ -1799,9 +1880,9 @@ class MedicagoClient:
         Returns:
             Chromosome info dict or None
         """
-        query_xml = f'''<query model="genomic" view="Chromosome.primaryIdentifier Chromosome.name Chromosome.length Chromosome.organism.shortName">
+        query_xml = f"""<query model="genomic" view="Chromosome.primaryIdentifier Chromosome.name Chromosome.length Chromosome.organism.shortName">
   <constraint path="Chromosome.primaryIdentifier" op="=" value="{chromosome_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=1)
@@ -1933,8 +2014,12 @@ class MedicagoClient:
         summary["homolog_count"] = len(homologs)
 
         # Separate orthologs and paralogs
-        summary["ortholog_count"] = len([h for h in homologs if h.homolog_type and "ortholog" in h.homolog_type.lower()])
-        summary["paralog_count"] = len([h for h in homologs if h.homolog_type and "paralog" in h.homolog_type.lower()])
+        summary["ortholog_count"] = len(
+            [h for h in homologs if h.homolog_type and "ortholog" in h.homolog_type.lower()]
+        )
+        summary["paralog_count"] = len(
+            [h for h in homologs if h.homolog_type and "paralog" in h.homolog_type.lower()]
+        )
 
         # Publications
         publications = self.get_gene_publications(gene_id)
@@ -2339,7 +2424,9 @@ class MedicagoClient:
                     tr_start = tr.get("start", start)
                     tr_end = tr.get("end", end)
                     tr_attrs = f"ID={tr_id};Parent={gene.primary_id}"
-                    lines.append(f"{seqid}\tMedicMine\tmRNA\t{tr_start}\t{tr_end}\t.\t{strand}\t.\t{tr_attrs}")
+                    lines.append(
+                        f"{seqid}\tMedicMine\tmRNA\t{tr_start}\t{tr_end}\t.\t{strand}\t.\t{tr_attrs}"
+                    )
 
         return "\n".join(lines)
 
@@ -2376,7 +2463,7 @@ class MedicagoClient:
                     lines.append(header)
                     # Wrap sequence at 80 characters
                     for i in range(0, len(seq), 80):
-                        lines.append(seq[i:i+80])
+                        lines.append(seq[i : i + 80])
 
             elif sequence_type == "protein":
                 proteins = self.get_gene_proteins(gene_id)
@@ -2433,12 +2520,27 @@ class MedicagoClient:
                 date = datetime.now().strftime("%Y%m%d")
                 assigned_by = "MedicMine"
 
-                gaf_line = "\t".join([
-                    db, db_object_id, db_object_symbol, qualifier,
-                    go_id, db_ref, evidence_code, with_from, aspect,
-                    db_object_name, db_object_synonym, db_object_type,
-                    taxon, date, assigned_by, "", ""
-                ])
+                gaf_line = "\t".join(
+                    [
+                        db,
+                        db_object_id,
+                        db_object_symbol,
+                        qualifier,
+                        go_id,
+                        db_ref,
+                        evidence_code,
+                        with_from,
+                        aspect,
+                        db_object_name,
+                        db_object_synonym,
+                        db_object_type,
+                        taxon,
+                        date,
+                        assigned_by,
+                        "",
+                        "",
+                    ]
+                )
                 lines.append(gaf_line)
 
         return "\n".join(lines)
@@ -2472,8 +2574,15 @@ class MedicagoClient:
             TSV formatted string
         """
         headers = [
-            "gene_id", "symbol", "name", "description", "organism",
-            "chromosome", "start", "end", "strand"
+            "gene_id",
+            "symbol",
+            "name",
+            "description",
+            "organism",
+            "chromosome",
+            "start",
+            "end",
+            "strand",
         ]
         if include_annotations:
             headers.extend(["go_bp_count", "go_mf_count", "go_cc_count"])
@@ -2498,9 +2607,21 @@ class MedicagoClient:
             ]
 
             if include_annotations:
-                bp_count = sum(1 for go in gene.go_annotations if go.namespace and "biological" in go.namespace.lower())
-                mf_count = sum(1 for go in gene.go_annotations if go.namespace and "molecular" in go.namespace.lower())
-                cc_count = sum(1 for go in gene.go_annotations if go.namespace and "cellular" in go.namespace.lower())
+                bp_count = sum(
+                    1
+                    for go in gene.go_annotations
+                    if go.namespace and "biological" in go.namespace.lower()
+                )
+                mf_count = sum(
+                    1
+                    for go in gene.go_annotations
+                    if go.namespace and "molecular" in go.namespace.lower()
+                )
+                cc_count = sum(
+                    1
+                    for go in gene.go_annotations
+                    if go.namespace and "cellular" in go.namespace.lower()
+                )
                 row.extend([str(bp_count), str(mf_count), str(cc_count)])
 
             lines.append("\t".join(row))
@@ -2562,8 +2683,12 @@ class MedicagoClient:
             TSV formatted string
         """
         headers = [
-            "source_gene", "homolog_gene", "homolog_symbol",
-            "homolog_organism", "homolog_type", "data_source"
+            "source_gene",
+            "homolog_gene",
+            "homolog_symbol",
+            "homolog_organism",
+            "homolog_type",
+            "data_source",
         ]
         lines = ["\t".join(headers)]
 
@@ -2601,7 +2726,7 @@ class MedicagoClient:
         Returns:
             BED formatted string
         """
-        lines = [f"track name=MedicMine_{feature_type} description=\"{feature_type} from MedicMine\""]
+        lines = [f'track name=MedicMine_{feature_type} description="{feature_type} from MedicMine"']
 
         if feature_type == "genes":
             genes = self.get_chromosome_genes(chromosome, start, end)
@@ -2610,7 +2735,9 @@ class MedicagoClient:
                     strand = gene.strand or "."
                     name = gene.symbol or gene.primary_id
                     # BED format: chrom, start (0-based), end, name, score, strand
-                    lines.append(f"{gene.chromosome}\t{gene.start-1}\t{gene.end}\t{name}\t0\t{strand}")
+                    lines.append(
+                        f"{gene.chromosome}\t{gene.start-1}\t{gene.end}\t{name}\t0\t{strand}"
+                    )
 
         elif feature_type == "qtls":
             qtls = self.get_qtls_by_region(chromosome, start, end)
@@ -2657,37 +2784,43 @@ class MedicagoClient:
         proteins = self.get_gene_proteins(gene_id)
         for prot in proteins:
             if prot.get("accession"):
-                refs.append(CrossReference(
-                    source="MedicMine",
-                    source_id=gene_id,
-                    target_db="UniProt",
-                    target_id=prot["accession"],
-                    relationship="encodes",
-                ))
+                refs.append(
+                    CrossReference(
+                        source="MedicMine",
+                        source_id=gene_id,
+                        target_db="UniProt",
+                        target_id=prot["accession"],
+                        relationship="encodes",
+                    )
+                )
 
         # Check domains for InterPro references
         domains = self.get_protein_domains(gene_id)
         for domain in domains:
             if domain.get("domain_id"):
-                refs.append(CrossReference(
-                    source="MedicMine",
-                    source_id=gene_id,
-                    target_db="InterPro",
-                    target_id=domain["domain_id"],
-                    relationship="has_domain",
-                ))
+                refs.append(
+                    CrossReference(
+                        source="MedicMine",
+                        source_id=gene_id,
+                        target_db="InterPro",
+                        target_id=domain["domain_id"],
+                        relationship="has_domain",
+                    )
+                )
 
         # Check publications for PubMed references
         publications = self.get_gene_publications(gene_id)
         for pub in publications:
             if pub.get("pubmed_id"):
-                refs.append(CrossReference(
-                    source="MedicMine",
-                    source_id=gene_id,
-                    target_db="PubMed",
-                    target_id=str(pub["pubmed_id"]),
-                    relationship="mentioned_in",
-                ))
+                refs.append(
+                    CrossReference(
+                        source="MedicMine",
+                        source_id=gene_id,
+                        target_db="PubMed",
+                        target_id=str(pub["pubmed_id"]),
+                        relationship="mentioned_in",
+                    )
+                )
 
         # Check pathways for pathway database references
         pathways = self.get_gene_pathways(gene_id)
@@ -2696,13 +2829,15 @@ class MedicagoClient:
                 db_name = "Pathway"
                 if pw.get("data_source"):
                     db_name = pw["data_source"]
-                refs.append(CrossReference(
-                    source="MedicMine",
-                    source_id=gene_id,
-                    target_db=db_name,
-                    target_id=pw["pathway_id"],
-                    relationship="participates_in",
-                ))
+                refs.append(
+                    CrossReference(
+                        source="MedicMine",
+                        source_id=gene_id,
+                        target_db=db_name,
+                        target_id=pw["pathway_id"],
+                        relationship="participates_in",
+                    )
+                )
 
         return refs
 
@@ -2726,7 +2861,9 @@ class MedicagoClient:
             if ref.target_db == "UniProt":
                 links["UniProt"].append(f"https://www.uniprot.org/uniprotkb/{ref.target_id}")
             elif ref.target_db == "InterPro":
-                links["InterPro"].append(f"https://www.ebi.ac.uk/interpro/entry/InterPro/{ref.target_id}")
+                links["InterPro"].append(
+                    f"https://www.ebi.ac.uk/interpro/entry/InterPro/{ref.target_id}"
+                )
             elif ref.target_db == "PubMed":
                 links["PubMed"].append(f"https://pubmed.ncbi.nlm.nih.gov/{ref.target_id}")
             elif "KEGG" in ref.target_db:
@@ -2977,11 +3114,13 @@ class MedicagoClient:
             results = self.search_by_keyword(t, facet_type="Gene", limit=limit)
             for r in results:
                 if r.primary_id != gene_id:
-                    coexpressed.append({
-                        "gene_id": r.primary_id,
-                        "name": r.name,
-                        "shared_tissue": t,
-                    })
+                    coexpressed.append(
+                        {
+                            "gene_id": r.primary_id,
+                            "name": r.name,
+                            "shared_tissue": t,
+                        }
+                    )
 
         # Deduplicate
         seen = set()
@@ -3040,9 +3179,9 @@ class MedicagoClient:
         """
         logger.debug(f"Getting genes in pathway: {pathway_id}")
 
-        query_xml = f'''<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand">
+        query_xml = f"""<query model="genomic" view="Gene.primaryIdentifier Gene.symbol Gene.name Gene.description Gene.organism.shortName Gene.chromosome.primaryIdentifier Gene.chromosomeLocation.start Gene.chromosomeLocation.end Gene.chromosomeLocation.strand">
   <constraint path="Gene.pathways.identifier" op="=" value="{pathway_id}"/>
-</query>'''
+</query>"""
 
         try:
             result = self._execute_query(query_xml, size=limit)
@@ -3052,18 +3191,20 @@ class MedicagoClient:
                 gene_id = row[0]
                 if gene_id not in seen:
                     seen.add(gene_id)
-                    genes.append(GeneResult(
-                        primary_id=gene_id,
-                        symbol=row[1],
-                        name=row[2],
-                        description=row[3],
-                        organism=row[4],
-                        chromosome=row[5],
-                        start=row[6],
-                        end=row[7],
-                        strand=row[8],
-                        source_database="medicmine",
-                    ))
+                    genes.append(
+                        GeneResult(
+                            primary_id=gene_id,
+                            symbol=row[1],
+                            name=row[2],
+                            description=row[3],
+                            organism=row[4],
+                            chromosome=row[5],
+                            start=row[6],
+                            end=row[7],
+                            strand=row[8],
+                            source_database="medicmine",
+                        )
+                    )
             return genes
         except MedicagoQueryError as e:
             logger.warning(f"Error getting pathway genes: {e}")
@@ -3124,7 +3265,11 @@ class MedicagoClient:
             "shared_pathways": list(shared_pathways),
             "shared_pathway_count": len(shared_pathways),
             "jaccard_go": len(shared_go) / len(go_set1 | go_set2) if (go_set1 | go_set2) else 0,
-            "jaccard_pathways": len(shared_pathways) / len(pathways_set1 | pathways_set2) if (pathways_set1 | pathways_set2) else 0,
+            "jaccard_pathways": (
+                len(shared_pathways) / len(pathways_set1 | pathways_set2)
+                if (pathways_set1 | pathways_set2)
+                else 0
+            ),
         }
 
     def find_conserved_genes(
@@ -3154,12 +3299,14 @@ class MedicagoClient:
                     species.add(h.homolog_organism)
 
             if len(species) >= min_species:
-                conserved.append({
-                    "gene_id": gene_id,
-                    "ortholog_count": len(homologs),
-                    "species_count": len(species),
-                    "species": list(species),
-                })
+                conserved.append(
+                    {
+                        "gene_id": gene_id,
+                        "ortholog_count": len(homologs),
+                        "species_count": len(species),
+                        "species": list(species),
+                    }
+                )
 
         # Sort by conservation level
         conserved.sort(key=lambda x: x["species_count"], reverse=True)
@@ -3208,8 +3355,12 @@ class MedicagoClient:
             List of GeneResult objects
         """
         # Search by both flavonoid and isoflavonoid GO terms
-        flav_genes = self.get_genes_by_go_term(MEDICAGO_GO_TERMS["flavonoid_biosynthesis"], limit=limit)
-        isoflav_genes = self.get_genes_by_go_term(MEDICAGO_GO_TERMS["isoflavonoid_biosynthesis"], limit=limit)
+        flav_genes = self.get_genes_by_go_term(
+            MEDICAGO_GO_TERMS["flavonoid_biosynthesis"], limit=limit
+        )
+        isoflav_genes = self.get_genes_by_go_term(
+            MEDICAGO_GO_TERMS["isoflavonoid_biosynthesis"], limit=limit
+        )
 
         # Combine and deduplicate
         seen = set()
@@ -3286,7 +3437,9 @@ class MedicagoClient:
             if hormone_lower == "auxin":
                 return self.get_genes_by_go_term(MEDICAGO_GO_TERMS["auxin_signaling"], limit=limit)
             elif hormone_lower == "cytokinin":
-                return self.get_genes_by_go_term(MEDICAGO_GO_TERMS["cytokinin_signaling"], limit=limit)
+                return self.get_genes_by_go_term(
+                    MEDICAGO_GO_TERMS["cytokinin_signaling"], limit=limit
+                )
 
         return self.get_genes_by_go_term(MEDICAGO_GO_TERMS["hormone_signaling"], limit=limit)
 
@@ -3306,16 +3459,22 @@ class MedicagoClient:
             List of GeneResult objects
         """
         # Search by transcription regulation GO term
-        genes = self.get_genes_by_go_term(MEDICAGO_GO_TERMS["transcription_regulation"], limit=limit)
+        genes = self.get_genes_by_go_term(
+            MEDICAGO_GO_TERMS["transcription_regulation"], limit=limit
+        )
 
         if family:
             # Filter by family name in description or symbol
             family_lower = family.lower()
-            genes = [g for g in genes if (
-                (g.description and family_lower in g.description.lower()) or
-                (g.symbol and family_lower in g.symbol.lower()) or
-                (g.name and family_lower in g.name.lower())
-            )]
+            genes = [
+                g
+                for g in genes
+                if (
+                    (g.description and family_lower in g.description.lower())
+                    or (g.symbol and family_lower in g.symbol.lower())
+                    or (g.name and family_lower in g.name.lower())
+                )
+            ]
 
         return genes
 
@@ -3415,7 +3574,9 @@ class MedicagoClient:
         # Calculate conservation rates
         conservation = {}
         for org in target_organisms:
-            genes_with_ortholog = sum(1 for species_list in gene_species_map.values() if org in species_list)
+            genes_with_ortholog = sum(
+                1 for species_list in gene_species_map.values() if org in species_list
+            )
             conservation[org] = {
                 "ortholog_count": species_counts.get(org, 0),
                 "genes_with_ortholog": genes_with_ortholog,
@@ -3449,6 +3610,7 @@ class MedicagoClient:
 
 
 # Convenience functions for quick access
+
 
 def get_medicago_client(**kwargs) -> MedicagoClient:
     """
@@ -3491,11 +3653,15 @@ def search_nodulation_genes(
 
         if keyword:
             keyword_lower = keyword.lower()
-            genes = [g for g in genes if (
-                (g.description and keyword_lower in g.description.lower()) or
-                (g.name and keyword_lower in g.name.lower()) or
-                (g.symbol and keyword_lower in g.symbol.lower())
-            )]
+            genes = [
+                g
+                for g in genes
+                if (
+                    (g.description and keyword_lower in g.description.lower())
+                    or (g.name and keyword_lower in g.name.lower())
+                    or (g.symbol and keyword_lower in g.symbol.lower())
+                )
+            ]
 
         return genes
 
@@ -3721,7 +3887,7 @@ if __name__ == "__main__":
         try:
             results = client.search_by_keyword("nodulation", limit=5)
             for r in results:
-                desc = r.description[:60] if r.description else 'No description'
+                desc = r.description[:60] if r.description else "No description"
                 print(f"  {r.primary_id}: {desc}...")
         except Exception as e:
             print(f"  Error searching: {e}")
@@ -3743,7 +3909,7 @@ if __name__ == "__main__":
                 gene = client.get_gene(gene_id, include_annotations=True)
                 if gene:
                     print(f"  Symbol: {gene.symbol}")
-                    desc = gene.description[:100] if gene.description else 'None'
+                    desc = gene.description[:100] if gene.description else "None"
                     print(f"  Description: {desc}...")
                     print(f"  GO annotations: {len(gene.go_annotations)}")
 

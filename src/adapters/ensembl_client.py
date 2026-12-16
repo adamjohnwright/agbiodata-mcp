@@ -34,29 +34,38 @@ Example usage:
     orthologs = client.get_homology("Zm00001eb000010", target_species="oryza_sativa")
 """
 
+import hashlib
 import json
 import logging
 import time
-import hashlib
 from collections import defaultdict
-from typing import List, Dict, Optional, Any, Tuple, Union, Set
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
+from urllib.parse import urlsplit
+
 import requests
 from requests.adapters import HTTPAdapter
-from urllib.parse import urlsplit
 
 try:
     from ._http_policy import (
-        COOLDOWNS, PROJECT_URL, ResponseCache, polite_retry,
-        retry_after_seconds, timeouts,
+        COOLDOWNS,
+        PROJECT_URL,
+        ResponseCache,
+        polite_retry,
+        retry_after_seconds,
+        timeouts,
     )
 except ImportError:  # imported as a bare module via sys.path
     from _http_policy import (  # type: ignore[no-redef]
-        COOLDOWNS, PROJECT_URL, ResponseCache, polite_retry,
-        retry_after_seconds, timeouts,
+        COOLDOWNS,
+        PROJECT_URL,
+        ResponseCache,
+        polite_retry,
+        retry_after_seconds,
+        timeouts,
     )
 
 logger = logging.getLogger(__name__)
@@ -64,6 +73,7 @@ logger = logging.getLogger(__name__)
 
 class EnsemblServer(Enum):
     """Supported Ensembl REST API servers."""
+
     ENSEMBL_PLANTS = "ensembl_plants"
     GRAMENE = "gramene"
     ENSEMBL_MAIN = "ensembl_main"  # For testing with human/mouse data
@@ -72,6 +82,7 @@ class EnsemblServer(Enum):
 @dataclass
 class EnsemblConfig:
     """Configuration for Ensembl client."""
+
     server: EnsemblServer
     base_url: str
     # Ensembl allows 15 req/s, but EBI services are overloaded; stay well under.
@@ -259,6 +270,7 @@ VARIANT_CONSEQUENCES = {
 @dataclass
 class GeneInfo:
     """Gene information from Ensembl lookup."""
+
     id: str
     display_name: Optional[str] = None
     description: Optional[str] = None
@@ -307,6 +319,7 @@ class GeneInfo:
 @dataclass
 class CrossReference:
     """External cross-reference (xref) from Ensembl."""
+
     primary_id: str
     display_id: str
     dbname: str
@@ -333,6 +346,7 @@ class CrossReference:
 @dataclass
 class HomologyResult:
     """Homology/orthology result from Ensembl."""
+
     id: str
     type: str  # ortholog_one2one, ortholog_one2many, paralog, etc.
     method_link_type: Optional[str] = None
@@ -373,6 +387,7 @@ class HomologyResult:
 @dataclass
 class GOAnnotation:
     """Gene Ontology annotation parsed from xrefs."""
+
     go_id: str
     term_name: str
     namespace: Optional[str] = None  # biological_process, molecular_function, cellular_component
@@ -390,6 +405,7 @@ class GOAnnotation:
 @dataclass
 class VariantInfo:
     """Variant information from Ensembl."""
+
     id: str
     source: Optional[str] = None
     consequence_type: Optional[str] = None
@@ -425,6 +441,7 @@ class VariantInfo:
 @dataclass
 class RegulatoryFeature:
     """Regulatory feature from Ensembl."""
+
     id: str
     feature_type: Optional[str] = None
     description: Optional[str] = None
@@ -452,6 +469,7 @@ class RegulatoryFeature:
 @dataclass
 class GeneTreeMember:
     """Gene tree member from Ensembl Compara."""
+
     id: str
     species: Optional[str] = None
     protein_id: Optional[str] = None
@@ -473,6 +491,7 @@ class GeneTreeMember:
 @dataclass
 class OverlapFeature:
     """Feature overlapping a region from Ensembl."""
+
     id: str
     feature_type: str
     biotype: Optional[str] = None
@@ -502,6 +521,7 @@ class OverlapFeature:
 @dataclass
 class TranscriptInfo:
     """Transcript information from Ensembl."""
+
     id: str
     display_name: Optional[str] = None
     biotype: Optional[str] = None
@@ -533,6 +553,7 @@ class TranscriptInfo:
 @dataclass
 class ProteinDomain:
     """Protein domain annotation from Ensembl."""
+
     id: str
     name: Optional[str] = None
     description: Optional[str] = None
@@ -556,6 +577,7 @@ class ProteinDomain:
 @dataclass
 class AssemblyInfo:
     """Assembly information from Ensembl."""
+
     assembly_name: str
     assembly_date: Optional[str] = None
     assembly_accession: Optional[str] = None
@@ -581,6 +603,7 @@ class AssemblyInfo:
 @dataclass
 class VEPResult:
     """Variant Effect Predictor result."""
+
     variant_id: str
     allele: Optional[str] = None
     consequence_terms: List[str] = field(default_factory=list)
@@ -616,6 +639,7 @@ class VEPResult:
 @dataclass
 class BatchResult:
     """Result of a batch operation with detailed tracking."""
+
     successful: List[Any]
     failed: List[Dict[str, Any]]
     total_requested: int
@@ -625,7 +649,9 @@ class BatchResult:
 
     def to_dict(self) -> Dict[str, Any]:
         return {
-            "successful": [item.to_dict() if hasattr(item, 'to_dict') else item for item in self.successful],
+            "successful": [
+                item.to_dict() if hasattr(item, "to_dict") else item for item in self.successful
+            ],
             "failed": self.failed,
             "total_requested": self.total_requested,
             "total_successful": self.total_successful,
@@ -644,6 +670,7 @@ class BatchResult:
 @dataclass
 class GeneProfile:
     """Comprehensive profile of a gene."""
+
     gene: GeneInfo
     transcripts: List[TranscriptInfo]
     go_annotations: List[GOAnnotation]
@@ -669,6 +696,7 @@ class GeneProfile:
 @dataclass
 class ComparativeAnalysis:
     """Results of comparative analysis between species."""
+
     source_species: str
     target_species: str
     source_genes: int
@@ -696,6 +724,7 @@ class ComparativeAnalysis:
 @dataclass
 class RegionAnalysis:
     """Analysis of a genomic region."""
+
     species: str
     chromosome: str
     start: int
@@ -727,6 +756,7 @@ class RegionAnalysis:
 @dataclass
 class GOEnrichment:
     """GO term enrichment result."""
+
     go_id: str
     term_name: str
     namespace: str
@@ -750,6 +780,7 @@ class GOEnrichment:
 @dataclass
 class SpeciesComparison:
     """Comparison of genomic features between two species."""
+
     species1: str
     species2: str
     species1_gene_count: int
@@ -793,16 +824,19 @@ class RateLimiter:
 
 class EnsemblError(Exception):
     """Base exception for Ensembl client errors."""
+
     pass
 
 
 class EnsemblConnectionError(EnsemblError):
     """Connection error to Ensembl server."""
+
     pass
 
 
 class EnsemblAPIError(EnsemblError):
     """API error from Ensembl server."""
+
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -810,11 +844,13 @@ class EnsemblAPIError(EnsemblError):
 
 class EnsemblNotFoundError(EnsemblError):
     """Resource not found error."""
+
     pass
 
 
 class EnsemblRateLimitError(EnsemblError):
     """Rate limit exceeded error."""
+
     pass
 
 
@@ -879,11 +915,13 @@ class EnsemblPlantsClient:
         self.session.mount("https://", adapter)
 
         # Set default headers (Ensembl recommends content-type header)
-        self.session.headers.update({
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": f"agbiodata-mcp (+{PROJECT_URL})",
-        })
+        self.session.headers.update(
+            {
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": f"agbiodata-mcp (+{PROJECT_URL})",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -995,7 +1033,10 @@ class EnsemblPlantsClient:
             raise EnsemblConnectionError(f"Request timeout for {self.server.value}: {e}")
         except requests.exceptions.HTTPError as e:
             logger.error(f"HTTP error for {url}: {e}")
-            raise EnsemblAPIError(f"HTTP error: {e}", status_code=e.response.status_code if e.response is not None else None)
+            raise EnsemblAPIError(
+                f"HTTP error: {e}",
+                status_code=e.response.status_code if e.response is not None else None,
+            )
         except json.JSONDecodeError as e:
             logger.error(f"JSON decode error for {url}: {e}")
             raise EnsemblAPIError(f"Invalid JSON response: {e}")
@@ -1215,17 +1256,19 @@ class EnsemblPlantsClient:
 
         xrefs = []
         for item in result:
-            xrefs.append(CrossReference(
-                primary_id=item.get("primary_id", ""),
-                display_id=item.get("display_id", ""),
-                dbname=item.get("dbname", ""),
-                db_display_name=item.get("db_display_name"),
-                description=item.get("description"),
-                info_type=item.get("info_type"),
-                info_text=item.get("info_text"),
-                synonyms=item.get("synonyms", []),
-                version=item.get("version"),
-            ))
+            xrefs.append(
+                CrossReference(
+                    primary_id=item.get("primary_id", ""),
+                    display_id=item.get("display_id", ""),
+                    dbname=item.get("dbname", ""),
+                    db_display_name=item.get("db_display_name"),
+                    description=item.get("description"),
+                    info_type=item.get("info_type"),
+                    info_text=item.get("info_text"),
+                    synonyms=item.get("synonyms", []),
+                    version=item.get("version"),
+                )
+            )
 
         return xrefs
 
@@ -1254,13 +1297,15 @@ class EnsemblPlantsClient:
 
         xrefs = []
         for item in result:
-            xrefs.append(CrossReference(
-                primary_id=item.get("primary_id", ""),
-                display_id=item.get("display_id", ""),
-                dbname=item.get("dbname", ""),
-                db_display_name=item.get("db_display_name"),
-                description=item.get("description"),
-            ))
+            xrefs.append(
+                CrossReference(
+                    primary_id=item.get("primary_id", ""),
+                    display_id=item.get("display_id", ""),
+                    dbname=item.get("dbname", ""),
+                    db_display_name=item.get("db_display_name"),
+                    description=item.get("description"),
+                )
+            )
 
         return xrefs
 
@@ -1294,12 +1339,14 @@ class EnsemblPlantsClient:
                     elif "cellular_component" in xref.info_text.lower():
                         namespace = "cellular_component"
 
-                go_annotations.append(GOAnnotation(
-                    go_id=xref.primary_id,
-                    term_name=xref.description or xref.display_id,
-                    namespace=namespace,
-                    evidence_code=xref.info_type,
-                ))
+                go_annotations.append(
+                    GOAnnotation(
+                        go_id=xref.primary_id,
+                        term_name=xref.description or xref.display_id,
+                        namespace=namespace,
+                        evidence_code=xref.info_type,
+                    )
+                )
 
         return go_annotations
 
@@ -1380,23 +1427,25 @@ class EnsemblPlantsClient:
                 # Target info
                 target = hom.get("target", {})
 
-                homologies.append(HomologyResult(
-                    id=hom.get("id", ""),
-                    type=hom.get("type", ""),
-                    method_link_type=hom.get("method_link_type"),
-                    taxonomy_level=hom.get("taxonomy_level"),
-                    source_id=source.get("id", source_id),
-                    source_species=source.get("species"),
-                    source_protein_id=source.get("protein_id"),
-                    target_id=target.get("id"),
-                    target_species=target.get("species"),
-                    target_protein_id=target.get("protein_id"),
-                    target_description=target.get("description"),
-                    perc_id=target.get("perc_id"),
-                    perc_pos=target.get("perc_pos"),
-                    cigar_line=target.get("cigar_line"),
-                    dn_ds=hom.get("dn_ds"),
-                ))
+                homologies.append(
+                    HomologyResult(
+                        id=hom.get("id", ""),
+                        type=hom.get("type", ""),
+                        method_link_type=hom.get("method_link_type"),
+                        taxonomy_level=hom.get("taxonomy_level"),
+                        source_id=source.get("id", source_id),
+                        source_species=source.get("species"),
+                        source_protein_id=source.get("protein_id"),
+                        target_id=target.get("id"),
+                        target_species=target.get("species"),
+                        target_protein_id=target.get("protein_id"),
+                        target_description=target.get("description"),
+                        perc_id=target.get("perc_id"),
+                        perc_pos=target.get("perc_pos"),
+                        cigar_line=target.get("cigar_line"),
+                        dn_ds=hom.get("dn_ds"),
+                    )
+                )
 
         return homologies
 
@@ -1436,20 +1485,22 @@ class EnsemblPlantsClient:
                 source = hom.get("source", {})
                 target = hom.get("target", {})
 
-                homologies.append(HomologyResult(
-                    id=hom.get("id", ""),
-                    type=hom.get("type", ""),
-                    method_link_type=hom.get("method_link_type"),
-                    taxonomy_level=hom.get("taxonomy_level"),
-                    source_id=source.get("id"),
-                    source_species=source.get("species"),
-                    target_id=target.get("id"),
-                    target_species=target.get("species"),
-                    target_description=target.get("description"),
-                    perc_id=target.get("perc_id"),
-                    perc_pos=target.get("perc_pos"),
-                    dn_ds=hom.get("dn_ds"),
-                ))
+                homologies.append(
+                    HomologyResult(
+                        id=hom.get("id", ""),
+                        type=hom.get("type", ""),
+                        method_link_type=hom.get("method_link_type"),
+                        taxonomy_level=hom.get("taxonomy_level"),
+                        source_id=source.get("id"),
+                        source_species=source.get("species"),
+                        target_id=target.get("id"),
+                        target_species=target.get("species"),
+                        target_description=target.get("description"),
+                        perc_id=target.get("perc_id"),
+                        perc_pos=target.get("perc_pos"),
+                        dn_ds=hom.get("dn_ds"),
+                    )
+                )
 
         return homologies
 
@@ -1626,18 +1677,20 @@ class EnsemblPlantsClient:
 
         features = []
         for item in result:
-            features.append(OverlapFeature(
-                id=item.get("id", item.get("gene_id", "")),
-                feature_type=item.get("feature_type", feature_type),
-                biotype=item.get("biotype"),
-                external_name=item.get("external_name"),
-                description=item.get("description"),
-                seq_region_name=item.get("seq_region_name"),
-                start=item.get("start"),
-                end=item.get("end"),
-                strand=item.get("strand"),
-                source=item.get("source"),
-            ))
+            features.append(
+                OverlapFeature(
+                    id=item.get("id", item.get("gene_id", "")),
+                    feature_type=item.get("feature_type", feature_type),
+                    biotype=item.get("biotype"),
+                    external_name=item.get("external_name"),
+                    description=item.get("description"),
+                    seq_region_name=item.get("seq_region_name"),
+                    start=item.get("start"),
+                    end=item.get("end"),
+                    strand=item.get("strand"),
+                    source=item.get("source"),
+                )
+            )
 
         return features
 
@@ -1667,18 +1720,20 @@ class EnsemblPlantsClient:
 
         genes = []
         for f in features:
-            genes.append(GeneInfo(
-                id=f.id,
-                display_name=f.external_name,
-                description=f.description,
-                species=species,
-                biotype=f.biotype,
-                object_type="Gene",
-                seq_region_name=f.seq_region_name,
-                start=f.start,
-                end=f.end,
-                strand=f.strand,
-            ))
+            genes.append(
+                GeneInfo(
+                    id=f.id,
+                    display_name=f.external_name,
+                    description=f.description,
+                    species=species,
+                    biotype=f.biotype,
+                    object_type="Gene",
+                    seq_region_name=f.seq_region_name,
+                    start=f.start,
+                    end=f.end,
+                    strand=f.strand,
+                )
+            )
 
         return genes
 
@@ -1706,15 +1761,17 @@ class EnsemblPlantsClient:
 
         transcripts = []
         for f in features:
-            transcripts.append(TranscriptInfo(
-                id=f.id,
-                display_name=f.external_name,
-                biotype=f.biotype,
-                seq_region_name=f.seq_region_name,
-                start=f.start,
-                end=f.end,
-                strand=f.strand,
-            ))
+            transcripts.append(
+                TranscriptInfo(
+                    id=f.id,
+                    display_name=f.external_name,
+                    biotype=f.biotype,
+                    seq_region_name=f.seq_region_name,
+                    start=f.start,
+                    end=f.end,
+                    strand=f.strand,
+                )
+            )
 
         return transcripts
 
@@ -1748,15 +1805,17 @@ class EnsemblPlantsClient:
 
         variants = []
         for item in result:
-            variants.append(OverlapFeature(
-                id=item.get("id", ""),
-                feature_type="variation",
-                seq_region_name=item.get("seq_region_name"),
-                start=item.get("start"),
-                end=item.get("end"),
-                strand=item.get("strand"),
-                source=item.get("source"),
-            ))
+            variants.append(
+                OverlapFeature(
+                    id=item.get("id", ""),
+                    feature_type="variation",
+                    seq_region_name=item.get("seq_region_name"),
+                    start=item.get("start"),
+                    end=item.get("end"),
+                    strand=item.get("strand"),
+                    source=item.get("source"),
+                )
+            )
 
         return variants
 
@@ -1787,17 +1846,19 @@ class EnsemblPlantsClient:
 
             features = []
             for item in result:
-                features.append(RegulatoryFeature(
-                    id=item.get("id", ""),
-                    feature_type=item.get("feature_type"),
-                    description=item.get("description"),
-                    seq_region_name=item.get("seq_region_name"),
-                    start=item.get("start"),
-                    end=item.get("end"),
-                    strand=item.get("strand"),
-                    bound_start=item.get("bound_start"),
-                    bound_end=item.get("bound_end"),
-                ))
+                features.append(
+                    RegulatoryFeature(
+                        id=item.get("id", ""),
+                        feature_type=item.get("feature_type"),
+                        description=item.get("description"),
+                        seq_region_name=item.get("seq_region_name"),
+                        start=item.get("start"),
+                        end=item.get("end"),
+                        strand=item.get("strand"),
+                        bound_start=item.get("bound_start"),
+                        bound_end=item.get("bound_end"),
+                    )
+                )
 
             return features
         except EnsemblAPIError:
@@ -1824,19 +1885,21 @@ class EnsemblPlantsClient:
 
         transcripts = []
         for t in gene.transcripts:
-            transcripts.append(TranscriptInfo(
-                id=t.get("id"),
-                display_name=t.get("display_name"),
-                biotype=t.get("biotype"),
-                is_canonical=t.get("is_canonical", False),
-                parent_gene=gene_id,
-                seq_region_name=t.get("seq_region_name"),
-                start=t.get("start"),
-                end=t.get("end"),
-                strand=t.get("strand"),
-                version=t.get("version"),
-                exon_count=len(t.get("Exon", [])),
-            ))
+            transcripts.append(
+                TranscriptInfo(
+                    id=t.get("id"),
+                    display_name=t.get("display_name"),
+                    biotype=t.get("biotype"),
+                    is_canonical=t.get("is_canonical", False),
+                    parent_gene=gene_id,
+                    seq_region_name=t.get("seq_region_name"),
+                    start=t.get("start"),
+                    end=t.get("end"),
+                    strand=t.get("strand"),
+                    version=t.get("version"),
+                    exon_count=len(t.get("Exon", [])),
+                )
+            )
 
         return transcripts
 
@@ -1872,19 +1935,23 @@ class EnsemblPlantsClient:
             List of ProteinDomain objects
         """
         try:
-            result = self._make_request(f"overlap/translation/{protein_id}", params={"feature": "protein_feature"})
+            result = self._make_request(
+                f"overlap/translation/{protein_id}", params={"feature": "protein_feature"}
+            )
 
             domains = []
             for item in result:
-                domains.append(ProteinDomain(
-                    id=item.get("id", ""),
-                    name=item.get("hit_name"),
-                    description=item.get("description"),
-                    database=item.get("type"),
-                    start=item.get("start"),
-                    end=item.get("end"),
-                    interpro_id=item.get("interpro"),
-                ))
+                domains.append(
+                    ProteinDomain(
+                        id=item.get("id", ""),
+                        name=item.get("hit_name"),
+                        description=item.get("description"),
+                        database=item.get("type"),
+                        start=item.get("start"),
+                        end=item.get("end"),
+                        interpro_id=item.get("interpro"),
+                    )
+                )
 
             return domains
         except EnsemblAPIError:
@@ -1935,12 +2002,26 @@ class EnsemblPlantsClient:
         return VariantInfo(
             id=result.get("name", variant_id),
             source=result.get("source"),
-            assembly_name=result.get("mappings", [{}])[0].get("assembly_name") if result.get("mappings") else None,
-            seq_region_name=result.get("mappings", [{}])[0].get("seq_region_name") if result.get("mappings") else None,
+            assembly_name=(
+                result.get("mappings", [{}])[0].get("assembly_name")
+                if result.get("mappings")
+                else None
+            ),
+            seq_region_name=(
+                result.get("mappings", [{}])[0].get("seq_region_name")
+                if result.get("mappings")
+                else None
+            ),
             start=result.get("mappings", [{}])[0].get("start") if result.get("mappings") else None,
             end=result.get("mappings", [{}])[0].get("end") if result.get("mappings") else None,
-            strand=result.get("mappings", [{}])[0].get("strand") if result.get("mappings") else None,
-            allele_string=result.get("mappings", [{}])[0].get("allele_string") if result.get("mappings") else None,
+            strand=(
+                result.get("mappings", [{}])[0].get("strand") if result.get("mappings") else None
+            ),
+            allele_string=(
+                result.get("mappings", [{}])[0].get("allele_string")
+                if result.get("mappings")
+                else None
+            ),
             ancestral_allele=result.get("ancestral_allele"),
             minor_allele=result.get("minor_allele"),
             minor_allele_freq=result.get("MAF"),
@@ -1963,7 +2044,9 @@ class EnsemblPlantsClient:
             List of consequence dictionaries
         """
         try:
-            return self._make_request(f"variation/{species}/{variant_id}", params={"phenotypes": 1, "pops": 1})
+            return self._make_request(
+                f"variation/{species}/{variant_id}", params={"phenotypes": 1, "pops": 1}
+            )
         except EnsemblAPIError:
             return []
 
@@ -2048,21 +2131,23 @@ class EnsemblPlantsClient:
         vep_results = []
         for item in result:
             for tc in item.get("transcript_consequences", []):
-                vep_results.append(VEPResult(
-                    variant_id=item.get("id", variant_id),
-                    allele=item.get("allele_string"),
-                    consequence_terms=tc.get("consequence_terms", []),
-                    impact=tc.get("impact"),
-                    gene_id=tc.get("gene_id"),
-                    gene_symbol=tc.get("gene_symbol"),
-                    transcript_id=tc.get("transcript_id"),
-                    biotype=tc.get("biotype"),
-                    protein_position=tc.get("protein_start"),
-                    amino_acids=tc.get("amino_acids"),
-                    codons=tc.get("codons"),
-                    sift_prediction=tc.get("sift_prediction"),
-                    polyphen_prediction=tc.get("polyphen_prediction"),
-                ))
+                vep_results.append(
+                    VEPResult(
+                        variant_id=item.get("id", variant_id),
+                        allele=item.get("allele_string"),
+                        consequence_terms=tc.get("consequence_terms", []),
+                        impact=tc.get("impact"),
+                        gene_id=tc.get("gene_id"),
+                        gene_symbol=tc.get("gene_symbol"),
+                        transcript_id=tc.get("transcript_id"),
+                        biotype=tc.get("biotype"),
+                        protein_position=tc.get("protein_start"),
+                        amino_acids=tc.get("amino_acids"),
+                        codons=tc.get("codons"),
+                        sift_prediction=tc.get("sift_prediction"),
+                        polyphen_prediction=tc.get("polyphen_prediction"),
+                    )
+                )
 
         return vep_results
 
@@ -2086,19 +2171,21 @@ class EnsemblPlantsClient:
         vep_results = []
         for item in result:
             for tc in item.get("transcript_consequences", []):
-                vep_results.append(VEPResult(
-                    variant_id=item.get("id", hgvs_notation),
-                    allele=item.get("allele_string"),
-                    consequence_terms=tc.get("consequence_terms", []),
-                    impact=tc.get("impact"),
-                    gene_id=tc.get("gene_id"),
-                    gene_symbol=tc.get("gene_symbol"),
-                    transcript_id=tc.get("transcript_id"),
-                    biotype=tc.get("biotype"),
-                    protein_position=tc.get("protein_start"),
-                    amino_acids=tc.get("amino_acids"),
-                    codons=tc.get("codons"),
-                ))
+                vep_results.append(
+                    VEPResult(
+                        variant_id=item.get("id", hgvs_notation),
+                        allele=item.get("allele_string"),
+                        consequence_terms=tc.get("consequence_terms", []),
+                        impact=tc.get("impact"),
+                        gene_id=tc.get("gene_id"),
+                        gene_symbol=tc.get("gene_symbol"),
+                        transcript_id=tc.get("transcript_id"),
+                        biotype=tc.get("biotype"),
+                        protein_position=tc.get("protein_start"),
+                        amino_acids=tc.get("amino_acids"),
+                        codons=tc.get("codons"),
+                    )
+                )
 
         return vep_results
 
@@ -2124,19 +2211,21 @@ class EnsemblPlantsClient:
         vep_results = []
         for item in result:
             for tc in item.get("transcript_consequences", []):
-                vep_results.append(VEPResult(
-                    variant_id=item.get("id", region),
-                    allele=allele,
-                    consequence_terms=tc.get("consequence_terms", []),
-                    impact=tc.get("impact"),
-                    gene_id=tc.get("gene_id"),
-                    gene_symbol=tc.get("gene_symbol"),
-                    transcript_id=tc.get("transcript_id"),
-                    biotype=tc.get("biotype"),
-                    protein_position=tc.get("protein_start"),
-                    amino_acids=tc.get("amino_acids"),
-                    codons=tc.get("codons"),
-                ))
+                vep_results.append(
+                    VEPResult(
+                        variant_id=item.get("id", region),
+                        allele=allele,
+                        consequence_terms=tc.get("consequence_terms", []),
+                        impact=tc.get("impact"),
+                        gene_id=tc.get("gene_id"),
+                        gene_symbol=tc.get("gene_symbol"),
+                        transcript_id=tc.get("transcript_id"),
+                        biotype=tc.get("biotype"),
+                        protein_position=tc.get("protein_start"),
+                        amino_acids=tc.get("amino_acids"),
+                        codons=tc.get("codons"),
+                    )
+                )
 
         return vep_results
 
@@ -2193,12 +2282,18 @@ class EnsemblPlantsClient:
 
         def extract_members(node):
             if "id" in node and "type" not in node:  # Leaf node
-                members.append(GeneTreeMember(
-                    id=node.get("id", {}).get("accession", ""),
-                    species=node.get("taxonomy", {}).get("scientific_name"),
-                    protein_id=node.get("sequence", {}).get("id", [{}])[0].get("accession") if node.get("sequence") else None,
-                    branch_length=node.get("branch_length"),
-                ))
+                members.append(
+                    GeneTreeMember(
+                        id=node.get("id", {}).get("accession", ""),
+                        species=node.get("taxonomy", {}).get("scientific_name"),
+                        protein_id=(
+                            node.get("sequence", {}).get("id", [{}])[0].get("accession")
+                            if node.get("sequence")
+                            else None
+                        ),
+                        branch_length=node.get("branch_length"),
+                    )
+                )
             for child in node.get("children", []):
                 extract_members(child)
 
@@ -2236,15 +2331,17 @@ class EnsemblPlantsClient:
         orthologies = []
         for item in result.get("data", []):
             for hom in item.get("homologies", []):
-                orthologies.append({
-                    "type": hom.get("type"),
-                    "source_id": hom.get("source", {}).get("id"),
-                    "source_species": hom.get("source", {}).get("species"),
-                    "target_id": hom.get("target", {}).get("id"),
-                    "target_species": hom.get("target", {}).get("species"),
-                    "perc_id": hom.get("target", {}).get("perc_id"),
-                    "taxonomy_level": hom.get("taxonomy_level"),
-                })
+                orthologies.append(
+                    {
+                        "type": hom.get("type"),
+                        "source_id": hom.get("source", {}).get("id"),
+                        "source_species": hom.get("source", {}).get("species"),
+                        "target_id": hom.get("target", {}).get("id"),
+                        "target_species": hom.get("target", {}).get("species"),
+                        "perc_id": hom.get("target", {}).get("perc_id"),
+                        "taxonomy_level": hom.get("taxonomy_level"),
+                    }
+                )
 
         return orthologies
 
@@ -2593,7 +2690,9 @@ class EnsemblPlantsClient:
             seq = self.get_sequence(gene_id, seq_type="genomic")
             summary["sequence_length"] = len(seq.get("seq", ""))
         except EnsemblError:
-            summary["sequence_length"] = gene.end - gene.start + 1 if gene.start and gene.end else None
+            summary["sequence_length"] = (
+                gene.end - gene.start + 1 if gene.start and gene.end else None
+            )
 
         return summary
 
@@ -2735,11 +2834,13 @@ class EnsemblPlantsClient:
                 if homology_type:
                     homologs = [h for h in homologs if homology_type in h.type]
 
-                successful.append({
-                    "gene_id": gene_id,
-                    "homolog_count": len(homologs),
-                    "homologs": homologs,
-                })
+                successful.append(
+                    {
+                        "gene_id": gene_id,
+                        "homolog_count": len(homologs),
+                        "homologs": homologs,
+                    }
+                )
             except EnsemblError as e:
                 failed.append({"id": gene_id, "reason": str(e)})
                 errors[gene_id] = str(e)
@@ -2773,11 +2874,13 @@ class EnsemblPlantsClient:
         for gene_id in gene_ids:
             try:
                 go_terms = self.get_go_annotations(gene_id)
-                successful.append({
-                    "gene_id": gene_id,
-                    "go_count": len(go_terms),
-                    "go_annotations": go_terms,
-                })
+                successful.append(
+                    {
+                        "gene_id": gene_id,
+                        "go_count": len(go_terms),
+                        "go_annotations": go_terms,
+                    }
+                )
             except EnsemblError as e:
                 failed.append({"id": gene_id, "reason": str(e)})
                 errors[gene_id] = str(e)
@@ -2813,12 +2916,14 @@ class EnsemblPlantsClient:
         for gene_id in gene_ids:
             try:
                 seq_data = self.get_sequence(gene_id, seq_type=seq_type)
-                successful.append({
-                    "gene_id": gene_id,
-                    "sequence_type": seq_type,
-                    "sequence": seq_data.get("seq", ""),
-                    "length": len(seq_data.get("seq", "")),
-                })
+                successful.append(
+                    {
+                        "gene_id": gene_id,
+                        "sequence_type": seq_type,
+                        "sequence": seq_data.get("seq", ""),
+                        "length": len(seq_data.get("seq", "")),
+                    }
+                )
             except EnsemblError as e:
                 failed.append({"id": gene_id, "reason": str(e)})
                 errors[gene_id] = str(e)
@@ -2872,17 +2977,19 @@ class EnsemblPlantsClient:
             if gene.biotype:
                 attrs.append(f"biotype={gene.biotype}")
 
-            line = "\t".join([
-                gene.seq_region_name,
-                gene.source or "Ensembl",
-                "gene",
-                str(gene.start),
-                str(gene.end),
-                ".",
-                strand,
-                ".",
-                ";".join(attrs),
-            ])
+            line = "\t".join(
+                [
+                    gene.seq_region_name,
+                    gene.source or "Ensembl",
+                    "gene",
+                    str(gene.start),
+                    str(gene.end),
+                    ".",
+                    strand,
+                    ".",
+                    ";".join(attrs),
+                ]
+            )
             lines.append(line)
 
             if include_transcripts and gene.transcripts:
@@ -2894,17 +3001,19 @@ class EnsemblPlantsClient:
                     if tx.get("biotype"):
                         tx_attrs.append(f"biotype={tx['biotype']}")
 
-                    tx_line = "\t".join([
-                        gene.seq_region_name,
-                        gene.source or "Ensembl",
-                        "mRNA",
-                        str(tx.get("start", gene.start)),
-                        str(tx.get("end", gene.end)),
-                        ".",
-                        strand,
-                        ".",
-                        ";".join(tx_attrs),
-                    ])
+                    tx_line = "\t".join(
+                        [
+                            gene.seq_region_name,
+                            gene.source or "Ensembl",
+                            "mRNA",
+                            str(tx.get("start", gene.start)),
+                            str(tx.get("end", gene.end)),
+                            ".",
+                            strand,
+                            ".",
+                            ";".join(tx_attrs),
+                        ]
+                    )
                     lines.append(tx_line)
 
         return "\n".join(lines)
@@ -2925,8 +3034,16 @@ class EnsemblPlantsClient:
             TSV formatted string
         """
         headers = [
-            "Gene_ID", "Display_Name", "Description", "Species", "Biotype",
-            "Chromosome", "Start", "End", "Strand", "Assembly"
+            "Gene_ID",
+            "Display_Name",
+            "Description",
+            "Species",
+            "Biotype",
+            "Chromosome",
+            "Start",
+            "End",
+            "Strand",
+            "Assembly",
         ]
 
         lines = []
@@ -3008,7 +3125,7 @@ class EnsemblPlantsClient:
 
             # Wrap sequence at 60 characters
             for i in range(0, len(seq), 60):
-                lines.append(seq[i:i+60])
+                lines.append(seq[i : i + 60])
 
         return "\n".join(lines)
 
@@ -3028,8 +3145,14 @@ class EnsemblPlantsClient:
             TSV formatted string
         """
         headers = [
-            "Source_Gene", "Source_Species", "Target_Gene", "Target_Species",
-            "Homology_Type", "Percent_Identity", "Percent_Positive", "dN/dS"
+            "Source_Gene",
+            "Source_Species",
+            "Target_Gene",
+            "Target_Species",
+            "Homology_Type",
+            "Percent_Identity",
+            "Percent_Positive",
+            "dN/dS",
         ]
 
         lines = []
@@ -3165,13 +3288,15 @@ class EnsemblPlantsClient:
             protein_id = f"{gene_id}.1"  # Common pattern
             xrefs_domains = self.get_xrefs(protein_id, external_db="Pfam")
             for xref in xrefs_domains:
-                if hasattr(xref, 'primary_id'):
-                    domains.append(ProteinDomain(
-                        id=xref.primary_id,
-                        name=xref.display_id,
-                        description=xref.description,
-                        database="Pfam",
-                    ))
+                if hasattr(xref, "primary_id"):
+                    domains.append(
+                        ProteinDomain(
+                            id=xref.primary_id,
+                            name=xref.display_id,
+                            description=xref.description,
+                            database="Pfam",
+                        )
+                    )
         except EnsemblError:
             pass
 
@@ -3307,11 +3432,7 @@ class EnsemblPlantsClient:
             one_to_many_orthologs=one2many,
             paralogs=paralog_count,
             conservation_rate=round(conservation_rate, 3),
-            top_orthologs=sorted(
-                all_orthologs,
-                key=lambda x: x.perc_id or 0,
-                reverse=True
-            )[:20],
+            top_orthologs=sorted(all_orthologs, key=lambda x: x.perc_id or 0, reverse=True)[:20],
         )
 
     def analyze_go_enrichment(
@@ -3352,15 +3473,17 @@ class EnsemblPlantsClient:
 
         for go_id, genes in term_genes.items():
             info = term_info.get(go_id, {})
-            results.append(GOEnrichment(
-                go_id=go_id,
-                term_name=info.get("term_name", ""),
-                namespace=info.get("namespace", ""),
-                gene_count=len(genes),
-                total_genes=total_genes,
-                percentage=round(len(genes) / total_genes * 100, 2) if total_genes > 0 else 0,
-                genes=list(genes),
-            ))
+            results.append(
+                GOEnrichment(
+                    go_id=go_id,
+                    term_name=info.get("term_name", ""),
+                    namespace=info.get("namespace", ""),
+                    gene_count=len(genes),
+                    total_genes=total_genes,
+                    percentage=round(len(genes) / total_genes * 100, 2) if total_genes > 0 else 0,
+                    genes=list(genes),
+                )
+            )
 
         return sorted(results, key=lambda x: x.gene_count, reverse=True)
 
@@ -3396,11 +3519,13 @@ class EnsemblPlantsClient:
                     continue
 
             if len(species_orthologs) >= min_species:
-                conserved.append({
-                    "gene_id": gene_id,
-                    "species_count": len(species_orthologs),
-                    "orthologs_by_species": species_orthologs,
-                })
+                conserved.append(
+                    {
+                        "gene_id": gene_id,
+                        "species_count": len(species_orthologs),
+                        "orthologs_by_species": species_orthologs,
+                    }
+                )
 
         return sorted(conserved, key=lambda x: x["species_count"], reverse=True)
 
@@ -3437,13 +3562,15 @@ class EnsemblPlantsClient:
                 orthologs = self.get_orthologs(gene.id, target_species=species2)
                 for orth in orthologs:
                     if orth.type == "ortholog_one2one":
-                        syntenic_pairs.append({
-                            "species1_gene": gene.id,
-                            "species1_position": gene.location,
-                            "species2_gene": orth.target_id,
-                            "species2_species": species2,
-                            "percent_identity": orth.perc_id,
-                        })
+                        syntenic_pairs.append(
+                            {
+                                "species1_gene": gene.id,
+                                "species1_position": gene.location,
+                                "species2_gene": orth.target_id,
+                                "species2_species": species2,
+                                "percent_identity": orth.perc_id,
+                            }
+                        )
             except EnsemblError:
                 continue
 
@@ -3475,6 +3602,7 @@ class EnsemblPlantsClient:
 # ============================================================================
 # Convenience Functions
 # ============================================================================
+
 
 def get_ensembl_plants_client(**kwargs) -> EnsemblPlantsClient:
     """Get a pre-configured Ensembl Plants client."""
@@ -3672,7 +3800,7 @@ def export_genes_gff3(
         gff3 = client.export_genes_to_gff3(genes)
 
         if output_file:
-            with open(output_file, 'w') as f:
+            with open(output_file, "w") as f:
                 f.write(gff3)
 
         return gff3
@@ -3699,7 +3827,7 @@ def export_genes_fasta(
         fasta = client.export_sequences_to_fasta(result.successful)
 
         if output_file:
-            with open(output_file, 'w') as f:
+            with open(output_file, "w") as f:
                 f.write(fasta)
 
         return fasta
@@ -3790,7 +3918,9 @@ def find_genes_by_go_term(
     """
     # This would require more complex queries not directly supported by Ensembl REST
     # Return empty list with note
-    logger.warning("GO term search requires specialized databases. Consider using Planteome or QuickGO.")
+    logger.warning(
+        "GO term search requires specialized databases. Consider using Planteome or QuickGO."
+    )
     return []
 
 

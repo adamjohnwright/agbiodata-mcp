@@ -19,21 +19,21 @@ Note: NCBI has rate limits. Without an API key, limit is 3 requests/second.
 Set NCBI_API_KEY environment variable for 10 requests/second.
 """
 
-import sys
-import os
 import logging
+import os
+import sys
 from datetime import datetime
 
 # Add src/adapters to path for direct import
 script_dir = os.path.dirname(os.path.abspath(__file__))
-src_adapters_dir = os.path.join(script_dir, '..', 'src', 'adapters')
+src_adapters_dir = os.path.join(script_dir, "..", "src", "adapters")
 sys.path.insert(0, src_adapters_dir)
 
 from ncbi_client import (
     NCBIClient,
     NCBIConfig,
-    NCBIError,
     NCBIConnectionError,
+    NCBIError,
     NCBIQueryError,
     get_ncbi_client,
 )
@@ -42,9 +42,7 @@ from ncbi_client import (
 def setup_logging():
     """Configure logging for the test script."""
     logging.basicConfig(
-        level=logging.INFO,
-        format='%(asctime)s - %(levelname)s - %(message)s',
-        datefmt='%H:%M:%S'
+        level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s", datefmt="%H:%M:%S"
     )
 
 
@@ -98,12 +96,14 @@ def test_database_info(client: NCBIClient):
     print("\nGetting gene database info...")
     gene_info = client.get_database_info("gene")
     print(f"  Database: {gene_info['db_name']}")
-    print(f"  Total records: {gene_info['count']:,}" if gene_info['count'] else "  Total records: N/A")
+    print(
+        f"  Total records: {gene_info['count']:,}" if gene_info["count"] else "  Total records: N/A"
+    )
     print(f"  Last updated: {gene_info['last_update']}")
     print(f"  Available fields: {len(gene_info['fields'])}")
-    if gene_info['fields']:
+    if gene_info["fields"]:
         print("  Sample fields:")
-        for field in gene_info['fields'][:5]:
+        for field in gene_info["fields"][:5]:
             print(f"    - {field['name']}: {field['description']}")
 
 
@@ -117,7 +117,11 @@ def test_gene_search(client: NCBIClient):
 
     print(f"Found {len(results)} genes:")
     for r in results:
-        desc = r.description[:60] + "..." if r.description and len(r.description) > 60 else r.description
+        desc = (
+            r.description[:60] + "..."
+            if r.description and len(r.description) > 60
+            else r.description
+        )
         print(f"  {r.gene_id}: {r.symbol or 'N/A'} - {r.name or 'N/A'}")
         if desc:
             print(f"    Description: {desc}")
@@ -239,16 +243,18 @@ def test_ortholog_search(client: NCBIClient, gene: object = None):
     if gene.orthologs:
         print("\nGetting details for first ortholog...")
         orth_gene = client.get_gene_info(
-            gene.orthologs[0].gene_id,
-            include_go=True,
-            include_orthologs=False
+            gene.orthologs[0].gene_id, include_go=True, include_orthologs=False
         )
         if orth_gene:
             print(f"  Symbol: {orth_gene.symbol}")
             print(f"  Organism: {orth_gene.organism}")
             print(f"  Name: {orth_gene.name}")
             if orth_gene.summary:
-                summary = orth_gene.summary[:150] + "..." if len(orth_gene.summary) > 150 else orth_gene.summary
+                summary = (
+                    orth_gene.summary[:150] + "..."
+                    if len(orth_gene.summary) > 150
+                    else orth_gene.summary
+                )
                 print(f"  Summary: {summary}")
             print(f"  GO terms: {len(orth_gene.go_terms)}")
 
@@ -329,9 +335,9 @@ def test_protein_search(client: NCBIClient):
         print(f"\nGetting sequence for {results[0].accession}...")
         sequence = client.get_protein_sequence(results[0].accession)
         if sequence:
-            lines = sequence.strip().split('\n')
+            lines = sequence.strip().split("\n")
             print(f"  Header: {lines[0]}")
-            seq_preview = ''.join(lines[1:])[:60]
+            seq_preview = "".join(lines[1:])[:60]
             print(f"  Sequence: {seq_preview}...")
         else:
             print("  Could not retrieve sequence")
@@ -359,7 +365,7 @@ def test_caching(client: NCBIClient):
     print(f"  Cached query: {len(results2)} results in {time2:.3f}s")
 
     if time2 < time1:
-        speedup = time1 / time2 if time2 > 0 else float('inf')
+        speedup = time1 / time2 if time2 > 0 else float("inf")
         print(f"  Cache speedup: {speedup:.1f}x faster")
 
     # Clear cache and query again
@@ -445,6 +451,7 @@ def main():
     except Exception as e:
         print(f"\nUnexpected error: {type(e).__name__}: {e}")
         import traceback
+
         traceback.print_exc()
         sys.exit(1)
 

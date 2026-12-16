@@ -54,7 +54,10 @@ def resolve_organism(name: str) -> Optional[str]:
     if resolved in names:
         return resolved
     for s in species:
-        if key in {(s.get("display_name") or "").lower(), *(a.lower() for a in s.get("aliases") or [])}:
+        if key in {
+            (s.get("display_name") or "").lower(),
+            *(a.lower() for a in s.get("aliases") or []),
+        }:
             return s["name"]
     return None
 
@@ -165,9 +168,8 @@ def list_organisms(filter: Optional[str] = None) -> Dict[str, Any]:
         }
         for s in species
         if not needle
-        or needle in " ".join(
-            str(s.get(k) or "") for k in ("name", "display_name", "common_name")
-        ).lower()
+        or needle
+        in " ".join(str(s.get(k) or "") for k in ("name", "display_name", "common_name")).lower()
     ]
     return {
         "success": True,

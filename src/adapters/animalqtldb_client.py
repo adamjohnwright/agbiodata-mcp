@@ -42,17 +42,18 @@ Example usage:
     traits = client.search_traits(species="cattle", query="milk")
 """
 
+import hashlib
 import json
 import logging
-import time
-import hashlib
 import re
+import time
 import xml.etree.ElementTree as ET
-from typing import List, Dict, Optional, Any, Tuple, Union
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
+from typing import Any, Dict, List, Optional, Tuple, Union
+
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -62,6 +63,7 @@ logger = logging.getLogger(__name__)
 
 class AnimalSpecies(Enum):
     """Supported species in AnimalQTLdb."""
+
     CATTLE = "cattle"
     PIG = "pig"
     CHICKEN = "chicken"
@@ -74,14 +76,14 @@ class AnimalSpecies(Enum):
 
 # Species code mappings used in API calls
 SPECIES_CODES = {
-    AnimalSpecies.CATTLE: "BT",      # Bos taurus
-    AnimalSpecies.PIG: "SS",         # Sus scrofa
-    AnimalSpecies.CHICKEN: "GG",     # Gallus gallus
-    AnimalSpecies.SHEEP: "OA",       # Ovis aries
-    AnimalSpecies.HORSE: "EC",       # Equus caballus
-    AnimalSpecies.GOAT: "CH",        # Capra hircus
+    AnimalSpecies.CATTLE: "BT",  # Bos taurus
+    AnimalSpecies.PIG: "SS",  # Sus scrofa
+    AnimalSpecies.CHICKEN: "GG",  # Gallus gallus
+    AnimalSpecies.SHEEP: "OA",  # Ovis aries
+    AnimalSpecies.HORSE: "EC",  # Equus caballus
+    AnimalSpecies.GOAT: "CH",  # Capra hircus
     AnimalSpecies.RAINBOW_TROUT: "OM",  # Oncorhynchus mykiss
-    AnimalSpecies.RABBIT: "OC",      # Oryctolagus cuniculus
+    AnimalSpecies.RABBIT: "OC",  # Oryctolagus cuniculus
 }
 
 # Reverse mapping from code to species
@@ -118,6 +120,7 @@ SPECIES_ALIASES = {
 @dataclass
 class AnimalQTLdbConfig:
     """Configuration for AnimalQTLdb client."""
+
     base_url: str = "https://www.animalgenome.org"
     api_path: str = "/cgi-bin/QTLdb"
     rate_limit: float = 5.0  # requests per second (conservative limit)
@@ -130,6 +133,7 @@ class AnimalQTLdbConfig:
 @dataclass
 class QTLInfo:
     """QTL information from AnimalQTLdb."""
+
     qtl_id: str
     species: str
     symbol: Optional[str] = None
@@ -214,6 +218,7 @@ class QTLInfo:
 @dataclass
 class AssociationInfo:
     """Association/GWAS data from AnimalQTLdb."""
+
     association_id: str
     species: str
     trait: Optional[str] = None
@@ -272,6 +277,7 @@ class AssociationInfo:
 @dataclass
 class TraitInfo:
     """Trait information from AnimalQTLdb."""
+
     trait_id: str
     name: str
     species: Optional[str] = None
@@ -305,6 +311,7 @@ class TraitInfo:
 @dataclass
 class BreedInfo:
     """Breed information from AnimalQTLdb."""
+
     breed_id: str
     name: str
     species: Optional[str] = None
@@ -332,6 +339,7 @@ class BreedInfo:
 @dataclass
 class ChromosomeInfo:
     """Chromosome information for a species."""
+
     chromosome: str
     species: str
     length_bp: Optional[int] = None
@@ -359,6 +367,7 @@ class ChromosomeInfo:
 @dataclass
 class MarkerInfo:
     """Genetic marker information from AnimalQTLdb."""
+
     marker_id: str
     name: str
     species: Optional[str] = None
@@ -398,6 +407,7 @@ class MarkerInfo:
 @dataclass
 class GeneInfo:
     """Gene information associated with QTLs."""
+
     gene_id: str
     symbol: str
     species: Optional[str] = None
@@ -442,6 +452,7 @@ class GeneInfo:
 @dataclass
 class PublicationInfo:
     """Publication information from AnimalQTLdb."""
+
     pubmed_id: str
     title: Optional[str] = None
     authors: Optional[str] = None
@@ -472,9 +483,12 @@ class PublicationInfo:
 @dataclass
 class OntologyTerm:
     """Ontology term (VT, CMO, LPT) from AnimalQTLdb."""
+
     term_id: str
     name: str
-    ontology: str  # VT (Vertebrate Trait), CMO (Clinical Measurement), LPT (Livestock Product Trait)
+    ontology: (
+        str  # VT (Vertebrate Trait), CMO (Clinical Measurement), LPT (Livestock Product Trait)
+    )
     definition: Optional[str] = None
     parent_id: Optional[str] = None
     parent_name: Optional[str] = None
@@ -559,16 +573,19 @@ class ResponseCache:
 
 class AnimalQTLdbError(Exception):
     """Base exception for AnimalQTLdb client errors."""
+
     pass
 
 
 class AnimalQTLdbConnectionError(AnimalQTLdbError):
     """Connection error to AnimalQTLdb server."""
+
     pass
 
 
 class AnimalQTLdbAPIError(AnimalQTLdbError):
     """API error from AnimalQTLdb server."""
+
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -576,11 +593,13 @@ class AnimalQTLdbAPIError(AnimalQTLdbError):
 
 class AnimalQTLdbNotFoundError(AnimalQTLdbError):
     """Resource not found error."""
+
     pass
 
 
 class AnimalQTLdbRateLimitError(AnimalQTLdbError):
     """Rate limit exceeded error."""
+
     pass
 
 
@@ -643,10 +662,12 @@ class AnimalQTLdbClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "Accept": "application/xml, text/xml, text/html, */*",
-            "User-Agent": "AgBioData-MCP-AnimalQTLdbClient/1.0",
-        })
+        self.session.headers.update(
+            {
+                "Accept": "application/xml, text/xml, text/html, */*",
+                "User-Agent": "AgBioData-MCP-AnimalQTLdbClient/1.0",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -764,9 +785,7 @@ class AnimalQTLdbClient:
                     f"Rate limit exceeded. Retry after {retry_after} seconds."
                 )
             elif response.status_code == 400:
-                raise AnimalQTLdbAPIError(
-                    f"Bad request: {response.text[:500]}", status_code=400
-                )
+                raise AnimalQTLdbAPIError(f"Bad request: {response.text[:500]}", status_code=400)
 
             response.raise_for_status()
 
@@ -793,8 +812,7 @@ class AnimalQTLdbClient:
         except requests.exceptions.HTTPError as e:
             logger.error(f"HTTP error for {url}: {e}")
             raise AnimalQTLdbAPIError(
-                f"HTTP error: {e}",
-                status_code=e.response.status_code if e.response else None
+                f"HTTP error: {e}", status_code=e.response.status_code if e.response else None
             )
         except ET.ParseError as e:
             logger.error(f"XML parse error for {url}: {e}")
@@ -802,18 +820,18 @@ class AnimalQTLdbClient:
 
     def _parse_tsv(self, text: str) -> List[Dict[str, str]]:
         """Parse tab-separated values into list of dictionaries."""
-        lines = text.strip().split('\n')
+        lines = text.strip().split("\n")
         if not lines:
             return []
 
         # First line is header
-        headers = lines[0].split('\t')
+        headers = lines[0].split("\t")
         results = []
 
         for line in lines[1:]:
             if not line.strip():
                 continue
-            values = line.split('\t')
+            values = line.split("\t")
             row = {}
             for i, header in enumerate(headers):
                 row[header.strip()] = values[i].strip() if i < len(values) else ""
@@ -823,6 +841,7 @@ class AnimalQTLdbClient:
 
     def _parse_qtl_from_xml(self, element: ET.Element, species: str) -> QTLInfo:
         """Parse a QTL element from XML response."""
+
         def get_text(tag: str, default: Optional[str] = None) -> Optional[str]:
             el = element.find(tag)
             return el.text if el is not None and el.text else default
@@ -881,6 +900,7 @@ class AnimalQTLdbClient:
 
     def _parse_qtl_from_dict(self, data: Dict[str, str], species: str) -> QTLInfo:
         """Parse a QTL from a dictionary (TSV row)."""
+
         def get_float(key: str) -> Optional[float]:
             val = data.get(key, "").strip()
             if val:
@@ -900,8 +920,7 @@ class AnimalQTLdbClient:
             return None
 
         # Handle various column naming conventions
-        qtl_id = (data.get("QTL_ID") or data.get("qtl_id") or
-                  data.get("ID") or data.get("id") or "")
+        qtl_id = data.get("QTL_ID") or data.get("qtl_id") or data.get("ID") or data.get("id") or ""
 
         return QTLInfo(
             qtl_id=qtl_id,
@@ -934,10 +953,9 @@ class AnimalQTLdbClient:
             raw_data=data,
         )
 
-    def _parse_association_from_dict(
-        self, data: Dict[str, str], species: str
-    ) -> AssociationInfo:
+    def _parse_association_from_dict(self, data: Dict[str, str], species: str) -> AssociationInfo:
         """Parse an association record from a dictionary."""
+
         def get_float(key: str) -> Optional[float]:
             val = data.get(key, "").strip()
             if val:
@@ -956,8 +974,7 @@ class AnimalQTLdbClient:
                     return None
             return None
 
-        association_id = (data.get("Association_ID") or data.get("assoc_id") or
-                         data.get("ID") or "")
+        association_id = data.get("Association_ID") or data.get("assoc_id") or data.get("ID") or ""
 
         return AssociationInfo(
             association_id=association_id,
@@ -985,6 +1002,7 @@ class AnimalQTLdbClient:
 
     def _parse_breed_from_dict(self, data: Dict[str, str], species: str) -> BreedInfo:
         """Parse a breed record from a dictionary."""
+
         def get_int(key: str) -> Optional[int]:
             val = data.get(key, "").strip()
             if val:
@@ -1009,10 +1027,9 @@ class AnimalQTLdbClient:
             raw_data=data,
         )
 
-    def _parse_chromosome_from_dict(
-        self, data: Dict[str, str], species: str
-    ) -> ChromosomeInfo:
+    def _parse_chromosome_from_dict(self, data: Dict[str, str], species: str) -> ChromosomeInfo:
         """Parse a chromosome record from a dictionary."""
+
         def get_int(key: str) -> Optional[int]:
             val = data.get(key, "").strip()
             if val:
@@ -1047,6 +1064,7 @@ class AnimalQTLdbClient:
 
     def _parse_marker_from_dict(self, data: Dict[str, str], species: str) -> MarkerInfo:
         """Parse a marker record from a dictionary."""
+
         def get_int(key: str) -> Optional[int]:
             val = data.get(key, "").strip()
             if val:
@@ -1065,8 +1083,7 @@ class AnimalQTLdbClient:
                     return None
             return None
 
-        marker_id = (data.get("Marker_ID") or data.get("marker_id") or
-                     data.get("ID") or "")
+        marker_id = data.get("Marker_ID") or data.get("marker_id") or data.get("ID") or ""
         name = data.get("Marker") or data.get("marker_name") or data.get("Name") or ""
 
         return MarkerInfo(
@@ -1086,6 +1103,7 @@ class AnimalQTLdbClient:
 
     def _parse_gene_from_dict(self, data: Dict[str, str], species: str) -> GeneInfo:
         """Parse a gene record from a dictionary."""
+
         def get_int(key: str) -> Optional[int]:
             val = data.get(key, "").strip()
             if val:
@@ -1115,10 +1133,9 @@ class AnimalQTLdbClient:
             raw_data=data,
         )
 
-    def _parse_publication_from_dict(
-        self, data: Dict[str, str], species: str
-    ) -> PublicationInfo:
+    def _parse_publication_from_dict(self, data: Dict[str, str], species: str) -> PublicationInfo:
         """Parse a publication record from a dictionary."""
+
         def get_int(key: str) -> Optional[int]:
             val = data.get(key, "").strip()
             if val:
@@ -1128,8 +1145,7 @@ class AnimalQTLdbClient:
                     return None
             return None
 
-        pubmed_id = (data.get("PubMed_ID") or data.get("PMID") or
-                     data.get("pubmed_id") or "")
+        pubmed_id = data.get("PubMed_ID") or data.get("PMID") or data.get("pubmed_id") or ""
 
         return PublicationInfo(
             pubmed_id=pubmed_id,
@@ -1147,6 +1163,7 @@ class AnimalQTLdbClient:
 
     def _parse_ontology_from_dict(self, data: Dict[str, str]) -> OntologyTerm:
         """Parse an ontology term from a dictionary."""
+
         def get_int(key: str) -> Optional[int]:
             val = data.get(key, "").strip()
             if val:
@@ -1198,10 +1215,7 @@ class AnimalQTLdbClient:
             True if server is available, False otherwise
         """
         try:
-            response = self.session.get(
-                f"{self.config.base_url}/QTLdb/",
-                timeout=10
-            )
+            response = self.session.get(f"{self.config.base_url}/QTLdb/", timeout=10)
             return response.status_code == 200
         except Exception:
             return False
@@ -1215,16 +1229,16 @@ class AnimalQTLdbClient:
         """
         species_info = []
         for species in AnimalSpecies:
-            species_info.append({
-                "species": species.value,
-                "code": SPECIES_CODES[species],
-                "url": f"{self.config.base_url}/QTLdb/{species.value}",
-            })
+            species_info.append(
+                {
+                    "species": species.value,
+                    "code": SPECIES_CODES[species],
+                    "url": f"{self.config.base_url}/QTLdb/{species.value}",
+                }
+            )
         return species_info
 
-    def get_database_stats(
-        self, species: Union[str, AnimalSpecies]
-    ) -> Dict[str, Any]:
+    def get_database_stats(self, species: Union[str, AnimalSpecies]) -> Dict[str, Any]:
         """
         Get database statistics for a species.
 
@@ -1249,15 +1263,15 @@ class AnimalQTLdbClient:
             }
 
             # Try to extract QTL counts using regex patterns
-            qtl_match = re.search(r'(\d+(?:,\d+)*)\s*QTL', text)
+            qtl_match = re.search(r"(\d+(?:,\d+)*)\s*QTL", text)
             if qtl_match:
                 stats["qtl_count"] = int(qtl_match.group(1).replace(",", ""))
 
-            trait_match = re.search(r'(\d+(?:,\d+)*)\s*trait', text, re.IGNORECASE)
+            trait_match = re.search(r"(\d+(?:,\d+)*)\s*trait", text, re.IGNORECASE)
             if trait_match:
                 stats["trait_count"] = int(trait_match.group(1).replace(",", ""))
 
-            pub_match = re.search(r'(\d+(?:,\d+)*)\s*publication', text, re.IGNORECASE)
+            pub_match = re.search(r"(\d+(?:,\d+)*)\s*publication", text, re.IGNORECASE)
             if pub_match:
                 stats["publication_count"] = int(pub_match.group(1).replace(",", ""))
 
@@ -1395,9 +1409,7 @@ class AnimalQTLdbClient:
             limit=limit,
         )
 
-    def get_qtl(
-        self, species: Union[str, AnimalSpecies], qtl_id: str
-    ) -> QTLInfo:
+    def get_qtl(self, species: Union[str, AnimalSpecies], qtl_id: str) -> QTLInfo:
         """
         Get detailed information about a specific QTL.
 
@@ -1653,19 +1665,21 @@ class AnimalQTLdbClient:
                             return None
                     return None
 
-                traits.append(TraitInfo(
-                    trait_id=trait_id,
-                    name=name,
-                    species=species_enum.value,
-                    category=row.get("Category") or row.get("class"),
-                    subcategory=row.get("Subcategory"),
-                    ontology_id=row.get("Ontology_ID") or row.get("VT_ID"),
-                    ontology_name=row.get("Ontology") or row.get("VT_name"),
-                    description=row.get("Description"),
-                    qtl_count=get_int("QTL_count") or get_int("n_QTL"),
-                    association_count=get_int("Assoc_count"),
-                    raw_data=row,
-                ))
+                traits.append(
+                    TraitInfo(
+                        trait_id=trait_id,
+                        name=name,
+                        species=species_enum.value,
+                        category=row.get("Category") or row.get("class"),
+                        subcategory=row.get("Subcategory"),
+                        ontology_id=row.get("Ontology_ID") or row.get("VT_ID"),
+                        ontology_name=row.get("Ontology") or row.get("VT_name"),
+                        description=row.get("Description"),
+                        qtl_count=get_int("QTL_count") or get_int("n_QTL"),
+                        association_count=get_int("Assoc_count"),
+                        raw_data=row,
+                    )
+                )
             return traits
         except AnimalQTLdbError as e:
             logger.warning(f"Trait search failed: {e}")
@@ -1755,10 +1769,12 @@ class AnimalQTLdbClient:
                         count = int(count_str)
                     except ValueError:
                         count = 0
-                    categories.append({
-                        "name": cat_name,
-                        "trait_count": count,
-                    })
+                    categories.append(
+                        {
+                            "name": cat_name,
+                            "trait_count": count,
+                        }
+                    )
             return categories
         except AnimalQTLdbError:
             return []
@@ -1941,14 +1957,18 @@ class AnimalQTLdbClient:
             standard_chroms = []
             # Most livestock have ~30 autosomes + sex chromosomes
             for i in range(1, 30):
-                standard_chroms.append(ChromosomeInfo(
-                    chromosome=str(i),
-                    species=species_enum.value,
-                ))
-            standard_chroms.extend([
-                ChromosomeInfo(chromosome="X", species=species_enum.value),
-                ChromosomeInfo(chromosome="Y", species=species_enum.value),
-            ])
+                standard_chroms.append(
+                    ChromosomeInfo(
+                        chromosome=str(i),
+                        species=species_enum.value,
+                    )
+                )
+            standard_chroms.extend(
+                [
+                    ChromosomeInfo(chromosome="X", species=species_enum.value),
+                    ChromosomeInfo(chromosome="Y", species=species_enum.value),
+                ]
+            )
             return standard_chroms
 
     def get_chromosome_qtl_density(
@@ -2002,12 +2022,14 @@ class AnimalQTLdbClient:
                 qtl_end = qtl.end_bp or qtl.peak_bp or qtl_start
                 if qtl_start <= bin_end and qtl_end >= bin_start:
                     count += 1
-            bins.append({
-                "chromosome": chromosome,
-                "start": bin_start,
-                "end": bin_end,
-                "qtl_count": count,
-            })
+            bins.append(
+                {
+                    "chromosome": chromosome,
+                    "start": bin_start,
+                    "end": bin_end,
+                    "qtl_count": count,
+                }
+            )
             current_pos += bin_size
 
         return bins
@@ -2039,9 +2061,7 @@ class AnimalQTLdbClient:
 
         hotspots = []
         for chrom in chromosomes:
-            bins = self.get_chromosome_qtl_density(
-                species, chrom, bin_size=window_size
-            )
+            bins = self.get_chromosome_qtl_density(species, chrom, bin_size=window_size)
             for bin_data in bins:
                 if bin_data["qtl_count"] >= min_qtls:
                     hotspots.append(bin_data)
@@ -2326,8 +2346,7 @@ class AnimalQTLdbClient:
             for gene in region_genes:
                 if gene.start_bp and gene.end_bp:
                     # Check overlap
-                    if (gene.start_bp <= qtl.end_bp and
-                        gene.end_bp >= qtl.start_bp):
+                    if gene.start_bp <= qtl.end_bp and gene.end_bp >= qtl.start_bp:
                         if gene.gene_id not in [g.gene_id for g in genes]:
                             genes.append(gene)
 
@@ -2613,12 +2632,14 @@ class AnimalQTLdbClient:
                 if q1.chromosome == q2.chromosome:
                     # Check position proximity
                     if abs(q1.start_bp - q2.start_bp) <= tolerance_bp:
-                        conserved.append({
-                            "qtl1": q1.to_dict(),
-                            "qtl2": q2.to_dict(),
-                            "chromosome": q1.chromosome,
-                            "position_difference_bp": abs(q1.start_bp - q2.start_bp),
-                        })
+                        conserved.append(
+                            {
+                                "qtl1": q1.to_dict(),
+                                "qtl2": q2.to_dict(),
+                                "chromosome": q1.chromosome,
+                                "position_difference_bp": abs(q1.start_bp - q2.start_bp),
+                            }
+                        )
 
         return conserved
 
@@ -2961,7 +2982,9 @@ class AnimalQTLdbClient:
                 attrs.append(f"pubmed_id={qtl.pubmed_id}")
 
             attr_str = ";".join(attrs)
-            lines.append(f"{seqid}\t{source}\t{feature_type}\t{start}\t{end}\t{score}\t{strand}\t{phase}\t{attr_str}")
+            lines.append(
+                f"{seqid}\t{source}\t{feature_type}\t{start}\t{end}\t{score}\t{strand}\t{phase}\t{attr_str}"
+            )
 
         return "\n".join(lines)
 
@@ -2985,7 +3008,9 @@ class AnimalQTLdbClient:
                 continue
 
             # BED fields: chrom, chromStart, chromEnd, name, score, strand
-            chrom = f"chr{qtl.chromosome}" if not qtl.chromosome.startswith("chr") else qtl.chromosome
+            chrom = (
+                f"chr{qtl.chromosome}" if not qtl.chromosome.startswith("chr") else qtl.chromosome
+            )
             start = qtl.start_bp - 1  # BED is 0-based
             end = qtl.end_bp
             name = qtl.qtl_id
@@ -3012,9 +3037,20 @@ class AnimalQTLdbClient:
             TSV formatted string
         """
         headers = [
-            "QTL_ID", "Species", "Symbol", "Trait", "Chromosome",
-            "Start_bp", "End_bp", "Peak_bp", "LOD", "P_value",
-            "Breed", "PubMed_ID", "Candidate_Gene", "Assembly"
+            "QTL_ID",
+            "Species",
+            "Symbol",
+            "Trait",
+            "Chromosome",
+            "Start_bp",
+            "End_bp",
+            "Peak_bp",
+            "LOD",
+            "P_value",
+            "Breed",
+            "PubMed_ID",
+            "Candidate_Gene",
+            "Assembly",
         ]
 
         lines = []
@@ -3058,9 +3094,21 @@ class AnimalQTLdbClient:
             TSV formatted string
         """
         headers = [
-            "Association_ID", "Species", "Trait", "Chromosome", "Position_bp",
-            "SNP_ID", "P_value", "Effect_size", "MAF", "Breed",
-            "Population_size", "PubMed_ID", "Study_type", "Gene", "Assembly"
+            "Association_ID",
+            "Species",
+            "Trait",
+            "Chromosome",
+            "Position_bp",
+            "SNP_ID",
+            "P_value",
+            "Effect_size",
+            "MAF",
+            "Breed",
+            "Population_size",
+            "PubMed_ID",
+            "Study_type",
+            "Gene",
+            "Assembly",
         ]
 
         lines = []
@@ -3159,14 +3207,16 @@ class AnimalQTLdbClient:
                                 overlapping_qtls.append(q2)
 
                 if len(overlapping_traits) > 1:
-                    pleiotropic.append({
-                        "chromosome": q1.chromosome,
-                        "start": min(q.start_bp for q in overlapping_qtls if q.start_bp),
-                        "end": max(q.end_bp for q in overlapping_qtls if q.end_bp),
-                        "traits": overlapping_traits,
-                        "qtl_count": len(overlapping_qtls),
-                        "qtls": [q.to_dict() for q in overlapping_qtls],
-                    })
+                    pleiotropic.append(
+                        {
+                            "chromosome": q1.chromosome,
+                            "start": min(q.start_bp for q in overlapping_qtls if q.start_bp),
+                            "end": max(q.end_bp for q in overlapping_qtls if q.end_bp),
+                            "traits": overlapping_traits,
+                            "qtl_count": len(overlapping_qtls),
+                            "qtls": [q.to_dict() for q in overlapping_qtls],
+                        }
+                    )
 
         # Sort by number of traits
         pleiotropic.sort(key=lambda x: -len(x["traits"]))
@@ -3278,6 +3328,7 @@ class AnimalQTLdbClient:
 # Convenience Functions
 # ============================================================================
 
+
 def get_animalqtldb_client(**kwargs) -> AnimalQTLdbClient:
     """Get a pre-configured AnimalQTLdb client."""
     return AnimalQTLdbClient(**kwargs)
@@ -3365,11 +3416,7 @@ if __name__ == "__main__":
         # Test QTL search
         print("\n4. Searching for milk yield QTLs in cattle...")
         try:
-            qtls = client.search_qtls(
-                species="cattle",
-                trait="milk",
-                limit=5
-            )
+            qtls = client.search_qtls(species="cattle", trait="milk", limit=5)
             print(f"   Found {len(qtls)} QTLs")
             for qtl in qtls[:3]:
                 print(f"   - QTL {qtl.qtl_id}: {qtl.trait} on chr {qtl.chromosome}")
@@ -3379,11 +3426,7 @@ if __name__ == "__main__":
         # Test trait search
         print("\n5. Searching for growth traits in pig...")
         try:
-            traits = client.search_traits(
-                species="pig",
-                query="growth",
-                limit=5
-            )
+            traits = client.search_traits(species="pig", query="growth", limit=5)
             print(f"   Found {len(traits)} traits")
             for trait in traits[:3]:
                 print(f"   - {trait.name} ({trait.trait_id})")
@@ -3434,14 +3477,13 @@ if __name__ == "__main__":
         print("\n10. Finding QTL hotspots on cattle chromosome 6...")
         try:
             hotspots = client.get_qtl_hotspots(
-                "cattle",
-                chromosome="6",
-                min_qtls=3,
-                window_size=5000000
+                "cattle", chromosome="6", min_qtls=3, window_size=5000000
             )
             print(f"   Found {len(hotspots)} hotspots")
             for hs in hotspots[:3]:
-                print(f"   - Chr {hs['chromosome']}:{hs['start']}-{hs['end']}: {hs['qtl_count']} QTLs")
+                print(
+                    f"   - Chr {hs['chromosome']}:{hs['start']}-{hs['end']}: {hs['qtl_count']} QTLs"
+                )
         except AnimalQTLdbError as e:
             print(f"   Error: {e}")
 
@@ -3450,9 +3492,9 @@ if __name__ == "__main__":
         try:
             summary = client.get_species_summary("cattle")
             print(f"   Species: {summary['species']}")
-            if 'qtl_count' in summary:
+            if "qtl_count" in summary:
                 print(f"   Total QTLs: {summary['qtl_count']}")
-            if 'top_traits' in summary:
+            if "top_traits" in summary:
                 print(f"   Top traits: {len(summary['top_traits'])}")
         except AnimalQTLdbError as e:
             print(f"   Error: {e}")
@@ -3473,11 +3515,7 @@ if __name__ == "__main__":
         # Test association search
         print("\n13. Searching for GWAS associations in cattle...")
         try:
-            assocs = client.search_associations(
-                species="cattle",
-                trait="milk",
-                limit=5
-            )
+            assocs = client.search_associations(species="cattle", trait="milk", limit=5)
             print(f"   Found {len(assocs)} associations")
             for assoc in assocs[:3]:
                 print(f"   - {assoc.association_id}: {assoc.trait} (p={assoc.p_value})")

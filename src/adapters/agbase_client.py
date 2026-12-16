@@ -46,17 +46,18 @@ Example usage:
     predictions = client.get_functional_predictions(sequence, database="mammals")
 """
 
+import hashlib
 import json
 import logging
-import time
-import hashlib
 import re
-from typing import List, Dict, Optional, Any, Tuple, Union, Set
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from threading import Lock
 from enum import Enum
 from io import StringIO
+from threading import Lock
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
+
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -74,6 +75,7 @@ AGBASE_CGI_URL = f"{AGBASE_BASE_URL}/cgi-bin"
 
 class AgBaseDatabase(Enum):
     """Available AgBase BLAST databases for GOanna."""
+
     MAMMALS = "mammals"
     VERTEBRATES = "vertebrates"
     BIRD = "bird"
@@ -94,6 +96,7 @@ class AgBaseDatabase(Enum):
 
 class GOAspect(Enum):
     """Gene Ontology aspects/namespaces."""
+
     BIOLOGICAL_PROCESS = "P"
     MOLECULAR_FUNCTION = "F"
     CELLULAR_COMPONENT = "C"
@@ -102,37 +105,129 @@ class GOAspect(Enum):
 # Agricultural species taxonomy IDs
 AGRICULTURAL_SPECIES = {
     # Livestock
-    "cattle": {"taxon_id": 9913, "scientific_name": "Bos taurus", "database": AgBaseDatabase.MAMMALS},
+    "cattle": {
+        "taxon_id": 9913,
+        "scientific_name": "Bos taurus",
+        "database": AgBaseDatabase.MAMMALS,
+    },
     "cow": {"taxon_id": 9913, "scientific_name": "Bos taurus", "database": AgBaseDatabase.MAMMALS},
-    "bos_taurus": {"taxon_id": 9913, "scientific_name": "Bos taurus", "database": AgBaseDatabase.MAMMALS},
+    "bos_taurus": {
+        "taxon_id": 9913,
+        "scientific_name": "Bos taurus",
+        "database": AgBaseDatabase.MAMMALS,
+    },
     "pig": {"taxon_id": 9823, "scientific_name": "Sus scrofa", "database": AgBaseDatabase.MAMMALS},
-    "swine": {"taxon_id": 9823, "scientific_name": "Sus scrofa", "database": AgBaseDatabase.MAMMALS},
-    "sus_scrofa": {"taxon_id": 9823, "scientific_name": "Sus scrofa", "database": AgBaseDatabase.MAMMALS},
-    "horse": {"taxon_id": 9796, "scientific_name": "Equus caballus", "database": AgBaseDatabase.MAMMALS},
-    "equus_caballus": {"taxon_id": 9796, "scientific_name": "Equus caballus", "database": AgBaseDatabase.MAMMALS},
-    "sheep": {"taxon_id": 9940, "scientific_name": "Ovis aries", "database": AgBaseDatabase.MAMMALS},
-    "ovis_aries": {"taxon_id": 9940, "scientific_name": "Ovis aries", "database": AgBaseDatabase.MAMMALS},
-    "goat": {"taxon_id": 9925, "scientific_name": "Capra hircus", "database": AgBaseDatabase.MAMMALS},
-    "capra_hircus": {"taxon_id": 9925, "scientific_name": "Capra hircus", "database": AgBaseDatabase.MAMMALS},
+    "swine": {
+        "taxon_id": 9823,
+        "scientific_name": "Sus scrofa",
+        "database": AgBaseDatabase.MAMMALS,
+    },
+    "sus_scrofa": {
+        "taxon_id": 9823,
+        "scientific_name": "Sus scrofa",
+        "database": AgBaseDatabase.MAMMALS,
+    },
+    "horse": {
+        "taxon_id": 9796,
+        "scientific_name": "Equus caballus",
+        "database": AgBaseDatabase.MAMMALS,
+    },
+    "equus_caballus": {
+        "taxon_id": 9796,
+        "scientific_name": "Equus caballus",
+        "database": AgBaseDatabase.MAMMALS,
+    },
+    "sheep": {
+        "taxon_id": 9940,
+        "scientific_name": "Ovis aries",
+        "database": AgBaseDatabase.MAMMALS,
+    },
+    "ovis_aries": {
+        "taxon_id": 9940,
+        "scientific_name": "Ovis aries",
+        "database": AgBaseDatabase.MAMMALS,
+    },
+    "goat": {
+        "taxon_id": 9925,
+        "scientific_name": "Capra hircus",
+        "database": AgBaseDatabase.MAMMALS,
+    },
+    "capra_hircus": {
+        "taxon_id": 9925,
+        "scientific_name": "Capra hircus",
+        "database": AgBaseDatabase.MAMMALS,
+    },
     # Poultry
-    "chicken": {"taxon_id": 9031, "scientific_name": "Gallus gallus", "database": AgBaseDatabase.BIRD},
-    "gallus_gallus": {"taxon_id": 9031, "scientific_name": "Gallus gallus", "database": AgBaseDatabase.BIRD},
-    "turkey": {"taxon_id": 9103, "scientific_name": "Meleagris gallopavo", "database": AgBaseDatabase.BIRD},
-    "meleagris_gallopavo": {"taxon_id": 9103, "scientific_name": "Meleagris gallopavo", "database": AgBaseDatabase.BIRD},
+    "chicken": {
+        "taxon_id": 9031,
+        "scientific_name": "Gallus gallus",
+        "database": AgBaseDatabase.BIRD,
+    },
+    "gallus_gallus": {
+        "taxon_id": 9031,
+        "scientific_name": "Gallus gallus",
+        "database": AgBaseDatabase.BIRD,
+    },
+    "turkey": {
+        "taxon_id": 9103,
+        "scientific_name": "Meleagris gallopavo",
+        "database": AgBaseDatabase.BIRD,
+    },
+    "meleagris_gallopavo": {
+        "taxon_id": 9103,
+        "scientific_name": "Meleagris gallopavo",
+        "database": AgBaseDatabase.BIRD,
+    },
     # Companion animals
-    "dog": {"taxon_id": 9615, "scientific_name": "Canis familiaris", "database": AgBaseDatabase.MAMMALS},
-    "canis_familiaris": {"taxon_id": 9615, "scientific_name": "Canis familiaris", "database": AgBaseDatabase.MAMMALS},
+    "dog": {
+        "taxon_id": 9615,
+        "scientific_name": "Canis familiaris",
+        "database": AgBaseDatabase.MAMMALS,
+    },
+    "canis_familiaris": {
+        "taxon_id": 9615,
+        "scientific_name": "Canis familiaris",
+        "database": AgBaseDatabase.MAMMALS,
+    },
     "cat": {"taxon_id": 9685, "scientific_name": "Felis catus", "database": AgBaseDatabase.MAMMALS},
-    "felis_catus": {"taxon_id": 9685, "scientific_name": "Felis catus", "database": AgBaseDatabase.MAMMALS},
+    "felis_catus": {
+        "taxon_id": 9685,
+        "scientific_name": "Felis catus",
+        "database": AgBaseDatabase.MAMMALS,
+    },
     # Fish
     "salmon": {"taxon_id": 8030, "scientific_name": "Salmo salar", "database": AgBaseDatabase.FISH},
-    "salmo_salar": {"taxon_id": 8030, "scientific_name": "Salmo salar", "database": AgBaseDatabase.FISH},
-    "tilapia": {"taxon_id": 8128, "scientific_name": "Oreochromis niloticus", "database": AgBaseDatabase.FISH},
-    "catfish": {"taxon_id": 7998, "scientific_name": "Ictalurus punctatus", "database": AgBaseDatabase.FISH},
+    "salmo_salar": {
+        "taxon_id": 8030,
+        "scientific_name": "Salmo salar",
+        "database": AgBaseDatabase.FISH,
+    },
+    "tilapia": {
+        "taxon_id": 8128,
+        "scientific_name": "Oreochromis niloticus",
+        "database": AgBaseDatabase.FISH,
+    },
+    "catfish": {
+        "taxon_id": 7998,
+        "scientific_name": "Ictalurus punctatus",
+        "database": AgBaseDatabase.FISH,
+    },
     # Other
-    "human": {"taxon_id": 9606, "scientific_name": "Homo sapiens", "database": AgBaseDatabase.MAMMALS},
-    "mouse": {"taxon_id": 10090, "scientific_name": "Mus musculus", "database": AgBaseDatabase.MAMMALS},
-    "rat": {"taxon_id": 10116, "scientific_name": "Rattus norvegicus", "database": AgBaseDatabase.MAMMALS},
+    "human": {
+        "taxon_id": 9606,
+        "scientific_name": "Homo sapiens",
+        "database": AgBaseDatabase.MAMMALS,
+    },
+    "mouse": {
+        "taxon_id": 10090,
+        "scientific_name": "Mus musculus",
+        "database": AgBaseDatabase.MAMMALS,
+    },
+    "rat": {
+        "taxon_id": 10116,
+        "scientific_name": "Rattus norvegicus",
+        "database": AgBaseDatabase.MAMMALS,
+    },
 }
 
 
@@ -170,6 +265,7 @@ EVIDENCE_CODES = {
 @dataclass
 class AgBaseConfig:
     """Configuration for AgBase client."""
+
     base_url: str = AGBASE_BASE_URL
     rate_limit: float = 2.0  # requests per second (conservative for web services)
     cache_ttl: int = 600  # cache TTL in seconds (10 minutes)
@@ -183,9 +279,11 @@ class AgBaseConfig:
 # Data Classes
 # =============================================================================
 
+
 @dataclass
 class GOAnnotation:
     """Gene Ontology annotation from AgBase."""
+
     go_id: str
     go_term: str
     aspect: str  # P, F, or C
@@ -235,14 +333,26 @@ class GOAnnotation:
     @property
     def is_experimental(self) -> bool:
         """Check if evidence is from experimental methods."""
-        experimental_codes = {"EXP", "IDA", "IPI", "IMP", "IGI", "IEP",
-                           "HTP", "HDA", "HMP", "HGI", "HEP"}
+        experimental_codes = {
+            "EXP",
+            "IDA",
+            "IPI",
+            "IMP",
+            "IGI",
+            "IEP",
+            "HTP",
+            "HDA",
+            "HMP",
+            "HGI",
+            "HEP",
+        }
         return self.evidence_code in experimental_codes
 
 
 @dataclass
 class GeneProduct:
     """Gene product information from AgBase."""
+
     gene_id: str
     gene_symbol: Optional[str] = None
     gene_name: Optional[str] = None
@@ -287,6 +397,7 @@ class GeneProduct:
 @dataclass
 class BlastHit:
     """BLAST hit result from GOanna."""
+
     hit_id: str
     hit_description: Optional[str] = None
     hit_species: Optional[str] = None
@@ -316,6 +427,7 @@ class BlastHit:
 @dataclass
 class FunctionalPrediction:
     """Functional prediction result from GOanna."""
+
     query_id: str
     query_length: Optional[int] = None
     database_used: Optional[str] = None
@@ -335,15 +447,17 @@ class FunctionalPrediction:
         }
 
     def get_high_confidence_annotations(
-        self,
-        min_identity: float = 80.0,
-        max_e_value: float = 1e-10
+        self, min_identity: float = 80.0, max_e_value: float = 1e-10
     ) -> List[GOAnnotation]:
         """Get annotations from high-confidence BLAST hits."""
         high_conf_annotations = []
         for hit in self.blast_hits:
-            if (hit.identity_percent and hit.identity_percent >= min_identity and
-                hit.e_value and hit.e_value <= max_e_value):
+            if (
+                hit.identity_percent
+                and hit.identity_percent >= min_identity
+                and hit.e_value
+                and hit.e_value <= max_e_value
+            ):
                 high_conf_annotations.extend(hit.go_annotations)
         return high_conf_annotations
 
@@ -351,6 +465,7 @@ class FunctionalPrediction:
 @dataclass
 class SpeciesInfo:
     """Species information from AgBase."""
+
     taxon_id: int
     scientific_name: str
     common_name: Optional[str] = None
@@ -371,6 +486,7 @@ class SpeciesInfo:
 @dataclass
 class GOSlimTerm:
     """GO Slim term for high-level functional categorization."""
+
     go_id: str
     go_term: str
     aspect: str
@@ -393,6 +509,7 @@ class GOSlimTerm:
 @dataclass
 class ProteinDomain:
     """Protein domain information."""
+
     domain_id: str
     domain_name: str
     database: str  # Pfam, InterPro, etc.
@@ -419,6 +536,7 @@ class ProteinDomain:
 @dataclass
 class Pathway:
     """Biological pathway information."""
+
     pathway_id: str
     pathway_name: str
     database: str  # KEGG, Reactome, etc.
@@ -443,6 +561,7 @@ class Pathway:
 @dataclass
 class EnrichmentResult:
     """GO enrichment analysis result."""
+
     go_id: str
     go_term: str
     aspect: str
@@ -480,6 +599,7 @@ class EnrichmentResult:
 @dataclass
 class OrthologInfo:
     """Ortholog relationship information."""
+
     gene_id: str
     ortholog_id: str
     species_source: str
@@ -508,6 +628,7 @@ class OrthologInfo:
 @dataclass
 class AnnotationQuality:
     """Quality metrics for GO annotations."""
+
     gene_id: str
     total_annotations: int = 0
     experimental_count: int = 0
@@ -541,6 +662,7 @@ class AnnotationQuality:
 @dataclass
 class FunctionalCluster:
     """Cluster of functionally related genes."""
+
     cluster_id: str
     cluster_name: Optional[str] = None
     representative_term: Optional[str] = None
@@ -568,39 +690,47 @@ class FunctionalCluster:
 # Exceptions
 # =============================================================================
 
+
 class AgBaseError(Exception):
     """Base exception for AgBase client errors."""
+
     pass
 
 
 class AgBaseConnectionError(AgBaseError):
     """Connection error to AgBase servers."""
+
     pass
 
 
 class AgBaseQueryError(AgBaseError):
     """Query execution error."""
+
     pass
 
 
 class AgBaseNotFoundError(AgBaseError):
     """Resource not found error."""
+
     pass
 
 
 class AgBaseRateLimitError(AgBaseError):
     """Rate limit exceeded error."""
+
     pass
 
 
 class AgBaseParseError(AgBaseError):
     """Error parsing AgBase response."""
+
     pass
 
 
 # =============================================================================
 # Rate Limiter and Cache
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter for API requests."""
@@ -665,8 +795,7 @@ class ResponseCache:
         with self.lock:
             now = datetime.now()
             expired_keys = [
-                k for k, (_, ts) in self.cache.items()
-                if now - ts >= timedelta(seconds=self.ttl)
+                k for k, (_, ts) in self.cache.items() if now - ts >= timedelta(seconds=self.ttl)
             ]
             for k in expired_keys:
                 del self.cache[k]
@@ -680,6 +809,7 @@ class ResponseCache:
 # =============================================================================
 # GAF Parser
 # =============================================================================
+
 
 class GAFParser:
     """
@@ -773,25 +903,27 @@ class GAFParser:
 
         for ann in annotations:
             taxon_str = f"taxon:{ann.taxon_id}" if ann.taxon_id else ""
-            line = "\t".join([
-                db,
-                ann.gene_id or "",
-                ann.gene_symbol or "",
-                ann.qualifier or "",
-                ann.go_id,
-                ann.db_reference or "",
-                ann.evidence_code,
-                ann.with_from or "",
-                ann.aspect,
-                "",  # DB_Object_Name
-                "",  # DB_Object_Synonym
-                "protein",  # DB_Object_Type
-                taxon_str,
-                ann.date or datetime.now().strftime("%Y%m%d"),
-                ann.assigned_by or db,
-                "",  # Annotation_Extension
-                "",  # Gene_Product_Form_ID
-            ])
+            line = "\t".join(
+                [
+                    db,
+                    ann.gene_id or "",
+                    ann.gene_symbol or "",
+                    ann.qualifier or "",
+                    ann.go_id,
+                    ann.db_reference or "",
+                    ann.evidence_code,
+                    ann.with_from or "",
+                    ann.aspect,
+                    "",  # DB_Object_Name
+                    "",  # DB_Object_Synonym
+                    "protein",  # DB_Object_Type
+                    taxon_str,
+                    ann.date or datetime.now().strftime("%Y%m%d"),
+                    ann.assigned_by or db,
+                    "",  # Annotation_Extension
+                    "",  # Gene_Product_Form_ID
+                ]
+            )
             lines.append(line)
 
         return "\n".join(lines)
@@ -800,6 +932,7 @@ class GAFParser:
 # =============================================================================
 # AgBase Client
 # =============================================================================
+
 
 class AgBaseClient:
     """
@@ -862,10 +995,12 @@ class AgBaseClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "User-Agent": "AgBioData-MCP-AgBaseClient/1.0 (Python)",
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        })
+        self.session.headers.update(
+            {
+                "User-Agent": "AgBioData-MCP-AgBaseClient/1.0 (Python)",
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -876,9 +1011,7 @@ class AgBaseClient:
         # Local annotation store (for offline/cached data)
         self._annotation_store: Dict[str, GeneProduct] = {}
 
-        logger.info(
-            f"Initialized AgBase client (rate limit: {self.config.rate_limit} req/sec)"
-        )
+        logger.info(f"Initialized AgBase client (rate limit: {self.config.rate_limit} req/sec)")
 
     def _make_request(
         self,
@@ -941,9 +1074,7 @@ class AgBaseClient:
                     f"Rate limit exceeded. Retry after {retry_after} seconds."
                 )
             elif response.status_code >= 400:
-                raise AgBaseQueryError(
-                    f"HTTP error {response.status_code}: {response.text[:500]}"
-                )
+                raise AgBaseQueryError(f"HTTP error {response.status_code}: {response.text[:500]}")
 
             response.raise_for_status()
             result = response.text
@@ -996,11 +1127,13 @@ class AgBaseClient:
         for common_name, info in AGRICULTURAL_SPECIES.items():
             if info["taxon_id"] not in seen_taxons:
                 seen_taxons.add(info["taxon_id"])
-                species_list.append(SpeciesInfo(
-                    taxon_id=info["taxon_id"],
-                    scientific_name=info["scientific_name"],
-                    common_name=common_name,
-                ))
+                species_list.append(
+                    SpeciesInfo(
+                        taxon_id=info["taxon_id"],
+                        scientific_name=info["scientific_name"],
+                        common_name=common_name,
+                    )
+                )
 
         return species_list
 
@@ -1168,7 +1301,7 @@ class AgBaseClient:
         # Process in batches to avoid overwhelming the server
         batch_size = 100
         for i in range(0, len(gene_ids), batch_size):
-            batch = gene_ids[i:i + batch_size]
+            batch = gene_ids[i : i + batch_size]
 
             try:
                 url = f"{AGBASE_CGI_URL}/tools/GORetriever.cgi"
@@ -1631,28 +1764,51 @@ class AgBaseClient:
         slim_terms = [
             # Biological Process
             GOSlimTerm("GO:0008150", "biological_process", "P", "The root biological process term"),
-            GOSlimTerm("GO:0008152", "metabolic process", "P", "Chemical reactions in the organism"),
-            GOSlimTerm("GO:0009987", "cellular process", "P", "Process occurring at cellular level"),
-            GOSlimTerm("GO:0065007", "biological regulation", "P", "Modulation of any biological process"),
-            GOSlimTerm("GO:0050896", "response to stimulus", "P", "Change in state in response to stimulus"),
-            GOSlimTerm("GO:0032502", "developmental process", "P", "Biological process in development"),
-            GOSlimTerm("GO:0051179", "localization", "P", "Transport or maintenance of localization"),
+            GOSlimTerm(
+                "GO:0008152", "metabolic process", "P", "Chemical reactions in the organism"
+            ),
+            GOSlimTerm(
+                "GO:0009987", "cellular process", "P", "Process occurring at cellular level"
+            ),
+            GOSlimTerm(
+                "GO:0065007", "biological regulation", "P", "Modulation of any biological process"
+            ),
+            GOSlimTerm(
+                "GO:0050896", "response to stimulus", "P", "Change in state in response to stimulus"
+            ),
+            GOSlimTerm(
+                "GO:0032502", "developmental process", "P", "Biological process in development"
+            ),
+            GOSlimTerm(
+                "GO:0051179", "localization", "P", "Transport or maintenance of localization"
+            ),
             GOSlimTerm("GO:0023052", "signaling", "P", "Communication between cells/organisms"),
             GOSlimTerm("GO:0006950", "response to stress", "P", "Response to environmental stress"),
             GOSlimTerm("GO:0006955", "immune response", "P", "Immune system process"),
             GOSlimTerm("GO:0007049", "cell cycle", "P", "Progression through cell cycle"),
             GOSlimTerm("GO:0006412", "translation", "P", "Cellular protein biosynthesis"),
-            GOSlimTerm("GO:0006351", "transcription, DNA-templated", "P", "RNA synthesis from DNA template"),
+            GOSlimTerm(
+                "GO:0006351", "transcription, DNA-templated", "P", "RNA synthesis from DNA template"
+            ),
             # Molecular Function
             GOSlimTerm("GO:0003674", "molecular_function", "F", "The root molecular function term"),
             GOSlimTerm("GO:0003824", "catalytic activity", "F", "Enzyme activity"),
             GOSlimTerm("GO:0005488", "binding", "F", "Selective interaction with a molecule"),
             GOSlimTerm("GO:0005215", "transporter activity", "F", "Movement of substances"),
             GOSlimTerm("GO:0004871", "signal transducer activity", "F", "Conveying a signal"),
-            GOSlimTerm("GO:0005198", "structural molecule activity", "F", "Contributes to structural integrity"),
+            GOSlimTerm(
+                "GO:0005198",
+                "structural molecule activity",
+                "F",
+                "Contributes to structural integrity",
+            ),
             GOSlimTerm("GO:0030234", "enzyme regulator activity", "F", "Modulates enzyme activity"),
-            GOSlimTerm("GO:0003700", "DNA-binding transcription factor activity", "F", "TF binding DNA"),
-            GOSlimTerm("GO:0016491", "oxidoreductase activity", "F", "Catalysis of oxidation-reduction"),
+            GOSlimTerm(
+                "GO:0003700", "DNA-binding transcription factor activity", "F", "TF binding DNA"
+            ),
+            GOSlimTerm(
+                "GO:0016491", "oxidoreductase activity", "F", "Catalysis of oxidation-reduction"
+            ),
             GOSlimTerm("GO:0016787", "hydrolase activity", "F", "Catalysis of hydrolysis"),
             GOSlimTerm("GO:0016740", "transferase activity", "F", "Transfer of functional groups"),
             # Cellular Component
@@ -1729,13 +1885,15 @@ class AgBaseClient:
         for term in slim_terms:
             anns = slim_mapping.get(term.go_id, [])
             if anns:
-                summary.append({
-                    "go_id": term.go_id,
-                    "go_term": term.go_term,
-                    "aspect": term.aspect,
-                    "annotation_count": len(anns),
-                    "gene_count": len(set(a.gene_id for a in anns if a.gene_id)),
-                })
+                summary.append(
+                    {
+                        "go_id": term.go_id,
+                        "go_term": term.go_term,
+                        "aspect": term.aspect,
+                        "annotation_count": len(anns),
+                        "gene_count": len(set(a.gene_id for a in anns if a.gene_id)),
+                    }
+                )
 
         return {
             "total_genes": len(gene_ids),
@@ -1791,7 +1949,9 @@ class AgBaseClient:
             "background_size": len(background_ids) if background_ids else None,
             "study_term_counts": {k: len(v) for k, v in study_term_counts.items()},
             "study_term_genes": {k: list(v) for k, v in study_term_counts.items()},
-            "background_term_counts": {k: len(v) for k, v in background_term_counts.items()} if background_ids else None,
+            "background_term_counts": (
+                {k: len(v) for k, v in background_term_counts.items()} if background_ids else None
+            ),
             "annotated_study_genes": len([g for g in gene_ids if study_annotations.get(g)]),
         }
 
@@ -1873,17 +2033,19 @@ class AgBaseClient:
                         aspect = ann.aspect
                         break
 
-                results.append(EnrichmentResult(
-                    go_id=go_id,
-                    go_term=go_term,
-                    aspect=aspect,
-                    p_value=p_value,
-                    fold_enrichment=fold_enrichment,
-                    observed_count=n_study_with_term,
-                    expected_count=expected,
-                    background_count=n_background_with_term,
-                    gene_list=list(study_genes),
-                ))
+                results.append(
+                    EnrichmentResult(
+                        go_id=go_id,
+                        go_term=go_term,
+                        aspect=aspect,
+                        p_value=p_value,
+                        fold_enrichment=fold_enrichment,
+                        observed_count=n_study_with_term,
+                        expected_count=expected,
+                        background_count=n_background_with_term,
+                        gene_list=list(study_genes),
+                    )
+                )
 
         # Sort by p-value and apply FDR correction
         results.sort(key=lambda x: x.p_value)
@@ -1925,7 +2087,7 @@ class AgBaseClient:
         # Direct calculation for small samples
         def log_choose(n, k):
             if k > n or k < 0:
-                return float('-inf')
+                return float("-inf")
             if k == 0 or k == n:
                 return 0
             return sum(math.log(n - i) - math.log(i + 1) for i in range(min(k, n - k)))
@@ -1936,7 +2098,9 @@ class AgBaseClient:
             if i == k:
                 log_p = log_term
             else:
-                log_p = max(log_p, log_term) + math.log(1 + math.exp(min(log_p, log_term) - max(log_p, log_term)))
+                log_p = max(log_p, log_term) + math.log(
+                    1 + math.exp(min(log_p, log_term) - max(log_p, log_term))
+                )
 
         return math.exp(log_p)
 
@@ -1961,10 +2125,20 @@ class AgBaseClient:
         # TSV or CSV
         separator = "\t" if format == "tsv" else ","
         lines = [
-            separator.join([
-                "GO_ID", "GO_Term", "Aspect", "P_Value", "FDR",
-                "Fold_Enrichment", "Observed", "Expected", "Background", "Genes"
-            ])
+            separator.join(
+                [
+                    "GO_ID",
+                    "GO_Term",
+                    "Aspect",
+                    "P_Value",
+                    "FDR",
+                    "Fold_Enrichment",
+                    "Observed",
+                    "Expected",
+                    "Background",
+                    "Genes",
+                ]
+            )
         ]
 
         for r in results:
@@ -1972,18 +2146,22 @@ class AgBaseClient:
             if len(r.gene_list) > 10:
                 genes_str += f";...({len(r.gene_list)} total)"
 
-            lines.append(separator.join([
-                r.go_id,
-                r.go_term.replace(separator, " "),
-                r.aspect,
-                f"{r.p_value:.2e}",
-                f"{r.fdr_adjusted_p:.2e}" if r.fdr_adjusted_p else "NA",
-                f"{r.fold_enrichment:.2f}" if r.fold_enrichment else "NA",
-                str(r.observed_count),
-                f"{r.expected_count:.2f}" if r.expected_count else "NA",
-                str(r.background_count),
-                genes_str,
-            ]))
+            lines.append(
+                separator.join(
+                    [
+                        r.go_id,
+                        r.go_term.replace(separator, " "),
+                        r.aspect,
+                        f"{r.p_value:.2e}",
+                        f"{r.fdr_adjusted_p:.2e}" if r.fdr_adjusted_p else "NA",
+                        f"{r.fold_enrichment:.2f}" if r.fold_enrichment else "NA",
+                        str(r.observed_count),
+                        f"{r.expected_count:.2f}" if r.expected_count else "NA",
+                        str(r.background_count),
+                        genes_str,
+                    ]
+                )
+            )
 
         return "\n".join(lines)
 
@@ -2016,8 +2194,19 @@ class AgBaseClient:
             return AnnotationQuality(gene_id=gene_id)
 
         # Count by evidence type
-        experimental_codes = {"EXP", "IDA", "IPI", "IMP", "IGI", "IEP",
-                            "HTP", "HDA", "HMP", "HGI", "HEP"}
+        experimental_codes = {
+            "EXP",
+            "IDA",
+            "IPI",
+            "IMP",
+            "IGI",
+            "IEP",
+            "HTP",
+            "HDA",
+            "HMP",
+            "HGI",
+            "HEP",
+        }
         curator_codes = {"TAS", "NAS", "IC"}
 
         experimental_count = sum(1 for a in annotations if a.evidence_code in experimental_codes)
@@ -2036,6 +2225,7 @@ class AgBaseClient:
 
         total = len(annotations)
         import math
+
         evidence_diversity = 0.0
         for count in evidence_counts.values():
             p = count / total
@@ -2091,8 +2281,19 @@ class AgBaseClient:
         Returns:
             Filtered list of annotations
         """
-        high_evidence = {"EXP", "IDA", "IPI", "IMP", "IGI", "IEP",
-                        "HTP", "HDA", "HMP", "HGI", "HEP"}
+        high_evidence = {
+            "EXP",
+            "IDA",
+            "IPI",
+            "IMP",
+            "IGI",
+            "IEP",
+            "HTP",
+            "HDA",
+            "HMP",
+            "HGI",
+            "HEP",
+        }
         medium_evidence = high_evidence | {"TAS", "NAS", "IC", "ISS", "ISO", "ISA", "ISM"}
 
         if min_quality == "high":
@@ -2200,12 +2401,14 @@ class AgBaseClient:
         conserved = []
         for term, species_set in term_species_count.items():
             if len(species_set) >= min_species:
-                conserved.append({
-                    "go_id": term,
-                    "species_count": len(species_set),
-                    "species": list(species_set),
-                    "conservation_score": len(species_set) / len(species_list),
-                })
+                conserved.append(
+                    {
+                        "go_id": term,
+                        "species_count": len(species_set),
+                        "species": list(species_set),
+                        "conservation_score": len(species_set) / len(species_list),
+                    }
+                )
 
         return sorted(conserved, key=lambda x: x["conservation_score"], reverse=True)
 
@@ -2309,14 +2512,16 @@ class AgBaseClient:
             domain_id = domain.domain_id
             if domain_id in domain_go_map:
                 for go_id in domain_go_map[domain_id]:
-                    predictions.append(GOAnnotation(
-                        go_id=go_id,
-                        go_term="",  # Term name not available in mapping
-                        aspect="F" if "activity" in go_id else "P",  # Heuristic
-                        evidence_code="IEA",  # Inferred from Electronic Annotation
-                        with_from=f"InterPro:{domain_id}",
-                        assigned_by="AgBase-DomainMapping",
-                    ))
+                    predictions.append(
+                        GOAnnotation(
+                            go_id=go_id,
+                            go_term="",  # Term name not available in mapping
+                            aspect="F" if "activity" in go_id else "P",  # Heuristic
+                            evidence_code="IEA",  # Inferred from Electronic Annotation
+                            with_from=f"InterPro:{domain_id}",
+                            assigned_by="AgBase-DomainMapping",
+                        )
+                    )
 
         return predictions
 
@@ -2431,13 +2636,11 @@ class AgBaseClient:
                     aspect_counts[ann.aspect] += 1
 
                 # Count by evidence code
-                evidence_counts[ann.evidence_code] = \
-                    evidence_counts.get(ann.evidence_code, 0) + 1
+                evidence_counts[ann.evidence_code] = evidence_counts.get(ann.evidence_code, 0) + 1
 
                 # Count by species
                 if ann.taxon_id:
-                    species_counts[ann.taxon_id] = \
-                        species_counts.get(ann.taxon_id, 0) + 1
+                    species_counts[ann.taxon_id] = species_counts.get(ann.taxon_id, 0) + 1
 
         return {
             "total_genes": total_genes,
@@ -2589,8 +2792,14 @@ class AgBaseClient:
         """
         if columns is None:
             columns = [
-                "gene_id", "gene_symbol", "go_id", "go_term",
-                "aspect", "evidence_code", "taxon_id", "db_reference"
+                "gene_id",
+                "gene_symbol",
+                "go_id",
+                "go_term",
+                "aspect",
+                "evidence_code",
+                "taxon_id",
+                "db_reference",
             ]
 
         taxon_id = self.get_taxon_id(species) if species else None
@@ -2660,11 +2869,17 @@ class AgBaseClient:
             genes.append(gene_product)
 
         if format == "json":
-            return json.dumps([{
-                "gene_id": g.gene_id,
-                "gene_symbol": g.gene_symbol,
-                "annotation_count": len(g.annotations),
-            } for g in genes], indent=2)
+            return json.dumps(
+                [
+                    {
+                        "gene_id": g.gene_id,
+                        "gene_symbol": g.gene_symbol,
+                        "annotation_count": len(g.annotations),
+                    }
+                    for g in genes
+                ],
+                indent=2,
+            )
 
         elif format == "detailed":
             lines = ["gene_id\tgene_symbol\tbp_count\tmf_count\tcc_count\ttotal"]
@@ -2672,7 +2887,9 @@ class AgBaseClient:
                 bp = len(g.biological_process_annotations)
                 mf = len(g.molecular_function_annotations)
                 cc = len(g.cellular_component_annotations)
-                lines.append(f"{g.gene_id}\t{g.gene_symbol or ''}\t{bp}\t{mf}\t{cc}\t{len(g.annotations)}")
+                lines.append(
+                    f"{g.gene_id}\t{g.gene_symbol or ''}\t{bp}\t{mf}\t{cc}\t{len(g.annotations)}"
+                )
             return "\n".join(lines)
 
         else:  # simple
@@ -2756,9 +2973,15 @@ class AgBaseClient:
         """
         # KEGG organism codes for agricultural species
         kegg_codes = {
-            "cattle": "bta", "pig": "ssc", "chicken": "gga",
-            "horse": "ecb", "sheep": "oar", "goat": "chi",
-            "dog": "cfa", "cat": "fca", "human": "hsa",
+            "cattle": "bta",
+            "pig": "ssc",
+            "chicken": "gga",
+            "horse": "ecb",
+            "sheep": "oar",
+            "goat": "chi",
+            "dog": "cfa",
+            "cat": "fca",
+            "human": "hsa",
         }
 
         species_lower = species.lower()
@@ -2878,15 +3101,17 @@ class AgBaseClient:
                 for ann in source_annotations:
                     # Only transfer experimental or high-quality evidence
                     if ann.is_experimental:
-                        transferred.append(GOAnnotation(
-                            go_id=ann.go_id,
-                            go_term=ann.go_term,
-                            aspect=ann.aspect,
-                            evidence_code="ISO",  # Inferred from Sequence Orthology
-                            gene_id=gene_id,
-                            with_from=f"{ortholog.ortholog_id}",
-                            assigned_by="AgBase-OrthologyTransfer",
-                        ))
+                        transferred.append(
+                            GOAnnotation(
+                                go_id=ann.go_id,
+                                go_term=ann.go_term,
+                                aspect=ann.aspect,
+                                evidence_code="ISO",  # Inferred from Sequence Orthology
+                                gene_id=gene_id,
+                                with_from=f"{ortholog.ortholog_id}",
+                                assigned_by="AgBase-OrthologyTransfer",
+                            )
+                        )
 
         return transferred
 
@@ -3009,13 +3234,15 @@ class AgBaseClient:
             if term_counts:
                 representative_go_id = max(term_counts, key=term_counts.get)
 
-            clusters.append(FunctionalCluster(
-                cluster_id=f"cluster_{cluster_id}",
-                representative_go_id=representative_go_id,
-                gene_count=len(cluster_genes),
-                gene_ids=cluster_genes,
-                enriched_terms=list(cluster_terms)[:10],
-            ))
+            clusters.append(
+                FunctionalCluster(
+                    cluster_id=f"cluster_{cluster_id}",
+                    representative_go_id=representative_go_id,
+                    gene_count=len(cluster_genes),
+                    gene_ids=cluster_genes,
+                    enriched_terms=list(cluster_terms)[:10],
+                )
+            )
 
             cluster_id += 1
 
@@ -3081,7 +3308,7 @@ class AgBaseClient:
         similarities = {}
 
         for i, gene1 in enumerate(gene_ids):
-            for gene2 in gene_ids[i+1:]:
+            for gene2 in gene_ids[i + 1 :]:
                 sim = self.get_functional_similarity(gene1, gene2, method)
                 similarities[(gene1, gene2)] = sim
 
@@ -3214,9 +3441,7 @@ class AgBaseClient:
             Dict with database summary statistics
         """
         total_genes = len(self._annotation_store)
-        total_annotations = sum(
-            len(gp.annotations) for gp in self._annotation_store.values()
-        )
+        total_annotations = sum(len(gp.annotations) for gp in self._annotation_store.values())
 
         species_counts: Dict[int, int] = {}
         aspect_counts = {"P": 0, "F": 0, "C": 0}
@@ -3224,14 +3449,14 @@ class AgBaseClient:
 
         for gene_product in self._annotation_store.values():
             if gene_product.taxon_id:
-                species_counts[gene_product.taxon_id] = \
+                species_counts[gene_product.taxon_id] = (
                     species_counts.get(gene_product.taxon_id, 0) + 1
+                )
 
             for ann in gene_product.annotations:
                 if ann.aspect in aspect_counts:
                     aspect_counts[ann.aspect] += 1
-                evidence_counts[ann.evidence_code] = \
-                    evidence_counts.get(ann.evidence_code, 0) + 1
+                evidence_counts[ann.evidence_code] = evidence_counts.get(ann.evidence_code, 0) + 1
 
         # Map taxon IDs to species names
         species_summary = {}
@@ -3252,9 +3477,9 @@ class AgBaseClient:
             },
             "evidence_distribution": evidence_counts,
             "cache_stats": self.cache.stats() if self.cache else None,
-            "supported_species_count": len(set(
-                info["taxon_id"] for info in AGRICULTURAL_SPECIES.values()
-            )),
+            "supported_species_count": len(
+                set(info["taxon_id"] for info in AGRICULTURAL_SPECIES.values())
+            ),
         }
 
     def get_species_summary(self, species: str) -> Dict[str, Any]:
@@ -3291,15 +3516,13 @@ class AgBaseClient:
             for ann in gene.annotations:
                 if ann.aspect in aspect_counts:
                     aspect_counts[ann.aspect] += 1
-                evidence_counts[ann.evidence_code] = \
-                    evidence_counts.get(ann.evidence_code, 0) + 1
+                evidence_counts[ann.evidence_code] = evidence_counts.get(ann.evidence_code, 0) + 1
                 unique_terms.add(ann.go_id)
 
         # Calculate statistics
         avg_annotations_per_gene = total_annotations / len(genes) if genes else 0
         experimental_count = sum(
-            1 for code in evidence_counts
-            if code in {"EXP", "IDA", "IPI", "IMP", "IGI", "IEP"}
+            1 for code in evidence_counts if code in {"EXP", "IDA", "IPI", "IMP", "IGI", "IEP"}
         )
 
         return {
@@ -3320,6 +3543,7 @@ class AgBaseClient:
 # =============================================================================
 # Convenience Functions
 # =============================================================================
+
 
 def get_agbase_client(**kwargs) -> AgBaseClient:
     """

@@ -19,19 +19,20 @@ Usage:
     status = checker.get_system_status()
 """
 
-import time
 import logging
-from typing import Dict, List, Optional, Any, Callable
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import datetime
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from enum import Enum
+from typing import Any, Callable, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
 
 class HealthState(Enum):
     """Health states."""
+
     HEALTHY = "healthy"
     DEGRADED = "degraded"  # Some services down
     UNHEALTHY = "unhealthy"
@@ -40,6 +41,7 @@ class HealthState(Enum):
 @dataclass
 class ServiceHealth:
     """Health status of a single service."""
+
     name: str
     healthy: bool
     latency_ms: Optional[float] = None
@@ -63,6 +65,7 @@ class ServiceHealth:
 @dataclass
 class SystemHealth:
     """Overall system health status."""
+
     state: HealthState
     healthy_services: int
     total_services: int
@@ -213,11 +216,13 @@ class HealthChecker:
                         results.append(future.result())
                     except Exception as e:
                         name = futures[future]
-                        results.append(ServiceHealth(
-                            name=name,
-                            healthy=False,
-                            error=str(e),
-                        ))
+                        results.append(
+                            ServiceHealth(
+                                name=name,
+                                healthy=False,
+                                error=str(e),
+                            )
+                        )
         else:
             for name in self._checks.keys():
                 results.append(self._check_with_timeout(name))
@@ -263,9 +268,10 @@ class HealthChecker:
                 try:
                     from adapters.ensembl_client import get_ensembl_plants_client
                 except ImportError:
-                    import sys
                     import os
-                    sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'adapters'))
+                    import sys
+
+                    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "adapters"))
                     from ensembl_client import get_ensembl_plants_client
 
             with get_ensembl_plants_client() as client:
@@ -301,9 +307,10 @@ class HealthChecker:
                 try:
                     from adapters.uniprot_client import get_uniprot_client
                 except ImportError:
-                    import sys
                     import os
-                    sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'adapters'))
+                    import sys
+
+                    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "adapters"))
                     from uniprot_client import get_uniprot_client
 
             with get_uniprot_client() as client:
@@ -334,9 +341,10 @@ class HealthChecker:
                 try:
                     from adapters.ncbi_client import get_ncbi_client
                 except ImportError:
-                    import sys
                     import os
-                    sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'adapters'))
+                    import sys
+
+                    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "adapters"))
                     from ncbi_client import get_ncbi_client
 
             with get_ncbi_client() as client:
@@ -364,9 +372,10 @@ class HealthChecker:
                 try:
                     from adapters.intermine_client import get_soybase_client
                 except ImportError:
-                    import sys
                     import os
-                    sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'adapters'))
+                    import sys
+
+                    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "adapters"))
                     from intermine_client import get_soybase_client
 
             with get_soybase_client() as client:

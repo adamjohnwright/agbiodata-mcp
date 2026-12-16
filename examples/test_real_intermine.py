@@ -12,34 +12,32 @@ Note: MaizeGDB (MaizeMine) has Cloudflare protection and may not be
 accessible programmatically. This script primarily tests SoyBase.
 """
 
-import sys
-import os
 import json
 import logging
+import os
+import sys
 from datetime import datetime
 
 # Add src/adapters to path for direct import of intermine_client
 # (avoiding relative import issues with other adapters)
 script_dir = os.path.dirname(os.path.abspath(__file__))
-src_adapters_dir = os.path.join(script_dir, '..', 'src', 'adapters')
+src_adapters_dir = os.path.join(script_dir, "..", "src", "adapters")
 sys.path.insert(0, src_adapters_dir)
 
 from intermine_client import (
     InterMineClient,
-    InterMineDatabase,
     InterMineConnectionError,
+    InterMineDatabase,
     InterMineQueryError,
-    get_soybase_client,
     get_maizegdb_client,
+    get_soybase_client,
 )
 
 
 def setup_logging():
     """Configure logging for the test script."""
     logging.basicConfig(
-        level=logging.INFO,
-        format='%(asctime)s - %(levelname)s - %(message)s',
-        datefmt='%H:%M:%S'
+        level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s", datefmt="%H:%M:%S"
     )
 
 
@@ -159,7 +157,11 @@ def test_gene_search(client: InterMineClient):
 
         print(f"Found {len(results)} results:")
         for r in results:
-            desc = r.description[:60] + "..." if r.description and len(r.description) > 60 else r.description
+            desc = (
+                r.description[:60] + "..."
+                if r.description and len(r.description) > 60
+                else r.description
+            )
             print(f"  - {r.primary_id}")
             if desc:
                 print(f"    {desc}")
@@ -216,7 +218,9 @@ def test_go_annotation_query(client: InterMineClient):
     if genes:
         print(f"Found {len(genes)} genes:")
         for gene in genes[:3]:
-            print(f"    {gene.primary_id}: {gene.description[:50] if gene.description else 'No desc'}...")
+            print(
+                f"    {gene.primary_id}: {gene.description[:50] if gene.description else 'No desc'}..."
+            )
 
 
 def test_pathway_query(client: InterMineClient):
@@ -261,13 +265,13 @@ def test_get_annotations(client: InterMineClient):
 
     print(f"Gene ID: {annotations['gene_id']}")
 
-    go_annotations = annotations['go_annotations']
+    go_annotations = annotations["go_annotations"]
     print(f"\nGO Annotations ({len(go_annotations)}):")
     if go_annotations:
         # Group by namespace
         by_namespace = {}
         for go in go_annotations:
-            ns = go.get('namespace', 'unknown')
+            ns = go.get("namespace", "unknown")
             if ns not in by_namespace:
                 by_namespace[ns] = []
             by_namespace[ns].append(go)
@@ -279,7 +283,7 @@ def test_get_annotations(client: InterMineClient):
             if len(terms) > 3:
                 print(f"    ... and {len(terms) - 3} more")
 
-    pathways = annotations['pathways']
+    pathways = annotations["pathways"]
     print(f"\nPathways ({len(pathways)}):")
     if pathways:
         for p in pathways[:5]:
@@ -400,6 +404,7 @@ def main():
     except Exception as e:
         print(f"\nError during SoyBase tests: {type(e).__name__}: {e}")
         import traceback
+
         traceback.print_exc()
 
     # Test MaizeGDB (likely to fail)

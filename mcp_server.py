@@ -47,8 +47,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # Set up logging to stderr (stdout is for MCP protocol)
 logging.basicConfig(
     level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    stream=sys.stderr
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    stream=sys.stderr,
 )
 logger = logging.getLogger(__name__)
 
@@ -70,22 +70,22 @@ class AgBioDataMCP:
                     "properties": {
                         "query": {
                             "type": "string",
-                            "description": "Gene name, symbol, or keyword to search for (e.g., 'DREB1', 'flowering time', 'drought tolerance')"
+                            "description": "Gene name, symbol, or keyword to search for (e.g., 'DREB1', 'flowering time', 'drought tolerance')",
                         },
                         "organism": {
                             "type": "string",
-                            "description": "Restrict to one organism: common name ('soybean'), scientific name ('Glycine max'), abbreviation ('G. max') or Ensembl name ('glycine_max'). Omit to search all plants."
+                            "description": "Restrict to one organism: common name ('soybean'), scientific name ('Glycine max'), abbreviation ('G. max') or Ensembl name ('glycine_max'). Omit to search all plants.",
                         },
                         "limit": {
                             "type": "integer",
                             "description": "Maximum number of results to return (1-100)",
                             "default": 10,
                             "minimum": 1,
-                            "maximum": 100
-                        }
+                            "maximum": 100,
+                        },
                     },
-                    "required": ["query"]
-                }
+                    "required": ["query"],
+                },
             },
             {
                 "name": "lookup_gene",
@@ -95,11 +95,11 @@ class AgBioDataMCP:
                     "properties": {
                         "gene_id": {
                             "type": "string",
-                            "description": "Ensembl Plants gene ID (e.g., 'Zm00001eb000010' for maize, 'AT1G01010' for Arabidopsis, 'Glyma.06G202300' or 'GLYMA_06G202300' for soybean)"
+                            "description": "Ensembl Plants gene ID (e.g., 'Zm00001eb000010' for maize, 'AT1G01010' for Arabidopsis, 'Glyma.06G202300' or 'GLYMA_06G202300' for soybean)",
                         }
                     },
-                    "required": ["gene_id"]
-                }
+                    "required": ["gene_id"],
+                },
             },
             {
                 "name": "find_orthologs",
@@ -109,26 +109,26 @@ class AgBioDataMCP:
                     "properties": {
                         "gene_id": {
                             "type": "string",
-                            "description": "Ensembl Plants gene ID to find orthologs for"
+                            "description": "Ensembl Plants gene ID to find orthologs for",
                         },
                         "species": {
                             "type": "string",
-                            "description": "Species of the gene (e.g. 'zea_mays' or 'maize'). Optional; inferred from the ID for common crops."
+                            "description": "Species of the gene (e.g. 'zea_mays' or 'maize'). Optional; inferred from the ID for common crops.",
                         },
                         "target_species": {
                             "type": "string",
-                            "description": "Only return orthologs in this species (e.g. 'oryza_sativa' or 'rice')."
+                            "description": "Only return orthologs in this species (e.g. 'oryza_sativa' or 'rice').",
                         },
                         "limit": {
                             "type": "integer",
                             "description": "Maximum orthologs to return (default 20)",
                             "default": 20,
                             "minimum": 1,
-                            "maximum": 500
-                        }
+                            "maximum": 500,
+                        },
                     },
-                    "required": ["gene_id"]
-                }
+                    "required": ["gene_id"],
+                },
             },
             {
                 "name": "search_germplasm",
@@ -138,20 +138,20 @@ class AgBioDataMCP:
                     "properties": {
                         "genus": {
                             "type": "string",
-                            "description": "Plant genus (e.g., 'Zea' for maize, 'Glycine' for soybean, 'Triticum' for wheat)"
+                            "description": "Plant genus (e.g., 'Zea' for maize, 'Glycine' for soybean, 'Triticum' for wheat)",
                         },
                         "species": {
                             "type": "string",
-                            "description": "Plant species (e.g., 'mays', 'max', 'aestivum')"
+                            "description": "Plant species (e.g., 'mays', 'max', 'aestivum')",
                         },
                         "limit": {
                             "type": "integer",
                             "description": "Maximum number of accessions to return",
-                            "default": 10
-                        }
+                            "default": 10,
+                        },
                     },
-                    "required": ["genus"]
-                }
+                    "required": ["genus"],
+                },
             },
             {
                 "name": "search_variant_studies",
@@ -161,16 +161,16 @@ class AgBioDataMCP:
                     "properties": {
                         "species": {
                             "type": "string",
-                            "description": "Species to search for (e.g., 'maize', 'soybean', 'wheat', 'rice', or scientific name)"
+                            "description": "Species to search for (e.g., 'maize', 'soybean', 'wheat', 'rice', or scientific name)",
                         },
                         "limit": {
                             "type": "integer",
                             "description": "Maximum number of studies to return",
-                            "default": 10
-                        }
+                            "default": 10,
+                        },
                     },
-                    "required": ["species"]
-                }
+                    "required": ["species"],
+                },
             },
             {
                 "name": "federated_search",
@@ -180,20 +180,16 @@ class AgBioDataMCP:
                     "properties": {
                         "query": {
                             "type": "string",
-                            "description": "Search query - can be a gene name, gene ID, trait keyword, or crop name (e.g., 'DREB1 soybean', 'drought tolerance maize', 'Zm00001eb000010')"
+                            "description": "Search query - can be a gene name, gene ID, trait keyword, or crop name (e.g., 'DREB1 soybean', 'drought tolerance maize', 'Zm00001eb000010')",
                         }
                     },
-                    "required": ["query"]
-                }
+                    "required": ["query"],
+                },
             },
             {
                 "name": "get_database_status",
                 "description": "Check the connectivity status of all agricultural databases. Returns which databases are online and accessible.",
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {},
-                    "required": []
-                }
+                "inputSchema": {"type": "object", "properties": {}, "required": []},
             },
             {
                 "name": "list_organisms",
@@ -203,12 +199,12 @@ class AgBioDataMCP:
                     "properties": {
                         "filter": {
                             "type": "string",
-                            "description": "Only list genomes whose name or common name contains this text (e.g. 'wheat', 'oryza')"
+                            "description": "Only list genomes whose name or common name contains this text (e.g. 'wheat', 'oryza')",
                         }
                     },
-                    "required": []
-                }
-            }
+                    "required": [],
+                },
+            },
         ]
 
     # ==================== Tool Implementations ====================
@@ -299,14 +295,14 @@ class AgBioDataMCP:
 
             # Map common names to search terms
             species_lower = species.lower()
-            if 'maize' in species_lower or 'corn' in species_lower or 'zea' in species_lower:
-                species_keywords = ['zea', 'maize']
-            elif 'soy' in species_lower or 'glycine' in species_lower:
-                species_keywords = ['glycine', 'soybean']
-            elif 'wheat' in species_lower or 'triticum' in species_lower:
-                species_keywords = ['triticum', 'wheat']
-            elif 'rice' in species_lower or 'oryza' in species_lower:
-                species_keywords = ['oryza', 'rice']
+            if "maize" in species_lower or "corn" in species_lower or "zea" in species_lower:
+                species_keywords = ["zea", "maize"]
+            elif "soy" in species_lower or "glycine" in species_lower:
+                species_keywords = ["glycine", "soybean"]
+            elif "wheat" in species_lower or "triticum" in species_lower:
+                species_keywords = ["triticum", "wheat"]
+            elif "rice" in species_lower or "oryza" in species_lower:
+                species_keywords = ["oryza", "rice"]
             else:
                 species_keywords = [species_lower]
 
@@ -315,22 +311,16 @@ class AgBioDataMCP:
 
             matching = []
             for study in all_studies:
-                study_species = (study.species or '').lower()
-                study_name = (study.name or '').lower()
+                study_species = (study.species or "").lower()
+                study_name = (study.name or "").lower()
                 if any(kw in study_species or kw in study_name for kw in species_keywords):
-                    matching.append({
-                        "study_id": study.id,
-                        "name": study.name,
-                        "species": study.species
-                    })
+                    matching.append(
+                        {"study_id": study.id, "name": study.name, "species": study.species}
+                    )
                     if len(matching) >= limit:
                         break
 
-            return {
-                "success": True,
-                "count": len(matching),
-                "studies": matching
-            }
+            return {"success": True, "count": len(matching), "studies": matching}
 
         except Exception as e:
             return {"success": False, "error": str(e)}

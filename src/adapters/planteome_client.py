@@ -46,16 +46,16 @@ Example usage:
     gene_annotations = client.get_gene_annotations("AT1G01010")
 """
 
+import hashlib
 import json
 import logging
 import time
-import hashlib
 from collections import defaultdict
-from typing import List, Dict, Optional, Any, Tuple, Union, Set
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -68,8 +68,10 @@ logger = logging.getLogger(__name__)
 # Configuration
 # =============================================================================
 
+
 class PlanteomeServer(Enum):
     """Supported Planteome API servers."""
+
     PLANTEOME_BROWSER = "planteome_browser"  # Main Planteome browser
     PLANTEOME_DEV = "planteome_dev"  # Development server
 
@@ -77,6 +79,7 @@ class PlanteomeServer(Enum):
 @dataclass
 class PlanteomeConfig:
     """Configuration for Planteome client."""
+
     server: PlanteomeServer = PlanteomeServer.PLANTEOME_BROWSER
     golr_base_url: str = "https://browser.planteome.org/solr"
     amigo_base_url: str = "https://browser.planteome.org/amigo"
@@ -432,9 +435,11 @@ ANNOTATION_SOURCES = {
 # Data Classes for Results
 # =============================================================================
 
+
 @dataclass
 class OntologyTerm:
     """Ontology term from Planteome."""
+
     id: str  # e.g., "PO:0009025"
     label: str  # Human-readable name
     ontology: Optional[str] = None  # e.g., "PO", "TO", "GO"
@@ -481,6 +486,7 @@ class OntologyTerm:
 @dataclass
 class Annotation:
     """Gene/protein annotation from Planteome."""
+
     id: str  # Annotation ID
     bioentity: str  # Gene/protein ID (e.g., "TAIR:AT1G01010")
     bioentity_label: Optional[str] = None  # Gene symbol/name
@@ -528,6 +534,7 @@ class Annotation:
 @dataclass
 class Bioentity:
     """Gene/protein bioentity from Planteome."""
+
     id: str  # e.g., "TAIR:AT1G01010"
     label: Optional[str] = None  # Symbol/name
     name: Optional[str] = None  # Full name
@@ -565,6 +572,7 @@ class Bioentity:
 @dataclass
 class SearchResult:
     """Generic search result with pagination info."""
+
     items: List[Any]
     total_count: int
     start: int = 0
@@ -573,7 +581,7 @@ class SearchResult:
 
     def to_dict(self) -> Dict[str, Any]:
         return {
-            "items": [item.to_dict() if hasattr(item, 'to_dict') else item for item in self.items],
+            "items": [item.to_dict() if hasattr(item, "to_dict") else item for item in self.items],
             "total_count": self.total_count,
             "start": self.start,
             "rows": self.rows,
@@ -584,6 +592,7 @@ class SearchResult:
 @dataclass
 class BatchResult:
     """Result of a batch operation with detailed tracking."""
+
     successful: List[Any]
     failed: List[Dict[str, Any]]
     total_requested: int
@@ -593,7 +602,9 @@ class BatchResult:
 
     def to_dict(self) -> Dict[str, Any]:
         return {
-            "successful": [item.to_dict() if hasattr(item, 'to_dict') else item for item in self.successful],
+            "successful": [
+                item.to_dict() if hasattr(item, "to_dict") else item for item in self.successful
+            ],
             "failed": self.failed,
             "total_requested": self.total_requested,
             "total_successful": self.total_successful,
@@ -612,6 +623,7 @@ class BatchResult:
 @dataclass
 class EnrichmentResult:
     """Result of ontology term enrichment analysis."""
+
     term_id: str
     term_label: str
     ontology: str
@@ -643,6 +655,7 @@ class EnrichmentResult:
 @dataclass
 class TermProfile:
     """Comprehensive profile of an ontology term."""
+
     term: OntologyTerm
     annotation_count: int
     gene_count: int
@@ -670,6 +683,7 @@ class TermProfile:
 @dataclass
 class GeneOntologyProfile:
     """GO annotation profile for a gene."""
+
     gene_id: str
     gene_symbol: Optional[str]
     taxon: Optional[str]
@@ -697,6 +711,7 @@ class GeneOntologyProfile:
 @dataclass
 class OntologyComparison:
     """Comparison of annotations between two entities."""
+
     entity1_id: str
     entity2_id: str
     shared_terms: List[str]
@@ -720,6 +735,7 @@ class OntologyComparison:
 @dataclass
 class CrossReference:
     """Cross-reference to another database."""
+
     source_id: str
     source_db: str
     target_id: str
@@ -741,6 +757,7 @@ class CrossReference:
 @dataclass
 class AnnotationStatistics:
     """Statistics for annotation queries."""
+
     total_annotations: int
     unique_genes: int
     unique_terms: int
@@ -765,18 +782,22 @@ class AnnotationStatistics:
 # Exceptions
 # =============================================================================
 
+
 class PlanteomeError(Exception):
     """Base exception for Planteome client errors."""
+
     pass
 
 
 class PlanteomeConnectionError(PlanteomeError):
     """Connection error to Planteome servers."""
+
     pass
 
 
 class PlanteomeAPIError(PlanteomeError):
     """API error from Planteome server."""
+
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -784,22 +805,26 @@ class PlanteomeAPIError(PlanteomeError):
 
 class PlanteomeNotFoundError(PlanteomeError):
     """Resource not found error."""
+
     pass
 
 
 class PlanteomeRateLimitError(PlanteomeError):
     """Rate limit exceeded error."""
+
     pass
 
 
 class PlanteomeQueryError(PlanteomeError):
     """Query execution error."""
+
     pass
 
 
 # =============================================================================
 # Rate Limiter and Cache
 # =============================================================================
+
 
 class RateLimiter:
     """Thread-safe rate limiter for API requests."""
@@ -863,6 +888,7 @@ class ResponseCache:
 # =============================================================================
 # Planteome Client
 # =============================================================================
+
 
 class PlanteomeClient:
     """
@@ -936,10 +962,12 @@ class PlanteomeClient:
         self.session.mount("https://", adapter)
 
         # Set default headers
-        self.session.headers.update({
-            "Accept": "application/json",
-            "User-Agent": "AgBioData-MCP-PlanteomeClient/1.0",
-        })
+        self.session.headers.update(
+            {
+                "Accept": "application/json",
+                "User-Agent": "AgBioData-MCP-PlanteomeClient/1.0",
+            }
+        )
 
         # Rate limiter
         self.rate_limiter = RateLimiter(self.config.rate_limit)
@@ -947,7 +975,9 @@ class PlanteomeClient:
         # Cache
         self.cache = ResponseCache(self.config.cache_ttl) if enable_cache else None
 
-        logger.info(f"Initialized Planteome client for {server.value} at {self.config.golr_base_url}")
+        logger.info(
+            f"Initialized Planteome client for {server.value} at {self.config.golr_base_url}"
+        )
 
     def _make_golr_request(
         self,
@@ -1024,7 +1054,9 @@ class PlanteomeClient:
             raise PlanteomeConnectionError(f"Request timeout: {e}")
         except requests.exceptions.HTTPError as e:
             logger.error(f"HTTP error for {url}: {e}")
-            raise PlanteomeAPIError(f"HTTP error: {e}", status_code=e.response.status_code if e.response else None)
+            raise PlanteomeAPIError(
+                f"HTTP error: {e}", status_code=e.response.status_code if e.response else None
+            )
         except json.JSONDecodeError as e:
             logger.error(f"JSON decode error for {url}: {e}")
             raise PlanteomeAPIError(f"Invalid JSON response: {e}")
@@ -1090,7 +1122,9 @@ class PlanteomeClient:
             raise PlanteomeConnectionError(f"Request timeout: {e}")
         except requests.exceptions.HTTPError as e:
             logger.error(f"HTTP error for {url}: {e}")
-            raise PlanteomeAPIError(f"HTTP error: {e}", status_code=e.response.status_code if e.response else None)
+            raise PlanteomeAPIError(
+                f"HTTP error: {e}", status_code=e.response.status_code if e.response else None
+            )
         except json.JSONDecodeError as e:
             logger.error(f"JSON decode error for {url}: {e}")
             raise PlanteomeAPIError(f"Invalid JSON response: {e}")
@@ -1582,7 +1616,12 @@ class PlanteomeClient:
         if facet:
             params["facet"] = "true"
             params["facet.mincount"] = "1"
-            params["facet.field"] = ["taxon_label", "evidence_type", "assigned_by", "annotation_class"]
+            params["facet.field"] = [
+                "taxon_label",
+                "evidence_type",
+                "assigned_by",
+                "annotation_class",
+            ]
 
         logger.debug(f"Searching annotations: {query}")
 
@@ -1616,6 +1655,7 @@ class PlanteomeClient:
 
     def _parse_annotation(self, doc: Dict[str, Any]) -> Annotation:
         """Parse a GOlr document into an Annotation."""
+
         def ensure_list(val: Any) -> List:
             if val is None:
                 return []
@@ -1743,6 +1783,7 @@ class PlanteomeClient:
 
     def _parse_bioentity(self, doc: Dict[str, Any]) -> Bioentity:
         """Parse a GOlr document into a Bioentity."""
+
         def ensure_list(val: Any) -> List:
             if val is None:
                 return []
@@ -1809,14 +1850,16 @@ class PlanteomeClient:
         for ann in result.items:
             if ann.bioentity and ann.bioentity not in seen_ids:
                 seen_ids.add(ann.bioentity)
-                bioentities.append(Bioentity(
-                    id=ann.bioentity,
-                    label=ann.bioentity_label,
-                    name=ann.bioentity_name,
-                    type=ann.type,
-                    taxon=ann.taxon,
-                    taxon_label=ann.taxon_label,
-                ))
+                bioentities.append(
+                    Bioentity(
+                        id=ann.bioentity,
+                        label=ann.bioentity_label,
+                        name=ann.bioentity_name,
+                        type=ann.type,
+                        taxon=ann.taxon,
+                        taxon_label=ann.taxon_label,
+                    )
+                )
 
                 if len(bioentities) >= rows:
                     break
@@ -1851,10 +1894,12 @@ class PlanteomeClient:
         for ann in annotations:
             if ann.annotation_class and ann.annotation_class not in seen_ids:
                 seen_ids.add(ann.annotation_class)
-                terms.append(OntologyTerm(
-                    id=ann.annotation_class,
-                    label=ann.annotation_class_label or "",
-                ))
+                terms.append(
+                    OntologyTerm(
+                        id=ann.annotation_class,
+                        label=ann.annotation_class_label or "",
+                    )
+                )
 
         # Optionally fetch full term details
         # (commented out to avoid many requests - use get_term() individually if needed)
@@ -2097,7 +2142,7 @@ class PlanteomeClient:
         # Query in batches to avoid too-long queries
         batch_size = 50
         for i in range(0, len(term_ids), batch_size):
-            batch = term_ids[i:i + batch_size]
+            batch = term_ids[i : i + batch_size]
 
             # Build OR query for all IDs
             id_query = " OR ".join([f'id:"{tid}"' for tid in batch])
@@ -2251,11 +2296,13 @@ class PlanteomeClient:
                     ontology=ontology,
                     rows=rows_per_query,
                 )
-                successful.append({
-                    "query": query,
-                    "total_count": result.total_count,
-                    "items": result.items,
-                })
+                successful.append(
+                    {
+                        "query": query,
+                        "total_count": result.total_count,
+                        "items": result.items,
+                    }
+                )
             except PlanteomeError as e:
                 failed.append({"query": query, "reason": str(e)})
                 errors[query] = str(e)
@@ -2397,7 +2444,13 @@ class PlanteomeClient:
         bioentities = facet_fields.get("bioentity", [])
 
         # Count non-zero entries (even indices are values, odd are counts)
-        count = len([bioentities[i] for i in range(0, len(bioentities), 2) if i + 1 < len(bioentities) and bioentities[i + 1] > 0])
+        count = len(
+            [
+                bioentities[i]
+                for i in range(0, len(bioentities), 2)
+                if i + 1 < len(bioentities) and bioentities[i + 1] > 0
+            ]
+        )
 
         return count
 
@@ -2491,7 +2544,10 @@ class PlanteomeClient:
                     label_lower = ann.annotation_class_label.lower()
                     if any(kw in label_lower for kw in ["activity", "binding", "transport"]):
                         mf.append(ann)
-                    elif any(kw in label_lower for kw in ["membrane", "nucleus", "cytoplasm", "organelle"]):
+                    elif any(
+                        kw in label_lower
+                        for kw in ["membrane", "nucleus", "cytoplasm", "organelle"]
+                    ):
                         cc.append(ann)
                     else:
                         bp.append(ann)
@@ -2628,7 +2684,9 @@ class PlanteomeClient:
                 continue
 
             # Calculate expected count
-            expected = (term_bg_count / background_total) * gene_set_size if background_total > 0 else 0
+            expected = (
+                (term_bg_count / background_total) * gene_set_size if background_total > 0 else 0
+            )
 
             if expected == 0:
                 continue
@@ -2639,22 +2697,24 @@ class PlanteomeClient:
             # Calculate p-value using hypergeometric distribution approximation
             # For simplicity, using a simple ratio-based approximation
             # In production, use scipy.stats.hypergeom
-            p_value = 1.0 / (fold_enrichment ** 2) if fold_enrichment > 1 else 1.0
+            p_value = 1.0 / (fold_enrichment**2) if fold_enrichment > 1 else 1.0
             p_value = min(p_value, 1.0)
 
             if p_value <= p_value_cutoff:
-                results.append(EnrichmentResult(
-                    term_id=term_id,
-                    term_label=term_labels.get(term_id, ""),
-                    ontology=ontology,
-                    observed_count=observed,
-                    expected_count=expected,
-                    total_in_background=term_bg_count,
-                    total_in_gene_set=gene_set_size,
-                    fold_enrichment=fold_enrichment,
-                    p_value=p_value,
-                    genes=list(genes),
-                ))
+                results.append(
+                    EnrichmentResult(
+                        term_id=term_id,
+                        term_label=term_labels.get(term_id, ""),
+                        ontology=ontology,
+                        observed_count=observed,
+                        expected_count=expected,
+                        total_in_background=term_bg_count,
+                        total_in_gene_set=gene_set_size,
+                        fold_enrichment=fold_enrichment,
+                        p_value=p_value,
+                        genes=list(genes),
+                    )
+                )
 
         # Sort by p-value
         results.sort(key=lambda x: x.p_value)
@@ -2870,7 +2930,13 @@ class PlanteomeClient:
             "fq": fq,
             "rows": 0,
             "facet": "true",
-            "facet.field": ["taxon_label", "evidence_type", "assigned_by", "annotation_class", "bioentity"],
+            "facet.field": [
+                "taxon_label",
+                "evidence_type",
+                "assigned_by",
+                "annotation_class",
+                "bioentity",
+            ],
             "facet.limit": 100,
         }
 
@@ -3008,6 +3074,7 @@ class PlanteomeClient:
         Returns:
             Nested dictionary representing term hierarchy
         """
+
         def build_node(term_id: str, depth: int) -> Dict[str, Any]:
             term = self.get_term(term_id)
             if not term:
@@ -3057,7 +3124,9 @@ class PlanteomeClient:
             if not ann.annotation_class:
                 continue
 
-            prefix = ann.annotation_class.split(":")[0] if ":" in ann.annotation_class else "unknown"
+            prefix = (
+                ann.annotation_class.split(":")[0] if ":" in ann.annotation_class else "unknown"
+            )
 
             if prefix not in by_ontology:
                 by_ontology[prefix] = []
@@ -3065,11 +3134,13 @@ class PlanteomeClient:
 
             if ann.annotation_class not in seen_ids[prefix]:
                 seen_ids[prefix].add(ann.annotation_class)
-                by_ontology[prefix].append(OntologyTerm(
-                    id=ann.annotation_class,
-                    label=ann.annotation_class_label or "",
-                    ontology=prefix,
-                ))
+                by_ontology[prefix].append(
+                    OntologyTerm(
+                        id=ann.annotation_class,
+                        label=ann.annotation_class_label or "",
+                        ontology=prefix,
+                    )
+                )
 
         return by_ontology
 
@@ -3208,7 +3279,9 @@ class PlanteomeClient:
                 ann.reference or "",  # 6: DB:Reference
                 ann.evidence_type or "",  # 7: Evidence Code
                 "|".join(ann.evidence_with) if ann.evidence_with else "",  # 8: With/From
-                "P" if ann.annotation_class and ann.annotation_class.startswith("GO:") else "C",  # 9: Aspect
+                (
+                    "P" if ann.annotation_class and ann.annotation_class.startswith("GO:") else "C"
+                ),  # 9: Aspect
                 ann.bioentity_name or "",  # 10: DB Object Name
                 "",  # 11: DB Object Synonym
                 ann.type or "gene",  # 12: DB Object Type
@@ -3239,8 +3312,16 @@ class PlanteomeClient:
             TSV formatted string
         """
         headers = [
-            "Gene_ID", "Gene_Symbol", "Gene_Name", "Term_ID", "Term_Name",
-            "Evidence", "Reference", "Taxon", "Source", "Date"
+            "Gene_ID",
+            "Gene_Symbol",
+            "Gene_Name",
+            "Term_ID",
+            "Term_Name",
+            "Evidence",
+            "Reference",
+            "Taxon",
+            "Source",
+            "Date",
         ]
 
         lines = []
@@ -3336,8 +3417,14 @@ class PlanteomeClient:
             TSV formatted string
         """
         headers = [
-            "Term_ID", "Label", "Ontology", "Namespace", "Definition",
-            "Synonyms", "Is_Obsolete", "Parent_Count"
+            "Term_ID",
+            "Label",
+            "Ontology",
+            "Namespace",
+            "Definition",
+            "Synonyms",
+            "Is_Obsolete",
+            "Parent_Count",
         ]
 
         lines = []
@@ -3376,8 +3463,16 @@ class PlanteomeClient:
             TSV formatted string
         """
         headers = [
-            "Term_ID", "Term_Label", "Ontology", "Observed", "Expected",
-            "Fold_Enrichment", "P_Value", "FDR", "Gene_Count", "Genes"
+            "Term_ID",
+            "Term_Label",
+            "Ontology",
+            "Observed",
+            "Expected",
+            "Fold_Enrichment",
+            "P_Value",
+            "FDR",
+            "Gene_Count",
+            "Genes",
         ]
 
         lines = []
@@ -3433,8 +3528,15 @@ class PlanteomeClient:
             TSV formatted string
         """
         headers = [
-            "ID", "Symbol", "Name", "Type", "Taxon", "Taxon_Label",
-            "Source", "Synonyms", "PANTHER_Family"
+            "ID",
+            "Symbol",
+            "Name",
+            "Type",
+            "Taxon",
+            "Taxon_Label",
+            "Source",
+            "Synonyms",
+            "PANTHER_Family",
         ]
 
         lines = []
@@ -3531,7 +3633,9 @@ class PlanteomeClient:
         by_ontology: Dict[str, List[Annotation]] = {}
         for ann in annotations:
             if ann.annotation_class:
-                prefix = ann.annotation_class.split(":")[0] if ":" in ann.annotation_class else "unknown"
+                prefix = (
+                    ann.annotation_class.split(":")[0] if ":" in ann.annotation_class else "unknown"
+                )
                 if prefix not in by_ontology:
                     by_ontology[prefix] = []
                 by_ontology[prefix].append(ann)
@@ -3590,6 +3694,7 @@ class PlanteomeClient:
 # =============================================================================
 # Convenience Functions
 # =============================================================================
+
 
 def get_planteome_client(**kwargs) -> PlanteomeClient:
     """
@@ -3896,7 +4001,7 @@ def export_gene_annotations_tsv(gene_id: str, output_file: Optional[str] = None)
         tsv = client.export_annotations_to_tsv(annotations)
 
         if output_file:
-            with open(output_file, 'w') as f:
+            with open(output_file, "w") as f:
                 f.write(tsv)
 
         return tsv
@@ -3923,7 +4028,7 @@ def export_term_annotations_gaf(
         gaf = client.export_annotations_to_gaf(result.items)
 
         if output_file:
-            with open(output_file, 'w') as f:
+            with open(output_file, "w") as f:
                 f.write(gaf)
 
         return gaf
@@ -4078,10 +4183,7 @@ if __name__ == "__main__":
         # Test GO term search
         print("\n4. Searching for GO biological process terms...")
         result = client.search_ontology_terms(
-            "photosynthesis",
-            ontology="GO",
-            namespace="biological_process",
-            rows=5
+            "photosynthesis", ontology="GO", namespace="biological_process", rows=5
         )
         print(f"   Found {result.total_count} terms:")
         for term in result.items:
@@ -4089,11 +4191,7 @@ if __name__ == "__main__":
 
         # Test annotation search
         print("\n5. Getting annotations for PO:0009025 in Arabidopsis...")
-        result = client.get_annotations_for_term(
-            "PO:0009025",
-            taxon="arabidopsis",
-            rows=5
-        )
+        result = client.get_annotations_for_term("PO:0009025", taxon="arabidopsis", rows=5)
         print(f"   Found {result.total_count} annotations:")
         for ann in result.items:
             print(f"   - {ann.bioentity_label}: annotated by {ann.assigned_by}")

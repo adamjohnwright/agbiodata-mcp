@@ -17,35 +17,33 @@ Note: This script makes real HTTP requests to the Ensembl REST API.
 The API has a rate limit of 15 requests/second which the client respects.
 """
 
-import sys
-import os
 import logging
+import os
+import sys
 from datetime import datetime
 
 # Add src/adapters to path for direct import
 script_dir = os.path.dirname(os.path.abspath(__file__))
-src_adapters_dir = os.path.join(script_dir, '..', 'src', 'adapters')
+src_adapters_dir = os.path.join(script_dir, "..", "src", "adapters")
 sys.path.insert(0, src_adapters_dir)
 
 from ensembl_client import (
-    EnsemblPlantsClient,
-    EnsemblServer,
+    PLANT_SPECIES,
+    EnsemblConnectionError,
     EnsemblError,
     EnsemblNotFoundError,
-    EnsemblConnectionError,
+    EnsemblPlantsClient,
+    EnsemblServer,
     get_ensembl_plants_client,
     get_gramene_client,
     normalize_species_name,
-    PLANT_SPECIES,
 )
 
 
 def setup_logging():
     """Configure logging for the test script."""
     logging.basicConfig(
-        level=logging.INFO,
-        format='%(asctime)s - %(levelname)s - %(message)s',
-        datefmt='%H:%M:%S'
+        level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s", datefmt="%H:%M:%S"
     )
 
 
@@ -95,8 +93,8 @@ def test_connection(client: EnsemblPlantsClient) -> bool:
         # Show some example species
         print("\nSample plant species available:")
         for sp in species[:10]:
-            display = sp.get('display_name', sp.get('name', 'Unknown'))
-            name = sp.get('name', '')
+            display = sp.get("display_name", sp.get("name", "Unknown"))
+            name = sp.get("name", "")
             print(f"  - {display} ({name})")
 
         if len(species) > 10:
@@ -249,7 +247,11 @@ def test_xrefs(client: EnsemblPlantsClient):
         for db, refs in sorted(by_db.items()):
             print(f"\n  {db} ({len(refs)} entries):")
             for ref in refs[:3]:
-                desc = f" - {ref.description[:50]}..." if ref.description and len(ref.description) > 50 else (f" - {ref.description}" if ref.description else "")
+                desc = (
+                    f" - {ref.description[:50]}..."
+                    if ref.description and len(ref.description) > 50
+                    else (f" - {ref.description}" if ref.description else "")
+                )
                 print(f"    {ref.primary_id}{desc}")
             if len(refs) > 3:
                 print(f"    ... and {len(refs) - 3} more")
@@ -495,7 +497,7 @@ This demo shows a typical workflow for investigating a maize gene:
     # Try multiple possible gene IDs (different assembly versions)
     maize_test_ids = [
         "Zm00001eb000010",  # NAM 5.0 annotation
-        "Zm00001d027230",   # Older annotation
+        "Zm00001d027230",  # Older annotation
     ]
 
     maize_gene = None
@@ -613,6 +615,7 @@ def main():
     except Exception as e:
         print(f"\nError during tests: {type(e).__name__}: {e}")
         import traceback
+
         traceback.print_exc()
 
     print_separator("All Tests Complete")

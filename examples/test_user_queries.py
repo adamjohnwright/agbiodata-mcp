@@ -6,11 +6,11 @@ These are the kinds of questions a researcher using AgBioData MCP would ask,
 and we test whether the system can provide useful answers.
 """
 
-import sys
 import os
+import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src', 'adapters'))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src', 'core'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src", "adapters"))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src", "core"))
 
 
 def print_query(query: str):
@@ -34,15 +34,20 @@ def query_1_gene_info():
     # Search SoyBase for FT genes
     try:
         from intermine_client import get_soybase_client
+
         with get_soybase_client() as client:
             genes = client.search_genes("flowering time", organism="G. max", limit=10)
 
             if genes:
-                response_parts.append(f"Found {len(genes)} flowering time related genes in SoyBase:\n")
+                response_parts.append(
+                    f"Found {len(genes)} flowering time related genes in SoyBase:\n"
+                )
                 for g in genes[:5]:
                     response_parts.append(f"  - {g.primary_id}")
                     if g.description:
-                        desc = g.description[:80] + "..." if len(g.description) > 80 else g.description
+                        desc = (
+                            g.description[:80] + "..." if len(g.description) > 80 else g.description
+                        )
                         response_parts.append(f"    Description: {desc}")
                     response_parts.append("")
 
@@ -103,11 +108,14 @@ def query_2_cross_species():
     response_parts.append("\n\nSearching SoyBase for DREB genes:")
     try:
         from intermine_client import get_soybase_client
+
         with get_soybase_client() as client:
             genes = client.search_genes("DREB", organism="G. max", limit=5)
             if genes:
                 for g in genes[:3]:
-                    response_parts.append(f"  - {g.primary_id}: {g.description[:50] if g.description else 'No description'}...")
+                    response_parts.append(
+                        f"  - {g.primary_id}: {g.description[:50] if g.description else 'No description'}..."
+                    )
             else:
                 response_parts.append("  No DREB genes found in SoyBase")
     except Exception as e:
@@ -125,16 +133,15 @@ def query_3_germplasm():
 
     try:
         from grin_client import get_grin_client
+
         with get_grin_client() as client:
             # Search for wild soybean
-            results = client.search_accessions(
-                genus="Glycine",
-                species="soja",
-                limit=20
-            )
+            results = client.search_accessions(genus="Glycine", species="soja", limit=20)
 
             if results.results:
-                response_parts.append(f"Found {results.total_count} wild soybean (G. soja) accessions in GRIN:\n")
+                response_parts.append(
+                    f"Found {results.total_count} wild soybean (G. soja) accessions in GRIN:\n"
+                )
 
                 # Group by country
                 by_country = {}
@@ -150,7 +157,9 @@ def query_3_germplasm():
                     for acc in accs[:2]:
                         response_parts.append(f"    - {acc.accession_id}")
 
-                response_parts.append(f"\nTo request germplasm, visit: https://npgsweb.ars-grin.gov/gringlobal/")
+                response_parts.append(
+                    f"\nTo request germplasm, visit: https://npgsweb.ars-grin.gov/gringlobal/"
+                )
             else:
                 response_parts.append("No wild soybean accessions found in GRIN")
 
@@ -169,12 +178,24 @@ def query_4_variants():
 
     try:
         from eva_client import get_eva_client
+
         with get_eva_client() as client:
             studies = client.get_all_studies()
 
             # Filter for plant species
-            plant_keywords = ['maize', 'zea', 'glycine', 'soybean', 'wheat', 'triticum',
-                              'rice', 'oryza', 'tomato', 'solanum', 'arabidopsis']
+            plant_keywords = [
+                "maize",
+                "zea",
+                "glycine",
+                "soybean",
+                "wheat",
+                "triticum",
+                "rice",
+                "oryza",
+                "tomato",
+                "solanum",
+                "arabidopsis",
+            ]
 
             plant_studies = []
             for study in studies:
@@ -183,7 +204,9 @@ def query_4_variants():
                 if any(kw in species_lower or kw in name_lower for kw in plant_keywords):
                     plant_studies.append(study)
 
-            response_parts.append(f"Found {len(plant_studies)} plant-related studies in EVA (out of {len(studies)} total):\n")
+            response_parts.append(
+                f"Found {len(plant_studies)} plant-related studies in EVA (out of {len(studies)} total):\n"
+            )
 
             # Group by species
             by_species = {}
@@ -208,7 +231,9 @@ def query_4_variants():
 
 def query_5_integrated():
     """Query: Integrated query - gene to germplasm connection"""
-    print_query("I'm studying drought tolerance in soybean. What genes and germplasm should I look at?")
+    print_query(
+        "I'm studying drought tolerance in soybean. What genes and germplasm should I look at?"
+    )
 
     response_parts = []
 
@@ -217,6 +242,7 @@ def query_5_integrated():
     drought_genes = []
     try:
         from intermine_client import get_soybase_client
+
         with get_soybase_client() as client:
             genes = client.search_genes("drought", organism="G. max", limit=5)
             if genes:
@@ -233,21 +259,24 @@ def query_5_integrated():
     response_parts.append("\n=== Step 2: Finding soybean germplasm ===\n")
     try:
         from grin_client import get_grin_client
+
         with get_grin_client() as client:
-            results = client.search_accessions(
-                genus="Glycine",
-                species="max",
-                limit=10
-            )
+            results = client.search_accessions(genus="Glycine", species="max", limit=10)
             if results.results:
                 response_parts.append(f"Found {results.total_count} soybean accessions in GRIN")
                 response_parts.append("Sample accessions:")
                 for acc in results.results[:3]:
-                    response_parts.append(f"  - {acc.accession_id}: from {acc.origin_country or 'Unknown'}")
+                    response_parts.append(
+                        f"  - {acc.accession_id}: from {acc.origin_country or 'Unknown'}"
+                    )
 
                 # Note about drought screening
-                response_parts.append("\nNote: To find accessions specifically screened for drought tolerance,")
-                response_parts.append("search GRIN's evaluation data or check the Soybean Germplasm Collection.")
+                response_parts.append(
+                    "\nNote: To find accessions specifically screened for drought tolerance,"
+                )
+                response_parts.append(
+                    "search GRIN's evaluation data or check the Soybean Germplasm Collection."
+                )
     except Exception as e:
         response_parts.append(f"GRIN error: {e}")
 
@@ -271,11 +300,11 @@ def main():
     results = {}
 
     # Run each query test
-    results['flowering_genes'] = query_1_gene_info()
-    results['cross_species'] = query_2_cross_species()
-    results['germplasm'] = query_3_germplasm()
-    results['variants'] = query_4_variants()
-    results['integrated'] = query_5_integrated()
+    results["flowering_genes"] = query_1_gene_info()
+    results["cross_species"] = query_2_cross_species()
+    results["germplasm"] = query_3_germplasm()
+    results["variants"] = query_4_variants()
+    results["integrated"] = query_5_integrated()
 
     # Summary
     print("\n" + "=" * 70)

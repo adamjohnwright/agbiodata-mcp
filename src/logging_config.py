@@ -9,14 +9,14 @@ Production-ready logging with:
 - Configurable log levels per module
 """
 
+import json
 import logging
 import logging.handlers
-import json
 import os
 import sys
-from datetime import datetime
-from typing import Optional, Dict, Any
 from contextvars import ContextVar
+from datetime import datetime
+from typing import Any, Dict, Optional
 
 # Context variable for request ID (thread-safe)
 request_id_var: ContextVar[Optional[str]] = ContextVar("request_id", default=None)
@@ -54,6 +54,7 @@ class JSONFormatter(logging.Formatter):
         # Get hostname once
         if include_hostname:
             import socket
+
             self._hostname = socket.gethostname()
         else:
             self._hostname = None
@@ -107,10 +108,10 @@ class ConsoleFormatter(logging.Formatter):
     """
 
     COLORS = {
-        "DEBUG": "\033[36m",     # Cyan
-        "INFO": "\033[32m",      # Green
-        "WARNING": "\033[33m",   # Yellow
-        "ERROR": "\033[31m",     # Red
+        "DEBUG": "\033[36m",  # Cyan
+        "INFO": "\033[32m",  # Green
+        "WARNING": "\033[33m",  # Yellow
+        "ERROR": "\033[31m",  # Red
         "CRITICAL": "\033[35m",  # Magenta
     }
     RESET = "\033[0m"
@@ -173,9 +174,7 @@ def configure_logging(
 
     # Choose formatter based on format
     if log_format == "json":
-        formatter = JSONFormatter(
-            extra_fields=extra_fields or {"service": "agbiodata-mcp"}
-        )
+        formatter = JSONFormatter(extra_fields=extra_fields or {"service": "agbiodata-mcp"})
     else:
         formatter = ConsoleFormatter()
 
