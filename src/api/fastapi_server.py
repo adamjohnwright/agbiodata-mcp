@@ -23,7 +23,7 @@ import secrets
 import time
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional, Union
+from typing import List, Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -731,7 +731,6 @@ async def run_enrichment(
     take several seconds to complete.
     """
     try:
-        import asyncio
         import os
         import sys
 
@@ -811,7 +810,6 @@ async def run_blast(
     submit jobs to NCBI's servers.
     """
     try:
-        import asyncio
         import os
         import sys
 
@@ -923,7 +921,8 @@ def main():
     import uvicorn
 
     # Get configuration
-    host = os.environ.get("HOST", "0.0.0.0")
+    # Localhost unless HOST says otherwise (containers set HOST=0.0.0.0).
+    host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", 8000))
     reload = os.environ.get("RELOAD", "false").lower() == "true"
 

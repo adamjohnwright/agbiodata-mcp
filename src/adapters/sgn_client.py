@@ -48,15 +48,14 @@ Example usage:
 import hashlib
 import json
 import logging
-import re
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
-from typing import Any, Dict, List, Optional, Set, Tuple, Union
-from urllib.parse import quote, urljoin
+from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urljoin
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -155,7 +154,6 @@ TOMATO_FRUIT_QUALITY_GENES = {
     "fw2.2": {"description": "FRUIT WEIGHT 2.2 - major fruit size QTL", "category": "fruit_size"},
     "fw3.2": {"description": "FRUIT WEIGHT 3.2 - fruit size QTL", "category": "fruit_size"},
     "fw11.3": {"description": "FRUIT WEIGHT 11.3 - fruit size QTL", "category": "fruit_size"},
-    "CNR": {"description": "Cell Number Regulator - fruit size", "category": "fruit_size"},
     "SUN": {"description": "Fruit elongation gene", "category": "fruit_shape"},
     "OVATE": {"description": "Fruit shape regulator (pear-shaped)", "category": "fruit_shape"},
     "FASCIATED": {"description": "Locule number/fruit size", "category": "fruit_size"},
@@ -1168,7 +1166,7 @@ class ResponseCache:
     def make_key(self, *args, **kwargs) -> str:
         """Create a cache key from arguments."""
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True)
-        return hashlib.md5(key_data.encode()).hexdigest()
+        return hashlib.md5(key_data.encode(), usedforsecurity=False).hexdigest()
 
     def get(self, key: str) -> Optional[Any]:
         """Get a value from cache if not expired."""
@@ -4179,7 +4177,7 @@ class SGNClient:
         # Try to get some actual counts from the database
         try:
             # Test search to verify connectivity
-            test_loci = self.search_loci("Sl", limit=1)
+            self.search_loci("Sl", limit=1)
             summary["connectivity"] = "available"
         except SGNError:
             summary["connectivity"] = "unavailable"
@@ -4390,7 +4388,6 @@ def locus_to_gene_result(locus: LocusInfo, go_terms: Optional[List[GOAnnotation]
     Returns:
         Dictionary compatible with GeneResult constructor
     """
-    from typing import TYPE_CHECKING
 
     go_term_dicts = []
     if go_terms:

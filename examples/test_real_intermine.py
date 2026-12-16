@@ -12,7 +12,6 @@ Note: MaizeGDB (MaizeMine) has Cloudflare protection and may not be
 accessible programmatically. This script primarily tests SoyBase.
 """
 
-import json
 import logging
 import os
 import sys
@@ -27,8 +26,6 @@ sys.path.insert(0, src_adapters_dir)
 from intermine_client import (
     InterMineClient,
     InterMineConnectionError,
-    InterMineDatabase,
-    InterMineQueryError,
     get_maizegdb_client,
     get_soybase_client,
 )
@@ -78,7 +75,7 @@ def test_soybase_connection(client: InterMineClient) -> bool:
     try:
         # List organisms to verify connection
         organisms = client.list_organisms()
-        print(f"Successfully connected to SoyBase!")
+        print("Successfully connected to SoyBase!")
         print(f"Found {len(organisms)} organisms in database:")
         for org in organisms[:10]:
             print(f"  - {org['short_name']}: {org['name']}")
@@ -242,7 +239,7 @@ def test_pathway_query(client: InterMineClient):
 
         # Now test getting annotations for one of these genes
         if genes:
-            print(f"\nGetting full annotations for first gene...")
+            print("\nGetting full annotations for first gene...")
             gene_with_annot = client.get_gene_by_id(genes[0].primary_id, include_annotations=True)
             if gene_with_annot and gene_with_annot.pathways:
                 print(f"  Pathways for {gene_with_annot.primary_id}:")
@@ -329,7 +326,7 @@ def test_caching(client: InterMineClient):
     print(f"  First query: {len(results1)} results in {time1:.3f}s")
 
     # Make the same query again (should be cached)
-    print(f"Making same query again (should be cached)...")
+    print("Making same query again (should be cached)...")
     start = time.time()
     results2 = client.search_genes(query, limit=5)
     time2 = time.time() - start
@@ -356,7 +353,7 @@ def test_maizegdb_connection():
     try:
         with get_maizegdb_client() as client:
             organisms = client.list_organisms()
-            print(f"Successfully connected to MaizeGDB!")
+            print("Successfully connected to MaizeGDB!")
             print(f"Found {len(organisms)} organisms")
             return True
 

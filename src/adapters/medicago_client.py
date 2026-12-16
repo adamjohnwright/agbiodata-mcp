@@ -449,7 +449,7 @@ class ResponseCache:
     def _make_key(self, *args, **kwargs) -> str:
         """Create a cache key from arguments."""
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True)
-        return hashlib.md5(key_data.encode()).hexdigest()
+        return hashlib.md5(key_data.encode(), usedforsecurity=False).hexdigest()
 
     def get(self, key: str) -> Optional[Any]:
         """Get a value from cache if not expired."""
@@ -1814,11 +1814,14 @@ class MedicagoClient:
         distance: int = 100000,
     ) -> List[Dict[str, Any]]:
         """
-        Get genetic markers near a gene.
+        Get genetic markers on the same chromosome as a gene.
+
+        Known limitation: ``distance`` is not applied yet; this returns up to
+        100 markers from the gene's chromosome, not only nearby ones.
 
         Args:
             gene_id: Gene identifier
-            distance: Distance in bp to search
+            distance: Intended search window in bp (currently unused)
 
         Returns:
             List of marker dictionaries
@@ -1827,9 +1830,6 @@ class MedicagoClient:
         gene = self.get_gene(gene_id)
         if not gene or not gene.chromosome or gene.start is None:
             return []
-
-        start = max(0, gene.start - distance)
-        end = gene.end + distance if gene.end else gene.start + distance
 
         return self.search_genetic_markers(
             chromosome=gene.chromosome,
@@ -2393,7 +2393,7 @@ class MedicagoClient:
             GFF3 formatted string
         """
         lines = ["##gff-version 3"]
-        lines.append(f"##source-database MedicMine")
+        lines.append("##source-database MedicMine")
         lines.append(f"##date {datetime.now().strftime('%Y-%m-%d')}")
 
         for gene_id in gene_ids:

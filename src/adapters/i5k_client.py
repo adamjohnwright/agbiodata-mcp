@@ -58,7 +58,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
-from typing import Any, Dict, List, Optional, Set, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -663,7 +663,7 @@ class ResponseCache:
     def _make_key(self, *args, **kwargs) -> str:
         """Create a cache key from arguments."""
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True, default=str)
-        return hashlib.md5(key_data.encode()).hexdigest()
+        return hashlib.md5(key_data.encode(), usedforsecurity=False).hexdigest()
 
     def get(self, key: str) -> Optional[Any]:
         """Get a value from cache if not expired."""
@@ -1884,28 +1884,6 @@ class I5KClient:
                 results[feature_id] = None
         return results
 
-    def batch_get_sequences(
-        self,
-        feature_ids: List[str],
-        organism: Optional[str] = None,
-        seq_type: str = "cds",
-    ) -> Dict[str, Optional[str]]:
-        """
-        Get sequences for multiple features.
-
-        Args:
-            feature_ids: List of feature IDs
-            organism: Organism common name
-            seq_type: Sequence type (genomic, cds, protein)
-
-        Returns:
-            Dict mapping feature ID to sequence or None
-        """
-        results = {}
-        for feature_id in feature_ids:
-            results[feature_id] = self.get_sequence(feature_id, organism, seq_type)
-        return results
-
     def batch_get_go_annotations(
         self,
         feature_ids: List[str],
@@ -2012,92 +1990,6 @@ class I5KClient:
     # Export Methods
     # =========================================================================
 
-    def export_features_to_gff3(
-        self,
-        features: List[Feature],
-        source: str = "i5K",
-    ) -> str:
-        """
-        Export features in GFF3 format.
-
-        Args:
-            features: List of Feature objects
-            source: Source field for GFF3
-
-        Returns:
-            GFF3 format string
-        """
-        lines = [
-            "##gff-version 3",
-            f"##source {source}",
-            f"##date {datetime.now().strftime('%Y-%m-%d')}",
-        ]
-
-        for feature in features:
-            if not feature.seq_id or feature.start is None or feature.end is None:
-                continue
-
-            strand = "+" if feature.strand == 1 else "-" if feature.strand == -1 else "."
-            phase = str(feature.phase) if feature.phase is not None else "."
-            score = str(feature.score) if feature.score is not None else "."
-
-            # Build attributes
-            attrs = []
-            attrs.append(f"ID={feature.feature_id}")
-            if feature.name:
-                attrs.append(f"Name={feature.name}")
-            if feature.description:
-                # Escape special characters
-                desc = feature.description.replace(";", "%3B").replace("=", "%3D")
-                attrs.append(f"Note={desc}")
-            if feature.parent_id:
-                attrs.append(f"Parent={feature.parent_id}")
-
-            attr_str = ";".join(attrs)
-
-            lines.append(
-                "\t".join(
-                    [
-                        feature.seq_id,
-                        source,
-                        feature.feature_type or "gene",
-                        str(feature.start),
-                        str(feature.end),
-                        score,
-                        strand,
-                        phase,
-                        attr_str,
-                    ]
-                )
-            )
-
-            # Export child features
-            for child in feature.children:
-                child_strand = "+" if child.strand == 1 else "-" if child.strand == -1 else strand
-                child_phase = str(child.phase) if child.phase is not None else "."
-
-                child_attrs = [f"ID={child.feature_id}", f"Parent={feature.feature_id}"]
-                if child.name:
-                    child_attrs.append(f"Name={child.name}")
-
-                lines.append(
-                    "\t".join(
-                        [
-                            child.seq_id or feature.seq_id,
-                            source,
-                            child.feature_type or "exon",
-                            str(child.start) if child.start else str(feature.start),
-                            str(child.end) if child.end else str(feature.end),
-                            ".",
-                            child_strand,
-                            child_phase,
-                            ";".join(child_attrs),
-                        ]
-                    )
-                )
-
-        return "\n".join(lines)
-
     def export_features_to_bed(
         self,
         features: List[Feature],
@@ -2186,7 +2078,7 @@ class I5KClient:
         """
         lines = [
             "!gaf-version: 2.2",
-            f"!Generated from i5K via AgBioData-MCP",
+            "!Generated from i5K via AgBioData-MCP",
             f"!Date: {datetime.now().strftime('%Y-%m-%d')}",
         ]
 
@@ -2622,7 +2514,7 @@ class I5KClient:
         """Export features to GFF3 format."""
         lines = [
             "##gff-version 3",
-            f"##source i5K-Client",
+            "##source i5K-Client",
         ]
 
         for f in features:

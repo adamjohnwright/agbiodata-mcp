@@ -14,8 +14,9 @@ import hashlib
 import json
 import time
 from collections import OrderedDict
+from collections.abc import Sequence
 from threading import Lock
-from typing import Any, Dict, Optional, Sequence, Tuple
+from typing import Any
 
 from urllib3.exceptions import ReadTimeoutError
 from urllib3.util.retry import Retry
@@ -30,8 +31,14 @@ class PoliteRetry(Retry):
     """
 
     def increment(
-        self, method=None, url=None, response=None, error=None, _pool=None, _stacktrace=None
-    ):
+        self,
+        method: str | None = None,
+        url: str | None = None,
+        response: Any = None,
+        error: Exception | None = None,
+        _pool: Any = None,
+        _stacktrace: Any = None,
+    ) -> "PoliteRetry":
         if isinstance(error, ReadTimeoutError):
             # Re-raise as-is so requests reports a ReadTimeout (a slow server),
             # not a ConnectionError ("failed to connect").
@@ -67,19 +74,19 @@ def polite_retry(
     )
 
 
-def timeouts(read_timeout: float) -> Tuple[float, float]:
+def timeouts(read_timeout: float) -> tuple[float, float]:
     """(connect, read) timeout tuple for requests."""
     return (CONNECT_TIMEOUT, float(read_timeout))
 
 
-def retry_after_seconds(status_code: int, headers: Dict[str, str]) -> Optional[float]:
+def retry_after_seconds(status_code: int, headers: dict[str, str]) -> float | None:
     """How long a host asked us to back off, or None if it didn't.
 
     429 always triggers a cooldown (default 60 s); 503 only when it carries
     a Retry-After header.
     """
     value = headers.get("Retry-After")
-    seconds: Optional[float] = None
+    seconds: float | None = None
     if value is not None:
         try:
             seconds = max(float(value), 0.0)
@@ -95,8 +102,8 @@ def retry_after_seconds(status_code: int, headers: Dict[str, str]) -> Optional[f
 class HostCooldowns:
     """Thread-safe record of hosts that asked us to back off."""
 
-    def __init__(self):
-        self._until: Dict[str, float] = {}
+    def __init__(self) -> None:
+        self._until: dict[str, float] = {}
         self._lock = Lock()
 
     def remaining(self, host: str) -> float:
@@ -127,14 +134,14 @@ class ResponseCache:
     def __init__(self, ttl: int = 300, max_entries: int = 2000):
         self.ttl = ttl
         self.max_entries = max_entries
-        self.cache: "OrderedDict[str, Tuple[Any, float]]" = OrderedDict()
+        self.cache: OrderedDict[str, tuple[Any, float]] = OrderedDict()
         self.lock = Lock()
 
-    def _make_key(self, *args, **kwargs) -> str:
+    def _make_key(self, *args: Any, **kwargs: Any) -> str:
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True, default=str)
         return hashlib.sha256(key_data.encode()).hexdigest()
 
-    def get(self, key: str) -> Optional[Any]:
+    def get(self, key: str) -> Any | None:
         with self.lock:
             item = self.cache.get(key)
             if item is None:
@@ -156,6 +163,6 @@ class ResponseCache:
         with self.lock:
             self.cache.clear()
 
-    def stats(self) -> Dict[str, int]:
+    def stats(self) -> dict[str, int]:
         with self.lock:
             return {"size": len(self.cache), "max_entries": self.max_entries}

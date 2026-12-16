@@ -11,13 +11,14 @@ Then open: http://localhost:5000
 
 import os
 import sys
+from typing import Optional
 
 # Add source paths
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src", "adapters"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src", "core"))
 
 import uvicorn
-from fastapi import FastAPI, Query
+from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse
 
 # Import the MCP server - all queries go through this
@@ -708,7 +709,7 @@ async def index():
 
 
 @app.post("/api/mcp/{tool_name}")
-async def call_mcp_tool(tool_name: str, args: dict = {}):
+async def call_mcp_tool(tool_name: str, args: Optional[dict] = None):
     """
     Call an MCP tool directly.
     This is the same code path that Claude uses via the MCP protocol.
@@ -728,7 +729,7 @@ async def call_mcp_tool(tool_name: str, args: dict = {}):
         return JSONResponse({"error": f"Unknown tool: {tool_name}"}, status_code=400)
 
     try:
-        result = tool_methods[tool_name](**args)
+        result = tool_methods[tool_name](**(args or {}))
         return result
     except TypeError as e:
         return JSONResponse({"error": f"Invalid arguments: {e}"}, status_code=400)
@@ -744,4 +745,4 @@ if __name__ == "__main__":
     print("Open http://localhost:5000 in your browser")
     print("\nPress Ctrl+C to stop\n")
 
-    uvicorn.run(app, host="0.0.0.0", port=5000)
+    uvicorn.run(app, host="127.0.0.1", port=5000)  # local testing only

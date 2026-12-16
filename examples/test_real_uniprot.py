@@ -19,9 +19,7 @@ Features demonstrated:
 The script uses the UniProt REST API at https://rest.uniprot.org
 """
 
-import json
 import logging
-import os
 import sys
 from pathlib import Path
 
@@ -32,8 +30,6 @@ sys.path.insert(0, str(project_root))
 from src.adapters.uniprot_client import (
     TAXONOMY_IDS,
     UniProtClient,
-    UniProtConfig,
-    UniProtConnectionError,
     UniProtError,
     UniProtNotFoundError,
     get_uniprot_client,
@@ -289,10 +285,10 @@ def test_get_sequence(client: UniProtClient, accession: str):
 
         print(f"\nFASTA header: {header}")
         print(f"Sequence length: {len(sequence)} amino acids")
-        print(f"\nFirst 60 residues:")
+        print("\nFirst 60 residues:")
         print(f"  {sequence[:60]}")
         if len(sequence) > 60:
-            print(f"  ...")
+            print("  ...")
             print(f"  {sequence[-60:]}")
 
         return fasta
@@ -510,7 +506,7 @@ def run_all_tests():
 
         # Test 4: Get pathways
         try:
-            pathways = test_get_pathways(client, test_accession)
+            test_get_pathways(client, test_accession)
             # Pathways are optional, so empty result is still a pass
             results["passed"] += 1
             results["tests"].append(("Get pathways", "PASSED"))
@@ -608,7 +604,7 @@ def run_all_tests():
     if results["failed"] == 0:
         print("All tests passed! The UniProt client is working correctly.")
     else:
-        print(f"Some tests failed. Please check the errors above.")
+        print("Some tests failed. Please check the errors above.")
 
     print("\n" + "=" * 70)
 

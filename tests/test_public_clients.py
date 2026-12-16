@@ -2,8 +2,12 @@
 
 import pytest
 
-# --- FAANG -------------------------------------------------------------------
+from src.adapters import crop_ontology_client as co
 from src.adapters import faang_client as faang
+from src.adapters import tripal_client as tripal
+from src.adapters import wheatis_client as wheatis
+
+# --- FAANG -------------------------------------------------------------------
 
 
 def test_faang_record_source_handles_envelope_and_bare():
@@ -58,7 +62,6 @@ def test_faang_get_organism_parses_envelope_and_missing(monkeypatch):
 
 
 # --- WheatIS / FAIDARE -------------------------------------------------------
-from src.adapters import wheatis_client as wheatis
 
 
 def test_wheatis_search_uses_query_param_and_parses_content(monkeypatch):
@@ -85,7 +88,6 @@ def test_wheatis_search_uses_query_param_and_parses_content(monkeypatch):
 
 
 # --- Tripal ------------------------------------------------------------------
-from src.adapters import tripal_client as tripal
 
 
 @pytest.mark.parametrize(
@@ -158,7 +160,6 @@ def test_tripal_feature_id_is_entity_number():
 
 
 # --- Crop Ontology -----------------------------------------------------------
-from src.adapters import crop_ontology_client as co
 
 
 def test_crop_ontology_ids_match_cropontology_org():

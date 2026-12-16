@@ -1,0 +1,364 @@
+"""Tests for the legacy quality baseline checker (spec 013)."""
+
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("tomllib")  # the checker runs on Python 3.11+ (CI lint job)
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(scope="module")
+def qb():
+    spec = importlib.util.spec_from_file_location(
+        "quality_baseline", ROOT / "scripts" / "quality_baseline.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["quality_baseline"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+SAMPLE = """\
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+# BEGIN-LEGACY-RUFF
+"src/old.py" = ["C901", "UP006"]
+# END-LEGACY-RUFF
+
+[[tool.mypy.overrides]]
+# BEGIN-LEGACY-MYPY
+module = [
+    "src.old",
+]
+ignore_errors = true
+# END-LEGACY-MYPY
+"""
+
+
+def test_read_baseline(qb):
+    ruff, mypy = qb.read_baseline(SAMPLE)
+    assert ruff == {"src/old.py": {"C901", "UP006"}}
+    assert mypy == {"src.old"}
+
+
+def test_replace_section_is_positional(qb):
+    # Regression: replacing by value turned an empty section ("\n") into a
+    # replacement of every newline in pyproject.toml.
+    text = "a\nb\n# BEGIN\n# END\nc\n"
+    out = qb._replace_section(text, "# BEGIN", "# END", "\nX = 1\n")
+    assert out == "a\nb\n# BEGIN\nX = 1\n# END\nc\n"
+
+
+@pytest.mark.parametrize(
+    "code, forbidden",
+    [
+        ("F401", True),
+        ("E902", True),
+        ("PLE0101", True),
+        ("S324", True),
+        ("B006", True),
+        ("B023", True),
+        ("SIM102", False),  # regression: "S" must mean bandit, not SIM
+        ("B904", False),
+        ("UP006", False),
+        ("E741", False),
+        ("C901", False),
+    ],
+)
+def test_forbidden_rules(qb, code, forbidden):
+    assert bool(qb.FORBIDDEN.match(code)) is forbidden
+
+
+def test_rule_problems_reject_product_files_and_forbidden_codes(qb):
+    errors = qb._rule_problems(
+        {"mcp_server.py": {"C901"}, "src/old.py": {"S110", "UP006"}},
+        {"src.core.upstream", "src.old"},
+    )
+    assert any("mcp_server.py" in e and "product-path" in e for e in errors)
+    assert any("src/old.py" in e and "S110" in e for e in errors)
+    assert any("src.core.upstream" in e for e in errors)
+    assert not any("src.old:" in e for e in errors)
+
+
+STDOUT_SAMPLE = """\
+import builtins
+import os
+import sys
+import sys as s
+from builtins import print as echo
+from sys import stdout
+
+def tool():
+    print("oops")
+
+def get_domains():  # name contains "main"; not script-only
+    print("oops")
+
+def get_client():  # called from __main__ AND by server code (review finding)
+    print("oops")
+    return 1
+
+def server():
+    return get_client()
+
+def demo():  # script-only: only the __main__ block refers to it
+    print("fine")
+
+def logs():
+    print("fine", file=sys.stderr)
+    if sys.stdout.isatty():
+        pass
+
+def sneaky():
+    p = print
+    builtins.print("x")
+    sys.stdout.write("x")
+    stdout.write("x")
+    s.stdout.write("x")
+    echo("x")
+    getattr(builtins, "print")("x")
+    __import__("sys")
+    os.write(1, b"x")
+
+if __name__ != "__main__":
+    print("oops")
+
+if __name__ == "__main__":
+    get_client()
+    demo()
+    print("fine")
+"""
+
+
+def test_stray_prints_catches_every_stdout_write(qb, tmp_path, monkeypatch):
+    # Review finding: name heuristics, '!=' guards, aliases, builtins.print and
+    # sys.stdout.write slipped through; print(file=sys.stderr) was flagged.
+    (tmp_path / "src").mkdir()
+    (tmp_path / "mcp_server.py").write_text(STDOUT_SAMPLE)
+    (tmp_path / "main.py").write_text("x = 1\n")
+    (tmp_path / "src" / "a.py").write_text("class A:\n    def f(self):\n        print(1)\n")
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert qb.stray_prints() == [
+        "mcp_server.py:9: print() writes stdout",
+        "mcp_server.py:12: print() writes stdout",
+        "mcp_server.py:15: print() writes stdout",
+        "mcp_server.py:30: print used as a value (alias)",
+        "mcp_server.py:31: print() writes stdout",
+        "mcp_server.py:32: sys.stdout writes stdout",
+        "mcp_server.py:33: sys.stdout writes stdout",
+        "mcp_server.py:34: sys.stdout writes stdout",
+        "mcp_server.py:35: print() writes stdout",
+        "mcp_server.py:36: getattr(..., 'print') reaches stdout",
+        "mcp_server.py:37: __import__() is not allowed in server code",
+        "mcp_server.py:38: os.write(1, ...) writes stdout",
+        "mcp_server.py:41: print() writes stdout",
+        "src/a.py:3: print() writes stdout",
+    ]
+
+
+def test_repository_has_no_stray_prints(qb):
+    assert qb.stray_prints() == []
+
+
+def test_repository_baseline_has_no_forbidden_entries(qb):
+    ruff, mypy = qb.read_baseline((ROOT / "pyproject.toml").read_text())
+    assert qb._rule_problems(ruff, mypy) == []
+
+
+def test_growth_against_base(qb, monkeypatch):
+    grown = SAMPLE.replace('"src/old.py" = ["C901", "UP006"]', '"src/old.py" = ["C901"]')
+    monkeypatch.setattr(qb, "_git_show", lambda ref, path: grown)
+    errors = qb._growth_problems({"src/old.py": {"C901", "UP006"}}, {"src.old", "src.new"}, "main")
+    assert any("UP006" in e for e in errors)
+    assert any("src.new" in e for e in errors)
+    monkeypatch.setattr(qb, "_git_show", lambda ref, path: SAMPLE)
+    assert qb._growth_problems({"src/old.py": {"C901"}}, {"src.old"}, "main") == []
+
+
+def test_growth_check_skipped_when_base_has_no_baseline(qb, monkeypatch):
+    monkeypatch.setattr(qb, "_git_show", lambda ref, path: "[project]\nname = 'x'\n")
+    assert qb._growth_problems({"src/old.py": {"C901"}}, {"src.old"}, "main") == []
+
+
+def _with_config(extra_ruff="", extra_mypy="", ignore='["E501"]', strict="true"):
+    return f"""\
+[tool.ruff]
+line-length = 100
+respect-gitignore = false
+[tool.ruff.lint]
+select = ["E", "W", "F", "B", "S", "T20", "UP", "SIM", "C90", "RUF", "PLE", "PLW", "ASYNC", "PGH"]
+ignore = {ignore}
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+{extra_ruff}
+# BEGIN-LEGACY-RUFF
+"src/old.py" = ["C901"]
+# END-LEGACY-RUFF
+
+[tool.mypy]
+files = ["mcp_server.py", "main.py", "src", "scripts"]
+strict = {strict}
+{extra_mypy}
+[[tool.mypy.overrides]]
+# BEGIN-LEGACY-MYPY
+module = [
+    "src.old",
+]
+ignore_errors = true
+# END-LEGACY-MYPY
+
+[tool.pytest.ini_options]
+addopts = ["-v"]
+filterwarnings = [
+    "error",
+    "ignore:The opentelemetry._logs module is deprecated:DeprecationWarning",
+]
+"""
+
+
+def test_clean_config_has_no_problems(qb):
+    assert qb.config_problems(_with_config()) == []
+
+
+@pytest.mark.parametrize(
+    "kwargs, needle",
+    [
+        # Review finding: exemptions outside the markers bypassed the rules.
+        ({"extra_ruff": '"src/core/new*.py" = ["S", "F"]'}, "outside the generated baseline"),
+        ({"extra_ruff": '"tests/**/x.py" = ["T201"]'}, "outside the generated baseline"),
+        ({"ignore": '["E501", "S"]'}, "ignore may only list"),
+        ({"strict": "false"}, "strict must be true"),
+        ({"extra_mypy": "disable_error_code = ['no-untyped-def']"}, "may not set"),
+    ],
+)
+def test_config_bypasses_are_rejected(qb, kwargs, needle):
+    assert any(needle in e for e in qb.config_problems(_with_config(**kwargs)))
+
+
+def test_second_mypy_override_is_rejected(qb):
+    text = (
+        _with_config() + '\n[[tool.mypy.overrides]]\nmodule = ["src.new"]\nignore_errors = true\n'
+    )
+    assert any("only the generated legacy block" in e for e in qb.config_problems(text))
+
+
+NQ = "no" + "qa"  # built up so this file's own lines aren't read as suppressions
+
+
+@pytest.mark.parametrize(
+    "source, flagged",
+    [
+        ("# mypy: ignore-errors\nx = 1\n", True),  # review finding
+        (f"# ruff: {NQ}: S602\n", True),
+        (f"# ruff: {NQ}\n", True),
+        (f"# ruff: {NQ}: E741\n", False),
+        (f"x = eval(s)  # {NQ}: S307\n", True),
+        (f"x = eval(s)  # {NQ.upper()}: S307\n", True),  # review: uppercase dodged it
+        (f"x = eval(s)  # {NQ}: S307 x\n", True),  # review: any text counted as a reason
+        (f"x = eval(s)  # {NQ}: S307 - trusted constant input\n", False),
+        (f"# S307: the input is a constant\nx = eval(s)  # {NQ}: S307\n", False),
+        (f"# S307:\nx = eval(s)  # {NQ}: S307\n", True),
+        (f"x = 1  # {NQ}: E741\n", False),
+    ],
+)
+def test_suppressions(qb, tmp_path, monkeypatch, source, flagged):
+    (tmp_path / "mod.py").write_text(source)
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert bool(qb.suppression_problems()) is flagged
+
+
+def test_repository_config_and_suppressions_are_clean(qb):
+    assert qb.config_problems((ROOT / "pyproject.toml").read_text()) == []
+    assert qb.suppression_problems() == []
+
+
+def test_extra_excludes_are_rejected(qb):
+    # Review finding: extend-exclude hid a new file from ruff and the baseline.
+    text = _with_config().replace(
+        "[tool.ruff]\n", '[tool.ruff]\nextend-exclude = [".specify", "src/core/newmod.py"]\n'
+    )
+    assert any("may not exclude" in e for e in qb.config_problems(text))
+
+
+@pytest.mark.parametrize(
+    "name, content",
+    [
+        ("mypy.ini", "[mypy]\nstrict = True\n[mypy-src.*]\nignore_errors = True\n"),
+        (".mypy.ini", "[mypy]\n"),
+        ("ruff.toml", "[lint]\nignore = ['S']\n"),
+        ("src/.ruff.toml", "[lint]\n"),
+        ("setup.cfg", "[mypy]\nignore_errors = True\n"),
+        ("src/pyproject.toml", "[tool.ruff]\nextend-exclude = ['x']\n"),
+    ],
+)
+def test_alternate_config_files_are_rejected(qb, tmp_path, monkeypatch, name, content):
+    # Review finding: a root mypy.ini overrode pyproject.toml.
+    (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / name).write_text(content)
+    (tmp_path / "setup.cfg").exists() or (tmp_path / "setup.cfg").write_text("[metadata]\n")
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert len(qb.alternate_config_problems()) == 1
+
+
+def test_repository_has_no_alternate_configs(qb):
+    assert qb.alternate_config_problems() == []
+
+
+@pytest.mark.parametrize(
+    "old, new, needle",
+    [
+        # Review: .gitignore/.ignore entries hid files from ruff.
+        ("respect-gitignore = false", "respect-gitignore = true", "respect-gitignore"),
+        # Review: warnings-as-errors could be switched off in config.
+        ('    "error",\n', "", "must start with 'error'"),
+        (
+            '"ignore:The opentelemetry._logs module is deprecated:DeprecationWarning"',
+            '"ignore::DeprecationWarning"',
+            "only 'ignore:<exact message>:<Category>'",
+        ),
+        ('addopts = ["-v"]', 'addopts = ["-v", "-W", "ignore"]', "addopts"),
+        ('addopts = ["-v"]', 'addopts = ["-p no:warnings"]', "addopts"),
+        (  # final review: pytest reads the message as a regex
+            '"ignore:The opentelemetry._logs module is deprecated:DeprecationWarning"',
+            '"ignore:.*.*.*.*.*.*.*.*:DeprecationWarning"',
+            "only 'ignore:<exact message>:<Category>'",
+        ),
+    ],
+)
+def test_more_config_bypasses_are_rejected(qb, old, new, needle):
+    text = _with_config()
+    assert old in text
+    assert any(needle in e for e in qb.config_problems(text.replace(old, new)))
+
+
+IG = "ign" + "ore"  # built up so this file isn't flagged by the check it tests
+
+
+@pytest.mark.parametrize(
+    "line, flagged",
+    [
+        (f'warnings.simplefilter("{IG}")', True),
+        (f"warnings.filterwarnings('{IG}', category=DeprecationWarning)", True),
+        (f'pytestmark = pytest.mark.filterwarnings("{IG}")', True),
+        (f'warnings.filterwarnings(action="{IG}")', True),  # final review
+        ("with pytest.warns(DeprecationWarning):", False),
+    ],
+)
+def test_tests_may_not_switch_warnings_off(qb, tmp_path, monkeypatch, line, flagged):
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_x.py").write_text(line + "\n")
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert bool(qb.test_warning_problems()) is flagged
+
+
+@pytest.mark.parametrize("name", [".ignore", "pytest.ini"])
+def test_ignore_and_pytest_ini_files_are_rejected(qb, tmp_path, monkeypatch, name):
+    (tmp_path / name).write_text("src/core/newmod.py\n")
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert len(qb.alternate_config_problems()) == 1

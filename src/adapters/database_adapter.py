@@ -20,12 +20,12 @@ Features:
 - Rate limiting and caching handled by underlying clients
 """
 
+import contextlib
 import logging
 import os
-from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set
 
 logger = logging.getLogger(__name__)
 
@@ -394,14 +394,10 @@ class DatabaseAdapter:
                 # Try relative import first, fall back to direct import
                 try:
                     from .intermine_client import (
-                        InterMineClient,
-                        InterMineDatabase,
                         get_soybase_client,
                     )
                 except ImportError:
                     from intermine_client import (
-                        InterMineClient,
-                        InterMineDatabase,
                         get_soybase_client,
                     )
 
@@ -626,7 +622,6 @@ class DatabaseAdapter:
                         get_aracyc_client,
                         get_corncyc_client,
                         get_plantcyc_client,
-                        get_pmn_client,
                         get_ricecyc_client,
                     )
                 except ImportError:
@@ -634,7 +629,6 @@ class DatabaseAdapter:
                         get_aracyc_client,
                         get_corncyc_client,
                         get_plantcyc_client,
-                        get_pmn_client,
                         get_ricecyc_client,
                     )
 
@@ -1633,162 +1627,110 @@ class DatabaseAdapter:
     def close(self):
         """Close all client connections."""
         for client in self._intermine_clients.values():
-            try:
+            with contextlib.suppress(Exception):
                 client.close()
-            except Exception:
-                pass
 
         if self._ensembl_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._ensembl_client.close()
-            except Exception:
-                pass
 
         if self._gramene_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._gramene_client.close()
-            except Exception:
-                pass
 
         if self._ncbi_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._ncbi_client.close()
-            except Exception:
-                pass
 
         if self._uniprot_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._uniprot_client.close()
-            except Exception:
-                pass
 
         if self._phytozome_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._phytozome_client.close()
-            except Exception:
-                pass
 
         # Close new clients
         for client in self._brapi_clients.values():
-            try:
+            with contextlib.suppress(Exception):
                 client.close()
-            except Exception:
-                pass
 
         if self._sgn_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._sgn_client.close()
-            except Exception:
-                pass
 
         if self._bar_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._bar_client.close()
-            except Exception:
-                pass
 
         if self._planteome_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._planteome_client.close()
-            except Exception:
-                pass
 
         for client in self._tripal_clients.values():
-            try:
+            with contextlib.suppress(Exception):
                 client.close()
-            except Exception:
-                pass
 
         for client in self._pmn_clients.values():
-            try:
+            with contextlib.suppress(Exception):
                 client.close()
-            except Exception:
-                pass
 
         if self._grin_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._grin_client.close()
-            except Exception:
-                pass
 
         if self._graingenes_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._graingenes_client.close()
-            except Exception:
-                pass
 
         if self._agbase_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._agbase_client.close()
-            except Exception:
-                pass
 
         # Close phase 2 clients
         if self._animalqtldb_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._animalqtldb_client.close()
-            except Exception:
-                pass
 
         if self._eva_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._eva_client.close()
-            except Exception:
-                pass
 
         for client in self._t3_clients.values():
-            try:
+            with contextlib.suppress(Exception):
                 client.close()
-            except Exception:
-                pass
 
         if self._crop_ontology_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._crop_ontology_client.close()
-            except Exception:
-                pass
 
         if self._agroportal_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._agroportal_client.close()
-            except Exception:
-                pass
 
         for client in self._i5k_clients.values():
-            try:
+            with contextlib.suppress(Exception):
                 client.close()
-            except Exception:
-                pass
 
         if self._wheatis_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._wheatis_client.close()
-            except Exception:
-                pass
 
         if self._faang_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._faang_client.close()
-            except Exception:
-                pass
 
         if self._pulsedb_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._pulsedb_client.close()
-            except Exception:
-                pass
 
         if self._knowpulse_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._knowpulse_client.close()
-            except Exception:
-                pass
 
         if self._livestock_client:
-            try:
+            with contextlib.suppress(Exception):
                 self._livestock_client.close()
-            except Exception:
-                pass
 
     def __enter__(self):
         return self

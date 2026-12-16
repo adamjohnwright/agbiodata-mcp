@@ -55,7 +55,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
-from typing import Any, Dict, List, Optional, Set, Tuple, Union
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -856,7 +856,7 @@ class ResponseCache:
     def make_key(self, *args, **kwargs) -> str:
         """Create a cache key from arguments."""
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True)
-        return hashlib.md5(key_data.encode()).hexdigest()
+        return hashlib.md5(key_data.encode(), usedforsecurity=False).hexdigest()
 
     def get(self, key: str) -> Optional[Any]:
         """Get a value from cache if not expired."""
@@ -1010,7 +1010,7 @@ class PlanteomeClient:
             cache_key = self.cache.make_key(url, params)
             cached = self.cache.get(cache_key)
             if cached is not None:
-                logger.debug(f"Cache hit for GOlr query")
+                logger.debug("Cache hit for GOlr query")
                 return cached
 
         # Respect rate limit
@@ -1025,7 +1025,7 @@ class PlanteomeClient:
 
             # Handle specific status codes
             if response.status_code == 404:
-                raise PlanteomeNotFoundError(f"Resource not found")
+                raise PlanteomeNotFoundError("Resource not found")
             elif response.status_code == 429:
                 raise PlanteomeRateLimitError("Rate limit exceeded")
             elif response.status_code == 400:
@@ -1088,7 +1088,7 @@ class PlanteomeClient:
             cache_key = self.cache.make_key(url, params)
             cached = self.cache.get(cache_key)
             if cached is not None:
-                logger.debug(f"Cache hit for AmiGO query")
+                logger.debug("Cache hit for AmiGO query")
                 return cached
 
         # Respect rate limit

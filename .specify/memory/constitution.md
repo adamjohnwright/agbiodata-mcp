@@ -1,8 +1,14 @@
 <!--
 Sync Impact Report
-- Version change: 1.0.1 → 1.1.0 (MINOR: adversarial review on every PR,
-  periodic whole-codebase review, tests with every change)
-- Previous: 1.0.0 → 1.0.1 (PATCH: PR-only merges); template → 1.0.0
+- Version change: 1.1.0 → 1.2.0 (MINOR: strict code-quality gates: blocking
+  lint, strict typing, warnings as errors, dependency audit, shrink-only
+  legacy baseline)
+- Related files: AGENTS.md "Code quality", pyproject.toml ([tool.ruff],
+  [tool.mypy], pytest filterwarnings), scripts/quality_baseline.py,
+  .github/workflows/tests.yml (lint, type-check, audit), .github/dependabot.yml,
+  .pre-commit-config.yaml.
+- Previous: 1.0.1 → 1.1.0 (MINOR: adversarial review on every PR, periodic
+  whole-codebase review, tests with every change); 1.0.0 → 1.0.1 (PATCH: PR-only merges); template → 1.0.0
 - Principles: unchanged (I–VI). Sections amended: Development Workflow.
 - Related files: AGENTS.md (review procedure, testing, periodic review),
   .github/pull_request_template.md (new), pyproject.toml coverage `fail_under`,
@@ -81,6 +87,15 @@ must work with any MCP client, not only Claude. Agent instructions live in
 - The whole codebase (or one area at a time) MUST be reviewed periodically, at
   least every 5 merged PRs or monthly, whichever comes first; findings become
   specs, issues or fixes.
+- Code quality gates are blocking and the same for every contributor and
+  agent: formatting (black, isort), lint (ruff, strict rule set), types
+  (`mypy --strict`), tests with warnings as errors, and a dependency
+  vulnerability audit. Tool versions are pinned. New and product-path code
+  MUST meet the strict rules with no exemptions. Older code may be listed in
+  the generated legacy baseline, which MUST only shrink; bug and security
+  rules hold everywhere. An inline suppression (`# noqa: CODE`,
+  `# type: ignore[code]`) MUST name the rule and give the reason. Details:
+  AGENTS.md "Code quality".
 
 ## Governance
 
@@ -91,4 +106,4 @@ Plans produced by `/speckit-plan` MUST include a Constitution Check against
 these principles; any violation must be justified in the plan's Complexity
 Tracking table.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-16
+**Version**: 1.2.0 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-16

@@ -11,11 +11,10 @@ Example use case:
 """
 
 import asyncio
-import hashlib
 import logging
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from .registry import Tool, ToolCategory, ToolRegistry
 
@@ -322,9 +321,6 @@ class FederatedBLAST:
                 "error": "requests library not available",
             }
 
-        import time
-        import xml.etree.ElementTree as ET
-
         # Map database type to NCBI database name
         ncbi_db = NCBI_BLAST_DATABASES.get(db_type, "nr")
 
@@ -456,7 +452,8 @@ class FederatedBLAST:
         hits = []
 
         try:
-            root = ET.fromstring(xml_text)
+            # S314: expat>=2.4.1 blocks entity expansion; no external entities.
+            root = ET.fromstring(xml_text)  # noqa: S314
 
             # Find all Hit elements
             for hit in root.findall(".//Hit"):

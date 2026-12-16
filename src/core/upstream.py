@@ -13,8 +13,9 @@ traffic. Everything here aims to send as few requests as possible:
 """
 
 import time
+from collections.abc import Callable
 from threading import Lock
-from typing import Any, Dict, Optional
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 from urllib.parse import urlsplit
 
 import requests
@@ -35,6 +36,12 @@ try:
     _VERSION = _pkg_version("agbiodata-mcp")
 except Exception:  # not installed (e.g. run from a checkout)
     _VERSION = "dev"
+
+if TYPE_CHECKING:
+    from src.adapters.ensembl_client import EnsemblPlantsClient
+    from src.adapters.eva_client import EVAClient
+
+T = TypeVar("T")
 
 USER_AGENT = f"agbiodata-mcp/{_VERSION} (+{PROJECT_URL})"
 
@@ -95,7 +102,7 @@ class PoliteFetcher:
         self.spacing = _MinInterval(rate)
         self.timeout = timeout
 
-    def get_json(self, url: str, params: Optional[Dict[str, Any]] = None) -> Any:
+    def get_json(self, url: str, params: dict[str, Any] | None = None) -> Any:
         """Return parsed JSON. Raises UpstreamBusy, requests.RequestException or ValueError."""
         key = None
         if self.cache is not None:
@@ -117,26 +124,26 @@ class PoliteFetcher:
             raise UpstreamBusy(host, backoff)
         response.raise_for_status()
         payload = response.json()
-        if key is not None:
+        if key is not None and self.cache is not None:
             self.cache.set(key, payload)
         return payload
 
 
 _lock = Lock()
-_shared: Dict[str, Any] = {}
+_shared: dict[str, Any] = {}
 
 
-def _get_or_create(name: str, factory):
+def _get_or_create(name: str, factory: Callable[[], T]) -> T:
     with _lock:
         if name not in _shared:
             _shared[name] = factory()
-        return _shared[name]
+        return cast(T, _shared[name])
 
 
-def shared_ensembl_client():
+def shared_ensembl_client() -> "EnsemblPlantsClient":
     """The process-wide Ensembl Plants REST client (never close it)."""
 
-    def make():
+    def make() -> "EnsemblPlantsClient":
         from dataclasses import replace
 
         from src.adapters.ensembl_client import SERVER_CONFIGS, EnsemblPlantsClient, EnsemblServer
@@ -150,10 +157,10 @@ def shared_ensembl_client():
     return _get_or_create("ensembl", make)
 
 
-def shared_eva_client():
+def shared_eva_client() -> "EVAClient":
     """The process-wide EVA REST client (never close it)."""
 
-    def make():
+    def make() -> "EVAClient":
         from src.adapters.eva_client import EVAClient, EVAConfig
 
         client = EVAClient(config=EVAConfig(cache_ttl=EVA_CACHE_TTL))

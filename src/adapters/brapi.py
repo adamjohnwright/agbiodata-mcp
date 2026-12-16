@@ -15,7 +15,7 @@ See: https://brapi.org/
 import logging
 from typing import Any, Dict, List, Optional
 
-from ..core.entities import Accession, Entity, EntityType, Gene, Organism, Phenotype, Variant
+from ..core.entities import Accession, Entity, EntityType, Organism, Phenotype, Variant
 from .base import AdapterConfig, AdapterRegistry, AdapterType, DatabaseAdapter
 
 logger = logging.getLogger(__name__)

@@ -542,7 +542,7 @@ class ResponseCache:
     def _make_key(self, *args, **kwargs) -> str:
         """Create a cache key from arguments."""
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True)
-        return hashlib.md5(key_data.encode()).hexdigest()
+        return hashlib.md5(key_data.encode(), usedforsecurity=False).hexdigest()
 
     def get(self, key: str) -> Optional[Any]:
         """Get a value from cache if not expired."""
@@ -791,7 +791,8 @@ class AnimalQTLdbClient:
 
             # Parse response based on expected format
             if parse_xml:
-                result = ET.fromstring(response.content)
+                # S314: expat>=2.4.1 blocks entity expansion; no external entities.
+                result = ET.fromstring(response.content)  # noqa: S314
             elif parse_tsv:
                 result = self._parse_tsv(response.text)
             else:
@@ -1427,7 +1428,7 @@ class AnimalQTLdbClient:
         species_code = SPECIES_CODES[species_enum]
 
         # Try to get QTL details
-        url = self._build_url(species_code, f"qdetails")
+        url = self._build_url(species_code, "qdetails")
         params = {"QTL_ID": qtl_id, "format": "xml"}
 
         try:
@@ -1656,7 +1657,7 @@ class AnimalQTLdbClient:
                 if not trait_id and not name:
                     continue
 
-                def get_int(key: str) -> Optional[int]:
+                def get_int(key: str, row: Dict[str, Any] = row) -> Optional[int]:
                     val = row.get(key, "").strip()
                     if val:
                         try:
@@ -1714,7 +1715,7 @@ class AnimalQTLdbClient:
             if data:
                 row = data[0]
 
-                def get_int(key: str) -> Optional[int]:
+                def get_int(key: str, row: Dict[str, Any] = row) -> Optional[int]:
                     val = row.get(key, "").strip()
                     if val:
                         try:
@@ -2793,7 +2794,6 @@ class AnimalQTLdbClient:
         # Calculate statistics
         chromosomes: Dict[str, int] = {}
         breeds: Dict[str, int] = {}
-        years: List[int] = []
         lod_scores = []
         p_values = []
 

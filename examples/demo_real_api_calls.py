@@ -58,7 +58,7 @@ def demo_ensembl_plants():
         print("\n1.2 Looking up gene AT1G01010 (NAC001 transcription factor)...")
         try:
             gene = client.lookup_gene("AT1G01010")
-            print(f"    [SUCCESS] Found gene:")
+            print("    [SUCCESS] Found gene:")
             print(f"    - ID: {gene.id}")
             print(f"    - Name: {gene.display_name}")
             print(f"    - Description: {gene.description}")
@@ -122,7 +122,7 @@ def demo_uniprot():
             print(f"\n2.2 Getting detailed info for {results[0].accession}...")
             try:
                 protein = client.get_protein(results[0].accession)
-                print(f"    [SUCCESS] Protein details:")
+                print("    [SUCCESS] Protein details:")
                 print(f"    - Accession: {protein.accession}")
                 print(f"    - Name: {protein.protein_name}")
                 print(f"    - Organism: {protein.organism_name}")
@@ -162,7 +162,7 @@ def demo_soybase():
             print("\n3.1 Testing SoyBase connection...")
             try:
                 organisms = client.list_organisms()
-                print(f"    [SUCCESS] Connected to SoyBase!")
+                print("    [SUCCESS] Connected to SoyBase!")
                 print(f"    Found {len(organisms)} organisms:")
                 for org in organisms[:5]:
                     print(f"    - {org.get('short_name', 'N/A')}: {org.get('name', 'N/A')}")
@@ -197,7 +197,7 @@ def demo_soybase():
                     annotations = client.get_gene_annotations(gene_id)
                     go_count = len(annotations.get("go_annotations", []))
                     pathway_count = len(annotations.get("pathways", []))
-                    print(f"    [SUCCESS] Gene annotations:")
+                    print("    [SUCCESS] Gene annotations:")
                     print(f"    - GO terms: {go_count}")
                     print(f"    - Pathways: {pathway_count}")
 

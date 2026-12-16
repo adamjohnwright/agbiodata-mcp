@@ -8,7 +8,7 @@ that merely mention the ID, and those are dropped (constitution I).
 
 import math
 import re
-from typing import Any, Dict, List, Optional, Set
+from typing import Any
 
 import requests
 
@@ -41,7 +41,7 @@ _GENE_XREF_DBS = {"EnsemblPlants", "Gramene"}
 _VERSION_SUFFIX = re.compile(r"\.\d+$")
 
 
-def _links_to(entry: Dict[str, Any], wanted: Set[str]) -> bool:
+def _links_to(entry: dict[str, Any], wanted: set[str]) -> bool:
     """True if one of the entry's gene IDs is a wanted ID. An Ensembl Plants/
     Gramene gene ID also matches without its version suffix (UniProt records
     tomato's Solyc01g005000 as Solyc01g005000.3). Locus and ORF names are never
@@ -52,28 +52,28 @@ def _links_to(entry: Dict[str, Any], wanted: Set[str]) -> bool:
     return any(_VERSION_SUFFIX.sub("", i.upper()) in wanted for i in _xref_gene_ids(entry))
 
 
-def _values(items: Any) -> List[str]:
+def _values(items: Any) -> list[str]:
     if not isinstance(items, list):
         return []
     return [i["value"] for i in items if isinstance(i, dict) and isinstance(i.get("value"), str)]
 
 
-def _dicts(items: Any) -> List[Dict[str, Any]]:
+def _dicts(items: Any) -> list[dict[str, Any]]:
     return [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
 
 
-def _gene_ids(entry: Dict[str, Any]) -> List[str]:
+def _gene_ids(entry: dict[str, Any]) -> list[str]:
     """Gene identifiers UniProt records for the entry: locus and ORF names and
     Ensembl Plants/Gramene gene IDs. Gene names and synonyms are left out: they
     are symbols ("PHYB") shared by many genes and species."""
-    ids: List[str] = []
+    ids: list[str] = []
     for gene in _dicts(entry.get("genes")):
         for key in ("orderedLocusNames", "orfNames"):
             ids.extend(_values(gene.get(key)))
     return ids + _xref_gene_ids(entry)
 
 
-def _xref_gene_ids(entry: Dict[str, Any]) -> List[str]:
+def _xref_gene_ids(entry: dict[str, Any]) -> list[str]:
     """Ensembl Plants/Gramene gene IDs from the entry's cross-references."""
     return [
         p["value"]
@@ -84,22 +84,22 @@ def _xref_gene_ids(entry: Dict[str, Any]) -> List[str]:
     ]
 
 
-def _protein_name(entry: Dict[str, Any]) -> Optional[str]:
+def _protein_name(entry: dict[str, Any]) -> str | None:
     desc = _dict(entry.get("proteinDescription"))
     name = _dict(desc.get("recommendedName")) or next(iter(_dicts(desc.get("submissionNames"))), {})
     value = _dict(name.get("fullName")).get("value")
     return value if isinstance(value, str) else None
 
 
-def _dict(value: Any) -> Dict[str, Any]:
+def _dict(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def _shape(entry: Dict[str, Any]) -> Dict[str, Any]:
+def _shape(entry: dict[str, Any]) -> dict[str, Any]:
     accession = entry.get("primaryAccession")
     if not isinstance(accession, str) or not accession:
         raise ValueError("entry without an accession")
-    go: Dict[str, List[Dict[str, str]]] = {aspect: [] for aspect in _GO_ASPECTS.values()}
+    go: dict[str, list[dict[str, Any]]] = {aspect: [] for aspect in _GO_ASPECTS.values()}
     for xref in _dicts(entry.get("uniProtKBCrossReferences")):
         if xref.get("database") != "GO":
             continue
@@ -149,22 +149,14 @@ def _shape(entry: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def get_protein_function(gene_id: str, limit: int = 5) -> Dict[str, Any]:
-    """UniProtKB entries linked to a plant gene ID, reviewed entries first."""
-    from src.core.orthologs import invalid_gene_id, normalize_gene_id
+def _error(message: str) -> dict[str, Any]:
+    return {"success": False, "source": SOURCE, "error": message}
+
+
+def _search(normalized: str) -> list[Any] | dict[str, Any]:
+    """One UniProt search request: the hit list, or a structured error."""
     from src.core.upstream import UpstreamBusy, uniprot_fetcher
 
-    bad_id = invalid_gene_id(gene_id)
-    if bad_id:
-        return {"success": False, "source": SOURCE, "error": bad_id}
-    try:
-        limit = max(1, min(int(limit), MAX_LIMIT))
-    except (TypeError, ValueError, OverflowError):
-        return {"success": False, "source": SOURCE, "error": "limit must be an integer"}
-
-    gene_id = gene_id.strip()
-    normalized = normalize_gene_id(gene_id)
-    wanted = {gene_id.upper(), normalized.upper()}
     params = {
         # Quoted: ':' and '-' are query syntax. Plants only.
         "query": f'"{normalized}" AND taxonomy_id:{PLANT_TAXON}',
@@ -175,11 +167,13 @@ def get_protein_function(gene_id: str, limit: int = 5) -> Dict[str, Any]:
     try:
         payload = uniprot_fetcher().get_json(SEARCH_URL, params=params)
     except (UpstreamBusy, requests.RequestException, ValueError) as e:
-        return {"success": False, "source": SOURCE, "error": f"UniProt request failed: {e}"}
+        return _error(f"UniProt request failed: {e}")
     hits = payload.get("results") if isinstance(payload, dict) else None
-    if not isinstance(hits, list):
-        return {"success": False, "source": SOURCE, "error": "Unexpected UniProt response"}
+    return hits if isinstance(hits, list) else _error("Unexpected UniProt response")
 
+
+def _linked_proteins(hits: list[Any], wanted: set[str]) -> tuple[list[dict[str, Any]], int]:
+    """Shape the hits linked to the gene, reviewed first; also count malformed ones."""
     proteins = []
     skipped = 0
     for hit in hits:
@@ -189,8 +183,29 @@ def get_protein_function(gene_id: str, limit: int = 5) -> Dict[str, Any]:
         except Exception:  # one malformed entry must not lose the others
             skipped += 1
     proteins.sort(key=lambda p: (not p["reviewed"], -(p["annotation_score"] or 0)))
+    return proteins, skipped
 
-    result: Dict[str, Any] = {"success": True, "source": SOURCE, "gene_id": gene_id}
+
+def get_protein_function(gene_id: str, limit: int = 5) -> dict[str, Any]:
+    """UniProtKB entries linked to a plant gene ID, reviewed entries first."""
+    from src.core.orthologs import invalid_gene_id, normalize_gene_id
+
+    bad_id = invalid_gene_id(gene_id)
+    if bad_id:
+        return _error(bad_id)
+    try:
+        limit = max(1, min(int(limit), MAX_LIMIT))
+    except (TypeError, ValueError, OverflowError):
+        return _error("limit must be an integer")
+
+    gene_id = gene_id.strip()
+    normalized = normalize_gene_id(gene_id)
+    hits = _search(normalized)
+    if isinstance(hits, dict):
+        return hits
+    proteins, skipped = _linked_proteins(hits, {gene_id.upper(), normalized.upper()})
+
+    result: dict[str, Any] = {"success": True, "source": SOURCE, "gene_id": gene_id}
     if normalized != gene_id:
         result["normalized_id"] = normalized
     result.update(

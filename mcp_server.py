@@ -31,7 +31,7 @@ import logging
 import os
 import sys
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, ClassVar
 
 import anyio
 import jsonschema
@@ -56,10 +56,11 @@ logger = logging.getLogger(__name__)
 class AgBioDataMCP:
     """MCP server for AgBioData federated queries."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.tools = self._define_tools()
+        self._status_cache: tuple[float, dict[str, Any]] | None = None
 
-    def _define_tools(self) -> List[Dict[str, Any]]:
+    def _define_tools(self) -> list[dict[str, Any]]:
         """Define the tools exposed by this MCP server."""
         return [
             {
@@ -235,8 +236,8 @@ class AgBioDataMCP:
     # ==================== Tool Implementations ====================
 
     def search_genes(
-        self, query: str, organism: Optional[str] = None, limit: int = 10
-    ) -> Dict[str, Any]:
+        self, query: str, organism: str | None = None, limit: int = 10
+    ) -> dict[str, Any]:
         """Search Ensembl Plants genes via EBI Search."""
         from src.core.gene_search import search_genes
 
@@ -245,7 +246,7 @@ class AgBioDataMCP:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def lookup_gene(self, gene_id: str) -> Dict[str, Any]:
+    def lookup_gene(self, gene_id: str) -> dict[str, Any]:
         """Look up a gene in Ensembl Plants."""
         from src.core.orthologs import invalid_gene_id, normalize_gene_id
 
@@ -291,7 +292,7 @@ class AgBioDataMCP:
                 return not_found
             return {"success": False, **extra, "error": str(e)}
 
-    def get_protein_function(self, gene_id: str, limit: int = 5) -> Dict[str, Any]:
+    def get_protein_function(self, gene_id: str, limit: int = 5) -> dict[str, Any]:
         """UniProtKB protein entries linked to a plant gene ID."""
         from src.core.protein_function import get_protein_function
 
@@ -303,10 +304,10 @@ class AgBioDataMCP:
     def find_orthologs(
         self,
         gene_id: str,
-        species: Optional[str] = None,
-        target_species: Optional[str] = None,
+        species: str | None = None,
+        target_species: str | None = None,
         limit: int = 20,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Find orthologs for a gene using Ensembl Compara."""
         from src.core.orthologs import find_orthologs
 
@@ -318,8 +319,8 @@ class AgBioDataMCP:
             return {"success": False, "error": str(e)}
 
     def search_germplasm(
-        self, genus: str, species: Optional[str] = None, limit: int = 10
-    ) -> Dict[str, Any]:
+        self, genus: str, species: str | None = None, limit: int = 10
+    ) -> dict[str, Any]:
         """Germplasm search is unavailable; return GRIN links (see src/core/germplasm.py)."""
         from src.core.germplasm import germplasm_unavailable
 
@@ -328,7 +329,7 @@ class AgBioDataMCP:
     EVA_SOURCE = "EVA (European Variation Archive)"
 
     @staticmethod
-    def _norm_species(text: Optional[str]) -> str:
+    def _norm_species(text: str | None) -> str:
         """Lower-case, '_'/punctuation -> spaces: "Zea mays subsp. mays" -> "zea mays subsp mays"."""
         import re
 
@@ -338,44 +339,73 @@ class AgBioDataMCP:
     # cultivars", "winter wheat"). Anything else - another epithet ("Glycine
     # soja", "Oryza glaberrima"), a pest or disease ("soybean aphid", "rice
     # blast"), "sweet potato" - may be a different organism, so no fallback.
-    _SAME_CROP_WORDS = {
+    _SAME_CROP_WORDS: ClassVar[frozenset[str]] = frozenset({
         "cultivar", "cultivars", "variety", "varieties", "line", "lines",
         "accession", "accessions", "landrace", "landraces", "inbred", "elite",
         "germplasm", "population", "populations", "breeding", "winter", "spring",
         "l", "bread", "common", "cultivated",  # the crop-only qualifiers
-    }  # fmt: skip
+    })  # fmt: skip
     # Maize types; "sweet" is only safe for maize (sweet potato is Ipomoea).
-    _MAIZE_TYPES = {"sweet", "dent", "flint", "field", "waxy"}
+    _MAIZE_TYPES: ClassVar[frozenset[str]] = frozenset({"sweet", "dent", "flint", "field", "waxy"})
 
     @classmethod
-    def _same_crop(cls, rest: str, crop: Dict[str, Any]) -> bool:
+    def _same_crop(cls, rest: str, crop: dict[str, Any]) -> bool:
         """True if the words left after removing the crop name keep it the same crop."""
         allowed = cls._SAME_CROP_WORDS | (
             cls._MAIZE_TYPES if crop["ensembl"] == "zea_mays" else set()
         )
         return set(rest.split()) <= allowed
 
-    def search_variant_studies(self, species: str, limit: int = 10) -> Dict[str, Any]:
-        """List EVA studies whose species (or, if none, name) matches ``species``."""
+    def _eva_error(self, message: str) -> dict[str, Any]:
+        return {"success": False, "source": self.EVA_SOURCE, "error": message}
+
+    def _eva_studies(self) -> list[Any] | dict[str, Any]:
+        """EVA's full study list (one cached download serves every call, spec 007),
+        or a structured error."""
+        try:
+            from src.core.upstream import shared_eva_client
+
+            client = shared_eva_client()
+            all_studies = client.get_all_studies()
+        except Exception as e:
+            return self._eva_error(str(e))
+        if not all_studies:
+            # Don't keep serving an empty list from the 6 h cache.
+            cache = getattr(client, "cache", None)
+            if cache is not None:
+                cache.clear()
+            return self._eva_error("EVA returned an empty study list; try again later.")
+        return list(all_studies)
+
+    @classmethod
+    def _find_studies(
+        cls, all_studies: list[Any], terms: list[str], limit: int
+    ) -> list[dict[str, Any]]:
+        """Studies whose species (or, if none, name) contains one of the terms."""
         import re
 
+        pattern = re.compile(r"\b(" + "|".join(map(re.escape, terms)) + r")\b")
+        found: list[dict[str, Any]] = []
+        for study in all_studies:
+            # The recorded species; the name only when EVA has no species
+            # (names mention other organisms, e.g. "sweet potato").
+            if pattern.search(cls._norm_species(study.species or study.name)):
+                found.append({"study_id": study.id, "name": study.name, "species": study.species})
+                if len(found) >= limit:
+                    break
+        return found
+
+    def search_variant_studies(self, species: str, limit: int = 10) -> dict[str, Any]:
+        """List EVA studies whose species (or, if none, name) matches ``species``."""
         from src.core.federated import _CROP_WORDS, detect_crop
 
         query = self._norm_species(species)
         if not query:
-            return {
-                "success": False,
-                "source": self.EVA_SOURCE,
-                "error": "species is empty (use the Latin or English name)",
-            }
+            return self._eva_error("species is empty (use the Latin or English name)")
         try:
             limit = max(1, min(int(limit), 100))
         except (TypeError, ValueError, OverflowError):
-            return {
-                "success": False,
-                "source": self.EVA_SOURCE,
-                "error": "limit must be an integer",
-            }
+            return self._eva_error("limit must be an integer")
 
         crop, rest = detect_crop(query)
         # Every name for a detected crop (common + scientific); bare genus words
@@ -389,44 +419,16 @@ class AgBioDataMCP:
         # back to the crop's names only if that finds nothing.
         crop_only = crop and set(rest.split()) <= {"l", "bread", "common", "cultivated"}
 
-        try:
-            from src.core.upstream import shared_eva_client
-
-            # One cached download of the study list serves every call (spec 007)
-            client = shared_eva_client()
-            all_studies = client.get_all_studies()
-        except Exception as e:
-            return {"success": False, "source": self.EVA_SOURCE, "error": str(e)}
-        if not all_studies:
-            # Don't keep serving an empty list from the 6 h cache.
-            if getattr(client, "cache", None):
-                client.cache.clear()
-            return {
-                "success": False,
-                "source": self.EVA_SOURCE,
-                "error": "EVA returned an empty study list; try again later.",
-            }
-
-        def find(terms: List[str]) -> List[Dict[str, Any]]:
-            pattern = re.compile(r"\b(" + "|".join(map(re.escape, terms)) + r")\b")
-            found = []
-            for study in all_studies:
-                # The recorded species; the name only when EVA has no species
-                # (names mention other organisms, e.g. "sweet potato").
-                if pattern.search(self._norm_species(study.species or study.name)):
-                    found.append(
-                        {"study_id": study.id, "name": study.name, "species": study.species}
-                    )
-                    if len(found) >= limit:
-                        break
-            return found
+        all_studies = self._eva_studies()
+        if isinstance(all_studies, dict):
+            return all_studies
 
         terms = crop_terms if crop_only else [query]
-        matching = find(terms)
-        result: Dict[str, Any] = {"success": True, "source": self.EVA_SOURCE}
+        matching = self._find_studies(all_studies, terms, limit)
+        result: dict[str, Any] = {"success": True, "source": self.EVA_SOURCE}
         if not matching and crop and not crop_only and self._same_crop(rest, crop):
             terms = crop_terms
-            matching = find(terms)
+            matching = self._find_studies(all_studies, terms, limit)
             if matching:
                 result["note"] = (
                     f"No EVA study is recorded for '{species}' itself; these are general "
@@ -435,7 +437,7 @@ class AgBioDataMCP:
         result.update({"count": len(matching), "matched_terms": terms, "studies": matching})
         return result
 
-    def federated_search(self, query: str) -> Dict[str, Any]:
+    def federated_search(self, query: str) -> dict[str, Any]:
         """Search across all sources concurrently."""
         from src.core.federated import federated_search
 
@@ -443,16 +445,16 @@ class AgBioDataMCP:
 
     STATUS_TTL = 300  # seconds; status checks touch every upstream, so reuse them
 
-    def get_database_status(self) -> Dict[str, Any]:
+    def get_database_status(self) -> dict[str, Any]:
         """Check connectivity to all databases (result cached for STATUS_TTL seconds)."""
-        cached = getattr(self, "_status_cache", None)
+        cached = self._status_cache
         if cached and time.monotonic() - cached[0] < self.STATUS_TTL:
             return cached[1]
         result = self._check_databases()
         self._status_cache = (time.monotonic(), result)
         return result
 
-    def _check_databases(self) -> Dict[str, Any]:
+    def _check_databases(self) -> dict[str, Any]:
         status = {}
 
         # EBI Search (gene search)
@@ -498,7 +500,7 @@ class AgBioDataMCP:
 
         return {"success": True, "databases": status}
 
-    def list_organisms(self, filter: Optional[str] = None) -> Dict[str, Any]:
+    def list_organisms(self, filter: str | None = None) -> dict[str, Any]:
         """List Ensembl Plants genomes."""
         from src.core.gene_search import list_organisms
 
@@ -528,7 +530,7 @@ def _tool_error(message: str) -> types.CallToolResult:
     )
 
 
-def build_server(app: Optional[AgBioDataMCP] = None) -> Server:
+def build_server(app: AgBioDataMCP | None = None) -> Server:
     """Build an MCP server exposing the AgBioDataMCP tools."""
     app = app or AgBioDataMCP()
     specs = {spec["name"]: spec for spec in app.tools}
@@ -542,15 +544,15 @@ def build_server(app: Optional[AgBioDataMCP] = None) -> Server:
         for spec in app.tools
     ]
 
-    async def list_tools(ctx, params) -> types.ListToolsResult:
+    async def list_tools(ctx: Any, params: Any) -> types.ListToolsResult:
         return types.ListToolsResult(tools=tools)
 
-    async def call_tool(ctx, params: types.CallToolRequestParams) -> types.CallToolResult:
+    async def call_tool(ctx: Any, params: types.CallToolRequestParams) -> types.CallToolResult:
         name = params.name
         arguments = dict(params.arguments or {})
         spec = specs.get(name)
         method = getattr(app, name, None) if spec else None
-        if method is None:
+        if spec is None or method is None:
             return _tool_error(f"Unknown tool: {name}")
 
         try:
@@ -590,7 +592,7 @@ async def serve_stdio() -> None:
         await server.run(read_stream, write_stream, server.create_initialization_options())
 
 
-def main():
+def main() -> None:
     """Main entry point."""
     anyio.run(serve_stdio)
 

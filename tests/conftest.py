@@ -38,8 +38,7 @@ def _reset_upstream_state():
 
     def reset():
         upstream.reset_shared()
-        gene_search._species_cache = None
-        gene_search._species_failed_at = 0.0
+        gene_search._SPECIES.reset()
 
     reset()
     yield

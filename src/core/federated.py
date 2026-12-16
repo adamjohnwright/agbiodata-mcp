@@ -5,15 +5,16 @@ Used by the ``federated_search`` MCP tool.
 """
 
 import re
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any
 
 from .orthologs import infer_species, normalize_gene_id
 
 LIMIT = 5
 
 # Ensembl species -> GRIN genus/species and EVA species name.
-CROPS: Dict[str, Dict[str, str]] = {
+CROPS: dict[str, dict[str, str]] = {
     "glycine_max": {"genus": "Glycine", "species": "max", "eva": "soybean"},
     "zea_mays": {"genus": "Zea", "species": "mays", "eva": "maize"},
     "triticum_aestivum": {"genus": "Triticum", "species": "aestivum", "eva": "wheat"},
@@ -43,7 +44,7 @@ _CROP_PATTERNS = [
 ]
 
 
-def detect_crop(query: str) -> Tuple[Optional[Dict[str, str]], str]:
+def detect_crop(query: str) -> tuple[dict[str, str] | None, str]:
     """Find a crop named in the query (whole words only).
 
     Returns ``(crop, remaining_text)`` where ``crop`` has keys ``ensembl``,
@@ -57,20 +58,18 @@ def detect_crop(query: str) -> Tuple[Optional[Dict[str, str]], str]:
     return None, query.strip()
 
 
-def _crop_for_species(species: Optional[str]) -> Optional[Dict[str, str]]:
+def _crop_for_species(species: str | None) -> dict[str, str] | None:
     if species in CROPS:
         return {"ensembl": species, **CROPS[species]}
     return None
 
 
-def federated_search(app: Any, query: str) -> Dict[str, Any]:
-    """Run gene, ortholog, germplasm and variant searches for one query, concurrently.
+Jobs = dict[tuple[str, ...], Callable[[], dict[str, Any]]]
+Notes = dict[tuple[str, ...], dict[str, str]]
 
-    ``app`` provides the tool methods (an ``AgBioDataMCP``).
-    """
-    query = " ".join((query or "").split())
-    if not query:
-        return {"success": False, "error": "query is empty"}
+
+def _plan(app: Any, query: str) -> tuple[str | None, dict[str, str] | None, Jobs, Notes]:
+    """Decide which searches to run for a query: (gene_id, crop, jobs, notes)."""
     species = infer_species(normalize_gene_id(query)) if len(query.split()) == 1 else None
     gene_id = query if species else None
     if gene_id:
@@ -78,9 +77,8 @@ def federated_search(app: Any, query: str) -> Dict[str, Any]:
     else:
         crop, text = detect_crop(query)
 
-    jobs: Dict[Tuple[str, ...], Callable[[], Dict[str, Any]]] = {}
-    notes: Dict[Tuple[str, ...], Dict[str, str]] = {}
-
+    jobs: Jobs = {}
+    notes: Notes = {}
     if gene_id:
         jobs[("orthologs",)] = lambda: app.find_orthologs(gene_id, limit=10)
         jobs[("databases", "ensembl")] = lambda: app.lookup_gene(gene_id)
@@ -100,31 +98,28 @@ def federated_search(app: Any, query: str) -> Dict[str, Any]:
     else:
         notes[("databases", "grin")] = {"note": "Include a crop name to search germplasm"}
         notes[("databases", "eva")] = {"note": "Include a crop name to search variant studies"}
+    return gene_id, crop, jobs, notes
 
-    def run(job: Callable[[], Dict[str, Any]]) -> Dict[str, Any]:
+
+def _run_all(jobs: Jobs) -> dict[tuple[str, ...], dict[str, Any]]:
+    """Run the jobs concurrently; a job that raises becomes a structured error."""
+
+    def run(job: Callable[[], dict[str, Any]]) -> dict[str, Any]:
         try:
             return job()
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    results: Dict[str, Any] = {
-        "success": True,
-        "query": query,
-        "detected": {"gene_id": gene_id, "crop": crop["ensembl"] if crop else None},
-        "databases": {},
-    }
     with ThreadPoolExecutor(max_workers=max(len(jobs), 1)) as pool:
         futures = {key: pool.submit(run, job) for key, job in jobs.items()}
-        outputs = {key: future.result() for key, future in futures.items()}
+        return {key: future.result() for key, future in futures.items()}
 
-    for key, value in {**notes, **outputs}.items():
-        target = results
-        for part in key[:-1]:
-            target = target[part]
-        target[key[-1]] = value
 
-    # Constitution IV: say which sources answered, which failed, and which are
-    # known to be unavailable (e.g. germplasm search) rather than failing.
+def _report_sources(
+    results: dict[str, Any], outputs: dict[tuple[str, ...], dict[str, Any]]
+) -> None:
+    """Constitution IV: say which sources answered, which failed, and which are
+    known to be unavailable (e.g. germplasm search) rather than failing."""
     unavailable = [k[-1] for k, v in outputs.items() if v.get("available") is False]
     failed = [
         k[-1]
@@ -138,4 +133,29 @@ def federated_search(app: Any, query: str) -> Dict[str, Any]:
     if outputs and answered == 0:
         results["success"] = False
         results["error"] = "No source returned results; see sources_failed."
+
+
+def federated_search(app: Any, query: str) -> dict[str, Any]:
+    """Run gene, ortholog, germplasm and variant searches for one query, concurrently.
+
+    ``app`` provides the tool methods (an ``AgBioDataMCP``).
+    """
+    query = " ".join((query or "").split())
+    if not query:
+        return {"success": False, "error": "query is empty"}
+    gene_id, crop, jobs, notes = _plan(app, query)
+
+    results: dict[str, Any] = {
+        "success": True,
+        "query": query,
+        "detected": {"gene_id": gene_id, "crop": crop["ensembl"] if crop else None},
+        "databases": {},
+    }
+    outputs = _run_all(jobs)
+    for key, value in {**notes, **outputs}.items():
+        target = results
+        for part in key[:-1]:
+            target = target[part]
+        target[key[-1]] = value
+    _report_sources(results, outputs)
     return results

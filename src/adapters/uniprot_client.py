@@ -40,8 +40,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from threading import Lock
-from typing import Any, Dict, List, Optional, Set, Tuple, Union
-from urllib.parse import urlencode
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -987,7 +986,7 @@ class ResponseCache:
     def make_key(self, *args, **kwargs) -> str:
         """Create a cache key from arguments."""
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True)
-        return hashlib.md5(key_data.encode()).hexdigest()
+        return hashlib.md5(key_data.encode(), usedforsecurity=False).hexdigest()
 
     def get(self, key: str) -> Optional[Any]:
         """Get a value from cache if not expired."""
@@ -2848,7 +2847,7 @@ class UniProtClient:
         """
         lines = []
         lines.append("!gaf-version: 2.2")
-        lines.append(f"!generated-by: AgBioData-MCP-UniProtClient")
+        lines.append("!generated-by: AgBioData-MCP-UniProtClient")
         lines.append(f"!date-generated: {datetime.now().strftime('%Y-%m-%d')}")
 
         for protein in proteins:
@@ -2981,7 +2980,7 @@ class UniProtClient:
             analysis.pfam_matches = [x.identifier for x in pfam_xrefs]
 
             # Match against known plant protein families
-            domain_names = {d.description for d in domains if d.description}
+            {d.description for d in domains if d.description}
 
             for family_name, family_info in PLANT_PROTEIN_FAMILIES.items():
                 family_domains = set(family_info.get("domains", []))

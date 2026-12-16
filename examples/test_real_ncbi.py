@@ -31,9 +31,7 @@ sys.path.insert(0, src_adapters_dir)
 
 from ncbi_client import (
     NCBIClient,
-    NCBIConfig,
     NCBIConnectionError,
-    NCBIError,
     NCBIQueryError,
     get_ncbi_client,
 )
@@ -282,7 +280,7 @@ def test_taxonomy_search(client: NCBIClient):
                 if t.rank:
                     print(f"    Rank: {t.rank}")
         else:
-            print(f"  No results found")
+            print("  No results found")
 
 
 def test_taxonomy_details(client: NCBIClient):
@@ -358,7 +356,7 @@ def test_caching(client: NCBIClient):
     print(f"  First query: {len(results1)} results in {time1:.3f}s")
 
     # Make the same query again (should be cached)
-    print(f"Making same query again (should be cached)...")
+    print("Making same query again (should be cached)...")
     start = time.time()
     results2 = client.search_genes(query, organism="Zea mays", limit=5)
     time2 = time.time() - start
@@ -421,9 +419,9 @@ def main():
     # Check for API key
     api_key = os.environ.get("NCBI_API_KEY")
     if api_key:
-        print(f"\nUsing NCBI API key (rate limit: 10 req/sec)")
+        print("\nUsing NCBI API key (rate limit: 10 req/sec)")
     else:
-        print(f"\nNo NCBI_API_KEY set (rate limit: 3 req/sec)")
+        print("\nNo NCBI_API_KEY set (rate limit: 3 req/sec)")
         print("Set NCBI_API_KEY environment variable for faster queries")
 
     try:

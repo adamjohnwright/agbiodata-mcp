@@ -349,7 +349,7 @@ class HealthChecker:
 
             with get_ncbi_client() as client:
                 # Try to get info about a well-known gene
-                results = client.search_genes("human BRCA1", limit=1)
+                client.search_genes("human BRCA1", limit=1)
                 return ServiceHealth(
                     name="ncbi",
                     healthy=True,
@@ -451,7 +451,6 @@ def get_system_status() -> Dict[str, Any]:
 
 # CLI entry point
 if __name__ == "__main__":
-    import json
 
     logging.basicConfig(level=logging.INFO)
 

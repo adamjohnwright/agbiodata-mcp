@@ -33,7 +33,6 @@ import hashlib
 import json
 import logging
 import os
-import re
 import time
 import xml.etree.ElementTree as ET
 from collections import defaultdict
@@ -42,7 +41,6 @@ from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
 from typing import Any, Dict, List, Optional, Tuple, Union
-from urllib.parse import quote, urlencode
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -625,7 +623,7 @@ class ResponseCache:
     def make_key(self, *args, **kwargs) -> str:
         """Create a cache key from arguments."""
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True)
-        return hashlib.md5(key_data.encode()).hexdigest()
+        return hashlib.md5(key_data.encode(), usedforsecurity=False).hexdigest()
 
     def get(self, key: str) -> Optional[Any]:
         """Get a value from cache if not expired."""
@@ -876,7 +874,8 @@ class PMNClient:
             # Parse response based on format
             if parse_format == "xml":
                 try:
-                    result = ET.fromstring(response.content)
+                    # S314: expat>=2.4.1 blocks entity expansion; no external entities.
+                    result = ET.fromstring(response.content)  # noqa: S314
                 except ET.ParseError as e:
                     logger.error(f"XML parse error: {e}")
                     raise PMNParseError(f"Failed to parse XML response: {e}")

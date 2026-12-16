@@ -51,7 +51,6 @@ from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
 from typing import Any, Dict, List, Optional, Tuple, Union
-from urllib.parse import quote, urlencode
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -873,7 +872,7 @@ class ResponseCache:
     def _make_key(self, *args, **kwargs) -> str:
         """Create a cache key from arguments."""
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True)
-        return hashlib.md5(key_data.encode()).hexdigest()
+        return hashlib.md5(key_data.encode(), usedforsecurity=False).hexdigest()
 
     def get(self, key: str) -> Optional[Any]:
         """Get a value from cache if not expired."""
@@ -1751,7 +1750,7 @@ class GRINClient:
             params["genus"] = genus
         params["limit"] = limit
 
-        logger.info(f"Searching accessions in bounding box")
+        logger.info("Searching accessions in bounding box")
 
         try:
             response = self._make_request("search", params=params)
@@ -3180,18 +3179,18 @@ class GRINClient:
             "pedigree": r"Pedigree:\s*</td>\s*<td[^>]*>\s*([^<]+)",
         }
 
-        for field, pattern in patterns.items():
+        for field_name, pattern in patterns.items():
             match = re.search(pattern, html_content, re.IGNORECASE)
             if match:
                 value = match.group(1).strip()
                 if value and value.lower() not in ["unknown", "n/a", ""]:
-                    if field in ["latitude", "longitude", "elevation"]:
+                    if field_name in ["latitude", "longitude", "elevation"]:
                         try:
-                            setattr(accession, field, float(value))
+                            setattr(accession, field_name, float(value))
                         except ValueError:
                             pass
                     else:
-                        setattr(accession, field, value)
+                        setattr(accession, field_name, value)
 
         return accession
 
@@ -3255,12 +3254,12 @@ class GRINClient:
             "taxonomic_status": r"Status:\s*</td>\s*<td[^>]*>\s*([^<]+)",
         }
 
-        for field, pattern in patterns.items():
+        for field_name, pattern in patterns.items():
             match = re.search(pattern, html_content, re.IGNORECASE)
             if match:
                 value = match.group(1).strip()
                 if value:
-                    setattr(taxon, field, value)
+                    setattr(taxon, field_name, value)
 
         # Parse common names
         common_name_pattern = re.compile(
@@ -3439,12 +3438,12 @@ class GRINClient:
         }
 
         found_any = False
-        for field, pattern in patterns.items():
+        for field_name, pattern in patterns.items():
             match = re.search(pattern, html_content, re.IGNORECASE)
             if match:
                 value = match.group(1).strip()
                 if value and value.lower() not in ["unknown", "n/a", ""]:
-                    setattr(inventory, field, value)
+                    setattr(inventory, field_name, value)
                     found_any = True
 
         return inventory if found_any else None

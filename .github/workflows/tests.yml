@@ -57,37 +57,38 @@ jobs:
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
+  # Quality gates (spec 013). All blocking; versions pinned in the dev extra.
   lint:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the baseline check compares with the base branch
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Install linting tools
+      - name: Install dev tools
         run: |
           python -m pip install --upgrade pip
-          pip install flake8 black==26.12.0 isort==9.0.2
+          pip install -e ".[dev]"
 
-      # Formatting is enforced (spec 008). Fix with: isort . && black .
-      - name: Check code formatting with black
-        run: |
-          black --check --diff .
+      - name: Check formatting (black)
+        run: black --check --diff .
 
-      - name: Check import sorting with isort
-        run: |
-          isort --check-only --diff .
+      - name: Check import order (isort)
+        run: isort --check-only --diff .
 
-      - name: Lint with flake8
+      - name: Lint (ruff, strict rules + legacy baseline)
+        run: ruff check --config pyproject.toml --output-format=github .
+
+      - name: Legacy baseline only shrinks; no print() outside __main__
         run: |
-          # Stop the build if there are Python syntax errors or undefined names
-          flake8 . --exclude=.venv,venv,.specify,.claude --count --select=E9,F63,F7,F82 --show-source --statistics
-          # Exit-zero treats all errors as warnings
-          flake8 . --exclude=.venv,venv,.specify,.claude --count --exit-zero --max-complexity=10 --max-line-length=100 --statistics
+          base="origin/${{ github.base_ref || 'main' }}"
+          python scripts/quality_baseline.py check --base "$base"
 
   type-check:
     runs-on: ubuntu-latest
@@ -105,6 +106,26 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
 
-      - name: Type check with mypy
+      - name: Type check (mypy --strict, legacy modules excepted)
+        run: mypy --config-file pyproject.toml
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
         run: |
-          mypy src --ignore-missing-imports || true
+          # The runner image ships an old, vulnerable setuptools; upgrade the
+          # packaging tools first so the audit reflects what we install.
+          python -m pip install --upgrade pip setuptools wheel
+          pip install -e ".[dev]"
+
+      - name: Audit installed dependencies for known vulnerabilities
+        run: pip-audit --skip-editable --progress-spinner off

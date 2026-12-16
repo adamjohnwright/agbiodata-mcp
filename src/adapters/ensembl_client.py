@@ -34,16 +34,15 @@ Example usage:
     orthologs = client.get_homology("Zm00001eb000010", target_species="oryza_sativa")
 """
 
-import hashlib
 import json
 import logging
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 from enum import Enum
 from threading import Lock
-from typing import Any, Dict, List, Optional, Set, Tuple, Union
+from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import urlsplit
 
 import requests
@@ -1592,7 +1591,6 @@ class EnsemblPlantsClient:
         }
 
         # Need to accept text for sequence endpoint
-        headers = {"Accept": "application/json"}
 
         return self._make_request(f"sequence/id/{gene_id}", params=params)
 
@@ -2965,7 +2963,7 @@ class EnsemblPlantsClient:
         """
         lines = [
             "##gff-version 3",
-            f"##source-version EnsemblPlantsClient 1.0",
+            "##source-version EnsemblPlantsClient 1.0",
             f"##date {datetime.now().strftime('%Y-%m-%d')}",
         ]
 

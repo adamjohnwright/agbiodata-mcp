@@ -12,11 +12,10 @@ This adapter uses the InterMine REST API to fetch entities.
 See: https://intermine.readthedocs.io/en/latest/web-services/
 """
 
-import json
 import logging
 from typing import Any, Dict, List, Optional
 
-from ..core.entities import Entity, EntityType, Gene, Organism, Phenotype, Variant
+from ..core.entities import Entity, EntityType, Gene, Organism, Variant
 from .base import AdapterConfig, AdapterRegistry, AdapterType, DatabaseAdapter
 
 logger = logging.getLogger(__name__)
