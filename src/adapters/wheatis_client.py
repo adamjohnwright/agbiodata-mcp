@@ -1062,7 +1062,7 @@ class WheatISClient:
         self.session.headers.update({
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "AgBioData-MPC-WheatISClient/1.0",
+            "User-Agent": "AgBioData-MCP-WheatISClient/1.0",
         })
 
         # Rate limiter

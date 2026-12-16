@@ -1125,7 +1125,7 @@ class GrainGenesClient:
         # Set default headers
         self.session.headers.update({
             "Accept": "application/json, text/html, */*",
-            "User-Agent": "AgBioData-MPC-GrainGenesClient/1.0",
+            "User-Agent": "AgBioData-MCP-GrainGenesClient/1.0",
         })
 
         # Rate limiter

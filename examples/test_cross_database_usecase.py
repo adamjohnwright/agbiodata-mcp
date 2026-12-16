@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Test real cross-database queries - the core use case for AgBioData MPC.
+Test real cross-database queries - the core use case for AgBioData MCP.
 
 This script tests whether a researcher can query for information about a gene
 across multiple databases and get integrated results.
@@ -293,7 +293,7 @@ def test_id_mapping():
 
 def main():
     print("\n" + "=" * 70)
-    print("  AgBioData MPC - Cross-Database Use Case Testing")
+    print("  AgBioData MCP - Cross-Database Use Case Testing")
     print(f"  Date: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print("=" * 70)
 

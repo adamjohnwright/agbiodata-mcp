@@ -693,7 +693,7 @@ class PulseDBClient:
         self.session.headers.update({
             "Accept": "application/json",
             "Content-Type": "application/json",
-            "User-Agent": "AgBioData-MPC-PulseDBClient/1.0",
+            "User-Agent": "AgBioData-MCP-PulseDBClient/1.0",
         })
 
         # Rate limiter
@@ -2614,7 +2614,7 @@ class PulseDBClient:
         """
         lines = ["!gaf-version: 2.2"]
         lines.append(f"!date-generated: {datetime.now().strftime('%Y-%m-%d')}")
-        lines.append("!generated-by: PulseDB-MPC")
+        lines.append("!generated-by: PulseDB-MCP")
 
         taxon_map = {
             "lens_culinaris": "3864",

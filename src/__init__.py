@@ -1,49 +1,31 @@
 """
-AgBioData MPC - Multi-Party Computation for Agricultural Biological Databases
+AgBioData MCP - Model Context Protocol server for agricultural biological databases.
 
-A privacy-preserving federated query system for the AgBioData consortium.
-Enables researchers to query across 44+ member databases without exposing
-the underlying data of any individual database.
+Lets LLMs query AgBioData member databases (SoyBase, Ensembl Plants, GRIN,
+EVA, PANTHER orthologs and others) through federated, real API calls.
 
-Key Features:
-- Private Set Intersection (PSI) for finding common entities
-- Secure aggregation for computing statistics
-- Database adapters for InterMine and other platforms
-- REST API for researcher queries
-
-Architecture:
-- 3-party computation with honest majority (semi-honest security)
-- Additive secret sharing for efficient computation
-- Central MPC Hub with distributed computing nodes
+Subpackages:
+- adapters: one client per upstream database
+- core: entity models and cross-database ID mapping
+- tools: federated BLAST, enrichment and expression analysis
+- api: optional FastAPI REST wrapper
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __version_info__ = tuple(int(x) for x in __version__.split("."))
-__author__ = "AgBioData Consortium"
-__email__ = "contact@agbiodata.org"
 __license__ = "MIT"
-__url__ = "https://github.com/agbiodata/agbiodata-mpc"
+__url__ = "https://github.com/adamjohnwright/agbiodata-mcp"
 
-from .core.entities import Entity, Gene, Variant, Accession, Phenotype
-from .core.shares import SecretShare, ShareManager
-from .core.mpc_node import MPCNode, MPCHub
+from .core.entities import Accession, Entity, Gene, Phenotype, Variant
 
 __all__ = [
-    # Version info
     "__version__",
     "__version_info__",
-    "__author__",
-    "__email__",
     "__license__",
     "__url__",
-    # Core classes
     "Entity",
     "Gene",
     "Variant",
     "Accession",
     "Phenotype",
-    "SecretShare",
-    "ShareManager",
-    "MPCNode",
-    "MPCHub",
 ]

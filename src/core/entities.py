@@ -1,7 +1,7 @@
 """
-Entity definitions for AgBioData MPC.
+Entity definitions for AgBioData MCP.
 
-These represent the biological entities that databases contribute to the MPC.
+These represent the biological entities that databases contribute to AgBioData MCP.
 Each entity has a normalized identifier and optional attributes/annotations.
 
 Entity Types:
@@ -22,7 +22,7 @@ import re
 
 
 class EntityType(Enum):
-    """Types of biological entities supported by the MPC."""
+    """Types of biological entities supported by AgBioData MCP."""
     GENE = "gene"
     VARIANT = "variant"
     ACCESSION = "accession"
@@ -61,7 +61,7 @@ class Organism(Enum):
 @dataclass
 class Entity:
     """
-    Base class for all biological entities in the MPC.
+    Base class for all biological entities in AgBioData MCP.
 
     Attributes:
         identifier: The primary identifier (normalized)

@@ -916,7 +916,7 @@ class EVAClient:
         self.session.headers.update({
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "AgBioData-MPC-EVAClient/1.0",
+            "User-Agent": "AgBioData-MCP-EVAClient/1.0",
         })
 
         # Rate limiter

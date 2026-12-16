@@ -1209,7 +1209,7 @@ class KnowPulseClient:
         self.session.headers.update({
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "AgBioData-MPC-KnowPulseClient/1.0",
+            "User-Agent": "AgBioData-MCP-KnowPulseClient/1.0",
         })
 
         # Rate limiter

@@ -645,7 +645,7 @@ class AnimalQTLdbClient:
         # Set default headers
         self.session.headers.update({
             "Accept": "application/xml, text/xml, text/html, */*",
-            "User-Agent": "AgBioData-MPC-AnimalQTLdbClient/1.0",
+            "User-Agent": "AgBioData-MCP-AnimalQTLdbClient/1.0",
         })
 
         # Rate limiter

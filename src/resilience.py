@@ -1,5 +1,5 @@
 """
-Resilience Patterns for AgBioData MPC.
+Resilience Patterns for AgBioData MCP.
 
 Implements production-ready patterns for handling failures:
 - Circuit Breaker: Prevents cascading failures

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Setup script for AgBioData MPC.
+Setup script for AgBioData MCP.
 
 This file is maintained for backwards compatibility with older pip versions
 and editable installs. The primary configuration is in pyproject.toml.

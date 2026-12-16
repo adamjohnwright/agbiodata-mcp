@@ -1017,7 +1017,7 @@ class AgroPortalClient:
         # Set default headers
         self.session.headers.update({
             "Accept": "application/json",
-            "User-Agent": "AgBioData-MPC-AgroPortalClient/1.0",
+            "User-Agent": "AgBioData-MCP-AgroPortalClient/1.0",
         })
 
         # Rate limiter

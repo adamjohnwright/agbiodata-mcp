@@ -661,7 +661,7 @@ class InterMineClient:
         # Set default headers
         self.session.headers.update({
             "Accept": "application/json",
-            "User-Agent": "AgBioData-MPC-InterMineClient/1.0",
+            "User-Agent": "AgBioData-MCP-InterMineClient/1.0",
         })
 
         # Rate limiter

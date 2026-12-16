@@ -1,15 +1,15 @@
-# AgBioData MPC Docker Image
+# AgBioData MCP Docker Image
 #
 # Multi-stage build for optimized production image
 #
 # Build:
-#   docker build -t agbiodata-mpc .
+#   docker build -t agbiodata-mcp .
 #
 # Run:
-#   docker run -p 8000:8000 agbiodata-mpc
+#   docker run -p 8000:8000 agbiodata-mcp
 #
 # With environment variables:
-#   docker run -e NCBI_API_KEY=your_key -e AGBIODATA_ENV=production agbiodata-mpc
+#   docker run -e NCBI_API_KEY=your_key -e AGBIODATA_ENV=production agbiodata-mcp
 
 # ==============================================================================
 # Stage 1: Builder
@@ -24,15 +24,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libffi-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements first for caching
-COPY requirements.txt .
+# Copy project metadata and code needed to install dependencies
+COPY pyproject.toml README.md main.py mcp_server.py ./
+COPY src/ ./src/
 
 # Create virtual environment and install dependencies
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+    pip install --no-cache-dir ".[api]"
 
 # ==============================================================================
 # Stage 2: Production Image
@@ -41,7 +42,7 @@ FROM python:3.11-slim as production
 
 # Labels
 LABEL maintainer="AgBioData Consortium"
-LABEL description="AgBioData Multi-Party Computation Framework"
+LABEL description="AgBioData MCP server and REST API"
 LABEL version="1.0.0"
 
 # Create non-root user for security
@@ -55,7 +56,7 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 # Copy application code
 COPY src/ ./src/
-COPY examples/ ./examples/
+COPY main.py mcp_server.py ./
 
 # Set ownership
 RUN chown -R agbiodata:agbiodata /app
@@ -97,6 +98,7 @@ RUN pip install --no-cache-dir \
 
 # Copy tests
 COPY tests/ ./tests/
+COPY pyproject.toml ./
 
 # Switch back to non-root user
 USER agbiodata

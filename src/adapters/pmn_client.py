@@ -59,7 +59,7 @@ PMN_BASE_URL = "https://websvc.biocyc.org"
 PMN_WEB_URL = "https://plantcyc.org"
 
 # Default organism IDs for plant databases
-DEFAULT_TOOL_NAME = "AgBioData-MPC-PMNClient"
+DEFAULT_TOOL_NAME = "AgBioData-MCP-PMNClient"
 
 # Rate limit: BioCyc requests limiting to ~1 request per second for bulk queries
 RATE_LIMIT = 1.0  # requests per second

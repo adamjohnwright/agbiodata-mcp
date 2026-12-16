@@ -843,7 +843,7 @@ class BARClient:
 
         # Set default headers
         self.session.headers.update({
-            "User-Agent": "AgBioData-MPC-BARClient/1.0",
+            "User-Agent": "AgBioData-MCP-BARClient/1.0",
             "Accept": "application/json",
         })
 

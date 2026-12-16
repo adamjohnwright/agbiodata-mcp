@@ -1,5 +1,7 @@
 # AgBioData MPC: Comparison with Existing Approaches
 
+> **Historical document.** This describes the project's earlier *AgBioData-MPC* (multi-party computation) design. The MPC simulation code has been removed; the project is now the AgBioData MCP server. See the README for current functionality.
+
 This document compares the AgBioData MPC approach with existing alternatives for cross-database querying in bioinformatics, examining their strengths, limitations, and privacy characteristics.
 
 ## Table of Contents

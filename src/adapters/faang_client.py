@@ -1016,7 +1016,7 @@ class FAANGClient:
         self.session.headers.update({
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "AgBioData-MPC-FAANGClient/1.0",
+            "User-Agent": "AgBioData-MCP-FAANGClient/1.0",
         })
 
         # Rate limiter

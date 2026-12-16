@@ -923,7 +923,7 @@ class LivestockClient:
         self.session.headers.update({
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "AgBioData-MPC-LivestockClient/1.0",
+            "User-Agent": "AgBioData-MCP-LivestockClient/1.0",
         })
 
         # Rate limiters for each data source

@@ -951,7 +951,7 @@ class UniProtClient:
 
         # Set default headers
         self.session.headers.update({
-            "User-Agent": "AgBioData-MPC-UniProtClient/1.0",
+            "User-Agent": "AgBioData-MCP-UniProtClient/1.0",
             "Accept": "application/json",
         })
 
@@ -2649,7 +2649,7 @@ class UniProtClient:
                 "total_proteins": len(proteins),
                 "reviewed_count": sum(1 for p in proteins if p.reviewed),
                 "unreviewed_count": sum(1 for p in proteins if not p.reviewed),
-                "client_version": "AgBioData-MPC-UniProtClient/1.0",
+                "client_version": "AgBioData-MCP-UniProtClient/1.0",
             }
 
         return json.dumps(data, indent=2)
@@ -2669,7 +2669,7 @@ class UniProtClient:
         """
         lines = []
         lines.append("!gaf-version: 2.2")
-        lines.append(f"!generated-by: AgBioData-MPC-UniProtClient")
+        lines.append(f"!generated-by: AgBioData-MCP-UniProtClient")
         lines.append(f"!date-generated: {datetime.now().strftime('%Y-%m-%d')}")
 
         for protein in proteins:

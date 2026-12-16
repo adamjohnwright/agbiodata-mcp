@@ -1,5 +1,5 @@
 """
-Tool Registry for AgBioData MPC.
+Tool Registry for AgBioData MCP.
 
 Maintains a catalog of analysis tools available at each database,
 with their capabilities and access methods.

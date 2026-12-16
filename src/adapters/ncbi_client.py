@@ -47,8 +47,8 @@ logger = logging.getLogger(__name__)
 NCBI_BASE_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 
 # Tool and email are required by NCBI E-utilities usage policy
-DEFAULT_TOOL_NAME = "AgBioData-MPC-NCBIClient"
-DEFAULT_EMAIL = "agbiodata-mpc@example.com"
+DEFAULT_TOOL_NAME = "AgBioData-MCP-NCBIClient"
+DEFAULT_EMAIL = "agbiodata-mcp@example.com"
 
 # Rate limits
 RATE_LIMIT_NO_KEY = 3.0  # requests per second without API key

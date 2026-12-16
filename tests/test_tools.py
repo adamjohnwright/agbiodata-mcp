@@ -32,8 +32,6 @@ from src.tools.enrichment import (
     FederatedEnrichmentResult,
     FederatedEnrichment,
 )
-from src.core.mpc_node import MPCHub
-from src.core.entities import Gene, Organism
 
 
 class TestToolCategory:
@@ -324,8 +322,7 @@ class TestFederatedBLAST:
     @pytest.fixture
     def blast(self):
         """Create FederatedBLAST instance."""
-        hub = MPCHub()
-        return FederatedBLAST(hub)
+        return FederatedBLAST()
 
     def test_get_available_databases(self, blast):
         """Test getting available databases."""
@@ -457,8 +454,7 @@ class TestFederatedEnrichment:
     @pytest.fixture
     def enrichment(self):
         """Create FederatedEnrichment instance."""
-        hub = MPCHub()
-        return FederatedEnrichment(hub)
+        return FederatedEnrichment()
 
     def test_get_available_tools(self, enrichment):
         """Test getting available enrichment tools."""
@@ -553,55 +549,6 @@ class TestFederatedEnrichment:
             assert "term_id" in term
             assert "term_name" in term
             assert "combined_p_value" in term
-
-
-class TestIntegration:
-    """Integration tests for tools with MPC hub."""
-
-    @pytest.fixture
-    def hub_with_data(self):
-        """Create hub with sample data."""
-        hub = MPCHub()
-
-        maize_genes = [
-            Gene(identifier="Zm00001eb001000", source_database="MaizeGDB", organism=Organism.MAIZE),
-            Gene(identifier="Zm00001eb001010", source_database="MaizeGDB", organism=Organism.MAIZE),
-            Gene(identifier="SHARED_GENE", source_database="MaizeGDB", organism=Organism.MAIZE),
-        ]
-        hub.ingest_database("MaizeGDB", maize_genes)
-
-        soy_genes = [
-            Gene(identifier="Glyma.01G000100", source_database="SoyBase", organism=Organism.SOYBEAN),
-            Gene(identifier="SHARED_GENE", source_database="SoyBase", organism=Organism.SOYBEAN),
-        ]
-        hub.ingest_database("SoyBase", soy_genes)
-
-        return hub
-
-    @pytest.mark.asyncio
-    async def test_blast_with_hub(self, hub_with_data):
-        """Test BLAST search with MPC hub."""
-        blast = FederatedBLAST(hub_with_data)
-
-        result = await blast.search(
-            query_sequence="ATGGCGATCGATCG",
-            program=BlastProgram.BLASTN,
-            databases=["MaizeGDB"]
-        )
-
-        assert result is not None
-
-    @pytest.mark.asyncio
-    async def test_enrichment_with_hub(self, hub_with_data):
-        """Test enrichment with MPC hub."""
-        enrichment = FederatedEnrichment(hub_with_data)
-
-        result = await enrichment.analyze(
-            gene_ids=["Zm00001eb001000", "Zm00001eb001010"],
-            databases=["MaizeGDB"]
-        )
-
-        assert result is not None
 
 
 if __name__ == "__main__":

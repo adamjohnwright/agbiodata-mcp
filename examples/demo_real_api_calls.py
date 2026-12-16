@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Demonstration of Real API Calls in AgBioData MPC.
+Demonstration of Real API Calls in AgBioData MCP.
 
-This script demonstrates that the AgBioData MPC system makes REAL API calls
+This script demonstrates that the AgBioData MCP system makes REAL API calls
 to external biological databases, not simulated responses.
 
 Databases tested:
@@ -318,7 +318,7 @@ def demo_enrichment_real():
 def main():
     """Run all demonstrations."""
     print("\n" + "=" * 70)
-    print("  AgBioData MPC - Real API Demonstration")
+    print("  AgBioData MCP - Real API Demonstration")
     print("  Proving that the system makes REAL database calls")
     print("  " + datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
     print("=" * 70)
@@ -332,7 +332,7 @@ def main():
 
     print_separator("Summary")
     print("""
-This demonstration proves that the AgBioData MPC system:
+This demonstration proves that the AgBioData MCP system:
 
   1. REAL API Calls: Makes actual HTTP requests to external databases
   2. Live Data: Returns real gene/protein information, not hardcoded values

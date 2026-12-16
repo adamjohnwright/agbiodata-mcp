@@ -746,7 +746,7 @@ class CropOntologyClient:
         # Set default headers
         self.session.headers.update({
             "Accept": "application/json",
-            "User-Agent": "AgBioData-MPC-CropOntologyClient/1.0",
+            "User-Agent": "AgBioData-MCP-CropOntologyClient/1.0",
         })
 
         # Rate limiter
@@ -2935,7 +2935,7 @@ class CropOntologyClient:
             # Escape commas in fields
             def escape_csv(s: str) -> str:
                 if "," in s or '"' in s:
-                    return f'"{s.replace('"', '""')}"'
+                    return '"' + s.replace('"', '""') + '"'
                 return s
 
             line = ",".join([

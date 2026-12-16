@@ -1,5 +1,5 @@
 """
-Metrics Collection for AgBioData MPC.
+Metrics Collection for AgBioData MCP.
 
 Production-ready metrics with:
 - Prometheus-compatible format

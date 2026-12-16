@@ -910,7 +910,7 @@ class EnsemblPlantsClient:
         self.session.headers.update({
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "AgBioData-MPC-EnsemblClient/1.0",
+            "User-Agent": "AgBioData-MCP-EnsemblClient/1.0",
         })
 
         # Rate limiter

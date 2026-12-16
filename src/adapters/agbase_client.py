@@ -863,7 +863,7 @@ class AgBaseClient:
 
         # Set default headers
         self.session.headers.update({
-            "User-Agent": "AgBioData-MPC-AgBaseClient/1.0 (Python)",
+            "User-Agent": "AgBioData-MCP-AgBaseClient/1.0 (Python)",
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         })
 

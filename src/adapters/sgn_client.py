@@ -1026,7 +1026,7 @@ class SGNClient:
 
         # Set default headers
         self.session.headers.update({
-            "User-Agent": "AgBioData-MPC-SGNClient/1.0",
+            "User-Agent": "AgBioData-MCP-SGNClient/1.0",
             "Accept": "application/json",
         })
 
@@ -2915,7 +2915,7 @@ class SGNClient:
         if include_header:
             lines.append("##gff-version 3")
             lines.append(f"##date {datetime.now().strftime('%Y-%m-%d')}")
-            lines.append("##source SGN-MPC-Client")
+            lines.append("##source SGN-MCP-Client")
 
         for locus in loci:
             if not locus.chromosome:
@@ -3017,7 +3017,7 @@ class SGNClient:
                 "source": "Sol Genomics Network (SGN)",
                 "export_date": datetime.now().isoformat(),
                 "total_loci": len(loci),
-                "client_version": "AgBioData-MPC-SGNClient/1.0",
+                "client_version": "AgBioData-MCP-SGNClient/1.0",
             }
 
         return json.dumps(data, indent=2)

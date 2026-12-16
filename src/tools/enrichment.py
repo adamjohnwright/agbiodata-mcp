@@ -1,8 +1,8 @@
 """
-Federated Enrichment Analysis for AgBioData MPC.
+Federated Enrichment Analysis for AgBioData MCP.
 
 Enables running GO/Pathway enrichment across multiple databases
-and aggregating results in a privacy-preserving manner.
+and aggregating the results.
 
 Example use case:
     "I have a list of genes from my experiment. Find enriched pathways
@@ -17,8 +17,6 @@ import logging
 import asyncio
 
 from .registry import ToolRegistry, Tool, ToolCategory
-from ..core.mpc_node import MPCHub
-from ..core.id_mapping import get_id_mapper
 
 # Import real database adapter for actual API calls
 try:
@@ -78,16 +76,11 @@ class FederatedEnrichment:
     """
     Federated enrichment analysis across AgBioData databases.
 
-    Privacy features:
-    - Gene lists are hashed before sending to databases
-    - Per-database results can be aggregated without revealing source
-    - Differential privacy can be applied to counts
+    Note: queries are sent to public upstream APIs as-is. ``privacy_mode``
+    only omits per-gene / per-database detail from the returned result.
 
     Usage:
-        hub = MPCHub(use_canonical_ids=True)
-        # ... ingest databases ...
-
-        enrichment = FederatedEnrichment(hub)
+        enrichment = FederatedEnrichment()
 
         # Find enriched GO terms across all databases
         results = await enrichment.analyze(
@@ -98,10 +91,8 @@ class FederatedEnrichment:
         )
     """
 
-    def __init__(self, hub: MPCHub, registry: Optional[ToolRegistry] = None):
-        self.hub = hub
+    def __init__(self, registry: Optional[ToolRegistry] = None):
         self.registry = registry or ToolRegistry()
-        self.id_mapper = get_id_mapper()
 
     async def analyze(
         self,
@@ -130,11 +121,7 @@ class FederatedEnrichment:
 
         # Find databases to query
         if databases is None:
-            # First try to find databases that have the genes
-            databases = self._find_databases_with_genes(gene_ids)
-            # If no hub data, fall back to all databases with enrichment tools
-            if not databases:
-                databases = self._find_all_enrichment_databases(enrichment_type)
+            databases = self._find_all_enrichment_databases(enrichment_type)
 
         # Find enrichment tools for each database
         tools_by_db = self._find_enrichment_tools(databases, enrichment_type)
@@ -193,18 +180,6 @@ class FederatedEnrichment:
             privacy_mode=privacy_mode,
         )
 
-    def _find_databases_with_genes(self, gene_ids: List[str]) -> List[str]:
-        """Find which databases have any of the query genes."""
-        databases_with_genes = set()
-
-        for gene_id in gene_ids:
-            # Use MPC to check which databases have this gene
-            for db_name in self.hub.get_databases():
-                if self.hub.exists(gene_id, db_name):
-                    databases_with_genes.add(db_name)
-
-        return list(databases_with_genes)
-
     def _find_all_enrichment_databases(self, enrichment_type: EnrichmentType) -> List[str]:
         """Find all databases that have enrichment tools."""
         tools = self.registry.find_tools(category=ToolCategory.ENRICHMENT)
@@ -247,33 +222,12 @@ class FederatedEnrichment:
         gene_ids: List[str],
         databases: List[str]
     ) -> Dict[str, List[str]]:
+        """Return the gene IDs to send to each database.
+
+        IDs are passed through unchanged; each upstream client resolves its
+        own ID scheme.
         """
-        Map gene IDs to each database's ID scheme.
-
-        Uses the ID mapper to convert between ID schemes.
-        """
-        gene_ids_by_db: Dict[str, List[str]] = {db: [] for db in databases}
-
-        # If hub has no data, just pass through all gene IDs to all databases
-        hub_has_data = bool(self.hub.get_databases())
-
-        for gene_id in gene_ids:
-            # Get all equivalent IDs
-            equivalent_ids = self.id_mapper.get_all_equivalents(gene_id)
-
-            # For each database, find which ID scheme they use
-            for db_name in databases:
-                if hub_has_data:
-                    # Check which equivalent ID exists in this database
-                    for equiv_id in equivalent_ids:
-                        if self.hub.exists(equiv_id, db_name):
-                            gene_ids_by_db[db_name].append(equiv_id)
-                            break
-                else:
-                    # No hub data - pass through the gene ID
-                    gene_ids_by_db[db_name].append(gene_id)
-
-        return gene_ids_by_db
+        return {db: list(gene_ids) for db in databases}
 
     async def _run_enrichment(
         self,

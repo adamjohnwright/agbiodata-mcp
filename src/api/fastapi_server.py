@@ -1,5 +1,5 @@
 """
-FastAPI REST API Server for AgBioData MPC.
+FastAPI REST API Server for AgBioData MCP.
 
 Production-ready API server with:
 - OpenAPI documentation (Swagger UI at /docs)
@@ -222,7 +222,7 @@ class ErrorResponse(BaseModel):
 # =============================================================================
 
 app = FastAPI(
-    title="AgBioData MPC API",
+    title="AgBioData MCP API",
     description="""
     Federated query API for agricultural biological databases.
 
@@ -399,7 +399,7 @@ def require_scope(scope: str):
 async def root():
     """API root - basic info."""
     return {
-        "name": "AgBioData MPC API",
+        "name": "AgBioData MCP API",
         "version": "1.0.0",
         "docs": "/docs",
         "health": "/health",
@@ -686,12 +686,10 @@ async def run_enrichment(
         try:
             from src.tools.enrichment import FederatedEnrichment, EnrichmentType
             from src.tools.registry import ToolRegistry
-            from src.core.mpc_node import MPCHub
         except ImportError:
             sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
             from tools.enrichment import FederatedEnrichment, EnrichmentType
             from tools.registry import ToolRegistry
-            from core.mpc_node import MPCHub
 
         # Map enrichment type
         type_map = {
@@ -703,9 +701,8 @@ async def run_enrichment(
         enrichment_type = type_map.get(request.enrichment_type, EnrichmentType.GO_BIOLOGICAL_PROCESS)
 
         # Run enrichment
-        hub = MPCHub(use_canonical_ids=True)
         registry = ToolRegistry()
-        enrichment = FederatedEnrichment(hub, registry)
+        enrichment = FederatedEnrichment(registry)
 
         result = await enrichment.analyze(
             gene_ids=request.gene_ids,
@@ -766,12 +763,10 @@ async def run_blast(
         try:
             from src.tools.blast import FederatedBLAST, BlastProgram, BlastDatabase
             from src.tools.registry import ToolRegistry
-            from src.core.mpc_node import MPCHub
         except ImportError:
             sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
             from tools.blast import FederatedBLAST, BlastProgram, BlastDatabase
             from tools.registry import ToolRegistry
-            from core.mpc_node import MPCHub
 
         # Map program
         program_map = {
@@ -784,9 +779,8 @@ async def run_blast(
         program = program_map.get(request.program, BlastProgram.BLASTP)
 
         # Run BLAST
-        hub = MPCHub(use_canonical_ids=True)
         registry = ToolRegistry()
-        blast = FederatedBLAST(hub, registry)
+        blast = FederatedBLAST(registry)
 
         # Use NCBI by default
         databases = [request.database] if request.database else ["NCBI"]
@@ -874,7 +868,7 @@ def main():
     port = int(os.environ.get("PORT", 8000))
     reload = os.environ.get("RELOAD", "false").lower() == "true"
 
-    print(f"Starting AgBioData MPC API server on http://{host}:{port}")
+    print(f"Starting AgBioData MCP API server on http://{host}:{port}")
     print(f"API documentation available at http://{host}:{port}/docs")
 
     uvicorn.run(

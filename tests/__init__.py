@@ -1,3 +1,3 @@
 """
-Tests for AgBioData MPC.
+Tests for AgBioData MCP.
 """
