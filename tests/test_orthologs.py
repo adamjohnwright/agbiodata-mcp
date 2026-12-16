@@ -8,7 +8,12 @@ from src.adapters.ensembl_client import (
     EnsemblNotFoundError,
     HomologyResult,
 )
-from src.core.orthologs import find_orthologs, infer_species, resolve_species_name
+from src.core.orthologs import (
+    find_orthologs,
+    infer_species,
+    normalize_gene_id,
+    resolve_species_name,
+)
 
 
 def hom(target_id, species, type_="ortholog_one2one", perc_id=50.0):
@@ -147,3 +152,26 @@ def test_upstream_failure_is_structured_error():
     result = find_orthologs("AT1G65480", client=FakeClient(error=EnsemblConnectionError("timeout")))
     assert result["success"] is False
     assert "timeout" in result["error"]
+
+
+@pytest.mark.parametrize(
+    "raw,normalised",
+    [
+        ("Glyma.06G202300", "GLYMA_06G202300"),
+        ("glyma.06g202300", "GLYMA_06G202300"),
+        ("  GLYMA_06G202300 ", "GLYMA_06G202300"),
+        ("AT1G65480", "AT1G65480"),
+        ("Zm00001eb001000", "Zm00001eb001000"),
+    ],
+)
+def test_normalize_gene_id(raw, normalised):
+    assert normalize_gene_id(raw) == normalised
+
+
+def test_find_orthologs_uses_normalised_id():
+    client = FakeClient([hom("X", "zea_mays")])
+    result = find_orthologs("Glyma.06G202300", client=client)
+    gene_id, kwargs = client.calls[0]
+    assert gene_id == "GLYMA_06G202300"
+    assert kwargs["species"] == "glycine_max"
+    assert result["normalized_id"] == "GLYMA_06G202300"
