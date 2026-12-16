@@ -42,6 +42,8 @@ ENSEMBL_CACHE_TTL = 3600  # Ensembl data changes only at release time
 EVA_CACHE_TTL = 6 * 3600  # the EVA study list changes rarely
 EBI_SEARCH_CACHE_TTL = 3600
 EBI_SEARCH_RATE = 2.0  # requests per second
+UNIPROT_CACHE_TTL = 24 * 3600  # entries change at most once per release (8 weeks)
+UNIPROT_RATE = 2.0
 
 
 class UpstreamBusy(Exception):
@@ -164,6 +166,14 @@ def shared_eva_client():
 def ebi_search_fetcher() -> PoliteFetcher:
     """The process-wide fetcher for EBI Search."""
     return _get_or_create("ebi_search", PoliteFetcher)
+
+
+def uniprot_fetcher() -> PoliteFetcher:
+    """The process-wide fetcher for the UniProt REST API (spec 012)."""
+    return _get_or_create(
+        "uniprot",
+        lambda: PoliteFetcher(cache_ttl=UNIPROT_CACHE_TTL, rate=UNIPROT_RATE, timeout=30),
+    )
 
 
 def reset_shared() -> None:

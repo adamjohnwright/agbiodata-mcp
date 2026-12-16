@@ -27,7 +27,9 @@ Sources the MCP tools query live:
 |--------|----------|----------|
 | EBI Search (Ensembl Plants genes) | `search_genes` | All 267 Ensembl Plants genomes |
 | Ensembl Plants REST | `lookup_gene`, `list_organisms` | All Ensembl Plants genomes |
-| Ensembl Compara | `find_orthologs` | Plant gene trees |
+| Ensembl Compara | `get_protein_function` | Protein name, function text, GO terms and keywords for a gene (UniProtKB) |
+| `find_orthologs` | Plant gene trees |
+| UniProtKB REST | `get_protein_function` | Entries UniProt links to the gene ID (many crop genes: unreviewed only) |
 | USDA GRIN | `search_germplasm` | Links only (see note) |
 | EVA | `search_variant_studies` | Multiple species |
 

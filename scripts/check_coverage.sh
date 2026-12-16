@@ -15,5 +15,6 @@ src/core/gene_search.py,\
 src/core/orthologs.py,\
 src/core/federated.py,\
 src/core/germplasm.py,\
+src/core/protein_function.py,\
 src/core/upstream.py,\
 src/adapters/_http_policy.py
