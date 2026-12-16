@@ -64,7 +64,7 @@ class AgBioDataMCP:
         return [
             {
                 "name": "search_genes",
-                "description": "Search for genes across agricultural databases by name, symbol, or keyword. Searches SoyBase for soybean genes. Returns gene IDs, names, descriptions, and GO annotations.",
+                "description": "Search plant genes by symbol, name, or keyword across all Ensembl Plants genomes (via EBI Search), optionally restricted to one organism. Returns Ensembl Plants gene IDs (usable with lookup_gene and find_orthologs), symbols, descriptions, and species.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -74,13 +74,14 @@ class AgBioDataMCP:
                         },
                         "organism": {
                             "type": "string",
-                            "description": "Organism to search in (default: 'G. max' for soybean)",
-                            "default": "G. max"
+                            "description": "Restrict to one organism: common name ('soybean'), scientific name ('Glycine max'), abbreviation ('G. max') or Ensembl name ('glycine_max'). Omit to search all plants."
                         },
                         "limit": {
                             "type": "integer",
-                            "description": "Maximum number of results to return",
-                            "default": 10
+                            "description": "Maximum number of results to return (1-100)",
+                            "default": 10,
+                            "minimum": 1,
+                            "maximum": 100
                         }
                     },
                     "required": ["query"]
@@ -173,7 +174,7 @@ class AgBioDataMCP:
             },
             {
                 "name": "federated_search",
-                "description": "Search across ALL agricultural databases with a single query. Combines results from SoyBase, Ensembl Plants, GRIN germplasm, and EVA variant studies. Best for exploring what information is available about a gene or trait.",
+                "description": "Search across ALL agricultural databases with a single query. Combines gene search (EBI Search over Ensembl Plants), Ensembl gene lookup and orthologs, GRIN germplasm, and EVA variant studies. Best for exploring what information is available about a gene or trait.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -196,10 +197,15 @@ class AgBioDataMCP:
             },
             {
                 "name": "list_organisms",
-                "description": "List all organisms available in SoyBase database.",
+                "description": "List the plant genomes available in Ensembl Plants (Ensembl species name, display name, common name, taxon ID, assembly). Use the names as the organism for search_genes.",
                 "inputSchema": {
                     "type": "object",
-                    "properties": {},
+                    "properties": {
+                        "filter": {
+                            "type": "string",
+                            "description": "Only list genomes whose name or common name contains this text (e.g. 'wheat', 'oryza')"
+                        }
+                    },
                     "required": []
                 }
             }
@@ -207,46 +213,14 @@ class AgBioDataMCP:
 
     # ==================== Tool Implementations ====================
 
-    def search_genes(self, query: str, organism: str = "G. max", limit: int = 10) -> Dict[str, Any]:
-        """Search for genes in SoyBase."""
+    def search_genes(
+        self, query: str, organism: Optional[str] = None, limit: int = 10
+    ) -> Dict[str, Any]:
+        """Search Ensembl Plants genes via EBI Search."""
+        from src.core.gene_search import search_genes
+
         try:
-            from intermine_client import get_soybase_client
-
-            with get_soybase_client() as client:
-                # Try keyword search first
-                genes = client.search_genes(query, organism=organism, limit=limit)
-
-                # If no results, try name search (works better for gene family names)
-                if not genes:
-                    gene_results = client.search_genes_by_name(query, organism=organism, limit=limit)
-                    return {
-                        "success": True,
-                        "count": len(gene_results),
-                        "genes": [
-                            {
-                                "id": g.primary_id,
-                                "symbol": g.symbol,
-                                "name": g.name,
-                                "description": g.description,
-                                "organism": g.organism
-                            }
-                            for g in gene_results
-                        ]
-                    }
-
-                return {
-                    "success": True,
-                    "count": len(genes),
-                    "genes": [
-                        {
-                            "id": g.primary_id,
-                            "description": g.description,
-                            "organism": g.organism
-                        }
-                        for g in genes
-                    ]
-                }
-
+            return search_genes(query, organism=organism, limit=limit)
         except Exception as e:
             return {"success": False, "error": str(e)}
 
@@ -387,8 +361,8 @@ class AgBioDataMCP:
         if is_gene_id:
             results["orthologs"] = self.find_orthologs(query, limit=10)
 
-        # Search SoyBase
-        results["databases"]["soybase"] = self.search_genes(query, limit=5)
+        # Search genes (EBI Search over Ensembl Plants)
+        results["databases"]["genes"] = self.search_genes(query, limit=5)
 
         # Lookup in Ensembl if gene ID
         if is_gene_id:
@@ -424,14 +398,15 @@ class AgBioDataMCP:
         """Check connectivity to all databases."""
         status = {}
 
-        # SoyBase
-        try:
-            from intermine_client import get_soybase_client
-            with get_soybase_client() as client:
-                orgs = client.list_organisms()
-                status["soybase"] = {"online": True, "organisms": len(orgs)}
-        except Exception as e:
-            status["soybase"] = {"online": False, "error": str(e)[:50]}
+        # EBI Search (gene search)
+        from src.core.gene_search import search_genes
+
+        probe = search_genes("DREB1", organism="glycine_max", limit=1)
+        status["ebi_search"] = (
+            {"online": True, "used_by": "search_genes"}
+            if probe["success"]
+            else {"online": False, "error": probe["error"][:80]}
+        )
 
         # Ensembl Plants
         try:
@@ -461,17 +436,12 @@ class AgBioDataMCP:
 
         return {"success": True, "databases": status}
 
-    def list_organisms(self) -> Dict[str, Any]:
-        """List organisms in SoyBase."""
+    def list_organisms(self, filter: Optional[str] = None) -> Dict[str, Any]:
+        """List Ensembl Plants genomes."""
+        from src.core.gene_search import list_organisms
+
         try:
-            from intermine_client import get_soybase_client
-            with get_soybase_client() as client:
-                organisms = client.list_organisms()
-                return {
-                    "success": True,
-                    "count": len(organisms),
-                    "organisms": organisms
-                }
+            return list_organisms(filter)
         except Exception as e:
             return {"success": False, "error": str(e)}
 
@@ -542,8 +512,8 @@ def build_server(app: Optional[AgBioDataMCP] = None) -> Server:
         "agbiodata-mcp",
         version=__version__,
         instructions=(
-            "Tools for querying agricultural biological databases (SoyBase, Ensembl Plants, "
-            "Ensembl Compara orthologs, USDA GRIN, EVA). All tools are read-only and call public APIs."
+            "Tools for querying agricultural biological databases (Ensembl Plants genes via "
+            "EBI Search, Ensembl Compara orthologs, USDA GRIN, EVA). All tools are read-only and call public APIs."
         ),
         on_list_tools=list_tools,
         on_call_tool=call_tool,

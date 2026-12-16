@@ -12,7 +12,7 @@ AgBioData MCP Server provides AI assistants like Claude with tools to query agri
 ## Features
 
 - **Federated Search** - Search across multiple agricultural databases with a single query
-- **Gene Search** - Find genes by name, symbol, or keyword in SoyBase and other databases
+- **Gene Search** - Find genes by name, symbol, or keyword in any Ensembl Plants genome
 - **Gene Lookup** - Get detailed information about specific genes from Ensembl Plants
 - **Ortholog Mapping** - Find orthologs across plant species using Ensembl Compara (species, 1:1 vs 1:many, percent identity)
 - **Germplasm Search** - Search USDA GRIN for plant genetic resources
@@ -21,14 +21,19 @@ AgBioData MCP Server provides AI assistants like Claude with tools to query agri
 
 ## Supported Databases
 
-| Database | Type | Species |
-|----------|------|---------|
-| SoyBase | Gene annotations, GO terms | Soybean (Glycine max) |
-| Ensembl Plants | Genome browser, sequences | 240+ plant species |
-| GRIN | Germplasm repository | All crops |
-| EVA | Variant archive | Multiple species |
-| MaizeGDB | Gene annotations | Maize (Zea mays) |
-| GrainGenes | Gene annotations | Wheat, barley, oats |
+Sources the MCP tools query live:
+
+| Source | Used for | Coverage |
+|--------|----------|----------|
+| EBI Search (Ensembl Plants genes) | `search_genes` | All 267 Ensembl Plants genomes |
+| Ensembl Plants REST | `lookup_gene`, `list_organisms` | All Ensembl Plants genomes |
+| Ensembl Compara | `find_orthologs` | Plant gene trees |
+| USDA GRIN | `search_germplasm` | NPGS germplasm |
+| EVA | `search_variant_studies` | Multiple species |
+
+`src/adapters/` also contains clients for other AgBioData resources (MaizeGDB,
+GrainGenes, SoyBase InterMine, etc.) that are not wired to MCP tools. SoyBase's
+InterMine (`mines.legumeinfo.org`) currently blocks automated clients.
 
 ## Installation
 
@@ -100,14 +105,14 @@ print(results)
 
 | Tool | Description |
 |------|-------------|
-| `search_genes` | Search for genes by name/keyword in SoyBase |
+| `search_genes` | Search genes by symbol/keyword in all plants or one organism (EBI Search) |
 | `lookup_gene` | Look up gene details in Ensembl Plants |
 | `find_orthologs` | Find orthologs in other plant species (Ensembl Compara); optional `target_species` (e.g. "rice") and `limit` |
 | `search_germplasm` | Search GRIN for plant genetic resources |
 | `search_variant_studies` | Find variant studies in EVA |
 | `federated_search` | Search all databases with one query |
 | `get_database_status` | Check which databases are online |
-| `list_organisms` | List available organisms |
+| `list_organisms` | List Ensembl Plants genomes; optional `filter` |
 
 ## Architecture
 
@@ -130,7 +135,7 @@ print(results)
         ┌─────────────────────┼─────────────────────┐
         ▼                     ▼                     ▼
 ┌───────────────┐    ┌───────────────┐    ┌───────────────┐
-│   SoyBase     │    │ Ensembl Plants│    │     GRIN      │
+│  EBI Search   │    │ Ensembl Plants│    │     GRIN      │
 │  (InterMine)  │    │   (REST API)  │    │ (Germplasm)   │
 └───────────────┘    └───────────────┘    └───────────────┘
         │                     │                     │
