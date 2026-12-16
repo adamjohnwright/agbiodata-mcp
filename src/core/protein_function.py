@@ -42,13 +42,14 @@ _VERSION_SUFFIX = re.compile(r"\.\d+$")
 
 
 def _links_to(entry: Dict[str, Any], wanted: Set[str]) -> bool:
-    """True if one of the entry's gene IDs is a wanted ID, or a wanted ID plus a
-    version suffix (UniProt records tomato's Solyc01g005000 as Solyc01g005000.3)."""
-    for linked in _gene_ids(entry):
-        linked = linked.upper()
-        if linked in wanted or _VERSION_SUFFIX.sub("", linked) in wanted:
-            return True
-    return False
+    """True if one of the entry's gene IDs is a wanted ID. An Ensembl Plants/
+    Gramene gene ID also matches without its version suffix (UniProt records
+    tomato's Solyc01g005000 as Solyc01g005000.3). Locus and ORF names are never
+    stripped: ORF names are clone + number ("MSF3.17"), so "MSF3" would match
+    every gene on that clone."""
+    if wanted & {i.upper() for i in _gene_ids(entry)}:
+        return True
+    return any(_VERSION_SUFFIX.sub("", i.upper()) in wanted for i in _xref_gene_ids(entry))
 
 
 def _values(items: Any) -> List[str]:
@@ -69,14 +70,18 @@ def _gene_ids(entry: Dict[str, Any]) -> List[str]:
     for gene in _dicts(entry.get("genes")):
         for key in ("orderedLocusNames", "orfNames"):
             ids.extend(_values(gene.get(key)))
-    for xref in _dicts(entry.get("uniProtKBCrossReferences")):
-        if xref.get("database") in _GENE_XREF_DBS:
-            ids.extend(
-                p["value"]
-                for p in _dicts(xref.get("properties"))
-                if p.get("key") == "GeneId" and isinstance(p.get("value"), str)
-            )
-    return ids
+    return ids + _xref_gene_ids(entry)
+
+
+def _xref_gene_ids(entry: Dict[str, Any]) -> List[str]:
+    """Ensembl Plants/Gramene gene IDs from the entry's cross-references."""
+    return [
+        p["value"]
+        for xref in _dicts(entry.get("uniProtKBCrossReferences"))
+        if xref.get("database") in _GENE_XREF_DBS
+        for p in _dicts(xref.get("properties"))
+        if p.get("key") == "GeneId" and isinstance(p.get("value"), str)
+    ]
 
 
 def _protein_name(entry: Dict[str, Any]) -> Optional[str]:

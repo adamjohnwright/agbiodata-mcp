@@ -336,3 +336,14 @@ def test_odd_annotation_scores_are_dropped(score):
     odd["annotationScore"] = score
     install(FakeFetcher({"results": [odd]}))
     assert pf.get_protein_function("G1")["proteins"][0]["annotation_score"] is None
+
+
+@pytest.mark.parametrize("clone", ["MSF3", "T31P16"])
+def test_clone_name_does_not_match_orf_names(clone):
+    # Re-review finding: ORF names are clone + number; stripping ".17" from
+    # "MSF3.17" made "MSF3" match every gene on the clone.
+    hit = entry("P14713", locus="At2g18790")
+    hit["genes"][0]["orfNames"] = [{"value": f"{clone}.17"}]
+    install(FakeFetcher({"results": [hit]}))
+    assert pf.get_protein_function(clone)["count"] == 0
+    assert pf.get_protein_function(f"{clone}.17")["count"] == 1
