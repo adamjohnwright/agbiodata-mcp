@@ -60,7 +60,21 @@ tests must still pass.
 3. CI must pass (`test (3.10)`, `test (3.11)`, `test (3.12)`, `lint`) before
    merging. `lint` fails on unformatted code: run `isort . && black .` before
    committing (versions pinned in the `dev` extra).
-4. Merge with a merge commit; the branch is deleted on merge.
+4. **Adversarial review before merging.** Every PR gets an independent review
+   whose job is to break the change, not to approve it. Give the reviewer the
+   diff and the relevant code, not the author's conclusions (with an agent,
+   spawn a separate reviewer session/subagent; a human reviewer also counts).
+   Check at least:
+   - wrong or invented data presented as real, or claims the code doesn't back
+     (constitution I);
+   - edge cases and failure paths: empty/odd upstream responses, timeouts,
+     bad input, errors swallowed into "no results";
+   - impolite upstream behaviour: extra requests, retries, missing cache or
+     timeout (spec 007);
+   - tests that don't actually test the claim, or that hit the network.
+   Fix each finding or answer it in the PR, and summarise the review (findings
+   and what was done) in the PR description or a comment.
+5. Merge with a merge commit; the branch is deleted on merge.
 
 ## Rules (summary — the constitution is authoritative)
 
