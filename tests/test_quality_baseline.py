@@ -84,19 +84,56 @@ def test_rule_problems_reject_product_files_and_forbidden_codes(qb):
     assert not any("src.old:" in e for e in errors)
 
 
-def test_stray_prints_flags_only_code_outside_main(qb, tmp_path, monkeypatch):
+STDOUT_SAMPLE = """\
+import builtins
+import sys
+
+def tool():
+    print("oops")
+
+def get_domains():  # name contains "main" but is not script-only
+    print("oops")
+
+def demo():  # only called from the __main__ block
+    helper()
+
+def helper():
+    print("fine")
+
+def logs():
+    print("fine", file=sys.stderr)
+    if sys.stdout.isatty():
+        pass
+
+def sneaky():
+    p = print
+    builtins.print("x")
+    sys.stdout.write("x")
+
+if __name__ != "__main__":
+    print("oops")
+
+if __name__ == "__main__":
+    demo()
+    print("fine")
+"""
+
+
+def test_stray_prints_catches_every_stdout_write(qb, tmp_path, monkeypatch):
+    # Review finding: name heuristics, '!=' guards, aliases, builtins.print and
+    # sys.stdout.write slipped through; print(file=sys.stderr) was flagged.
     (tmp_path / "src").mkdir()
-    (tmp_path / "mcp_server.py").write_text(
-        "def tool():\n    print('oops')\n\n"
-        "def demo():\n    print('fine')\n\n"
-        "if __name__ == '__main__':\n    print('fine')\n"
-    )
+    (tmp_path / "mcp_server.py").write_text(STDOUT_SAMPLE)
     (tmp_path / "main.py").write_text("x = 1\n")
     (tmp_path / "src" / "a.py").write_text("class A:\n    def f(self):\n        print(1)\n")
     monkeypatch.setattr(qb, "ROOT", tmp_path)
-    problems = qb.stray_prints()
-    assert problems == [
-        "mcp_server.py:2: print() writes stdout",
+    assert qb.stray_prints() == [
+        "mcp_server.py:5: print() writes stdout",
+        "mcp_server.py:8: print() writes stdout",
+        "mcp_server.py:22: print used as a value (alias)",
+        "mcp_server.py:23: builtins.print writes stdout",
+        "mcp_server.py:24: sys.stdout writes stdout",
+        "mcp_server.py:27: print() writes stdout",
         "src/a.py:3: print() writes stdout",
     ]
 
@@ -123,3 +160,83 @@ def test_growth_against_base(qb, monkeypatch):
 def test_growth_check_skipped_when_base_has_no_baseline(qb, monkeypatch):
     monkeypatch.setattr(qb, "_git_show", lambda ref, path: "[project]\nname = 'x'\n")
     assert qb._growth_problems({"src/old.py": {"C901"}}, {"src.old"}, "main") == []
+
+
+def _with_config(extra_ruff="", extra_mypy="", ignore='["E501"]', strict="true"):
+    return f"""\
+[tool.ruff]
+line-length = 100
+[tool.ruff.lint]
+select = ["E", "W", "F", "B", "S", "T20", "UP", "SIM", "C90", "RUF", "PLE", "PLW", "ASYNC", "PGH"]
+ignore = {ignore}
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+{extra_ruff}
+# BEGIN-LEGACY-RUFF
+"src/old.py" = ["C901"]
+# END-LEGACY-RUFF
+
+[tool.mypy]
+files = ["mcp_server.py", "main.py", "src", "scripts"]
+strict = {strict}
+{extra_mypy}
+[[tool.mypy.overrides]]
+# BEGIN-LEGACY-MYPY
+module = [
+    "src.old",
+]
+ignore_errors = true
+# END-LEGACY-MYPY
+"""
+
+
+def test_clean_config_has_no_problems(qb):
+    assert qb.config_problems(_with_config()) == []
+
+
+@pytest.mark.parametrize(
+    "kwargs, needle",
+    [
+        # Review finding: exemptions outside the markers bypassed the rules.
+        ({"extra_ruff": '"src/core/new*.py" = ["S", "F"]'}, "outside the generated baseline"),
+        ({"extra_ruff": '"tests/**/x.py" = ["T201"]'}, "outside the generated baseline"),
+        ({"ignore": '["E501", "S"]'}, "ignore may only list"),
+        ({"strict": "false"}, "strict must be true"),
+        ({"extra_mypy": "disable_error_code = ['no-untyped-def']"}, "may not set"),
+    ],
+)
+def test_config_bypasses_are_rejected(qb, kwargs, needle):
+    assert any(needle in e for e in qb.config_problems(_with_config(**kwargs)))
+
+
+def test_second_mypy_override_is_rejected(qb):
+    text = (
+        _with_config() + '\n[[tool.mypy.overrides]]\nmodule = ["src.new"]\nignore_errors = true\n'
+    )
+    assert any("only the generated legacy block" in e for e in qb.config_problems(text))
+
+
+@pytest.mark.parametrize(
+    "source, flagged",
+    [
+        ("# mypy: ignore-errors\nx = 1\n", True),  # review finding
+        ("# ruff: noqa: S602\n", True),
+        ("# ruff: noqa\n", True),
+        ("# ruff: noqa: E741\n", False),
+        ("x = eval(s)  # noqa: S307\n", True),
+        ("x = eval(s)  # noqa: S307 - trusted constant input\n", False),
+        ("# S307: input is a constant\nx = eval(s)  # noqa: S307\n", False),
+        ("x = 1  # noqa: E741\n", False),
+    ],
+)
+def test_suppressions(qb, tmp_path, monkeypatch, source, flagged):
+    (tmp_path / "mod.py").write_text(source)
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert bool(qb.suppression_problems()) is flagged
+
+
+def test_repository_config_and_suppressions_are_clean(qb):
+    assert qb.config_problems((ROOT / "pyproject.toml").read_text()) == []
+    assert qb.suppression_problems() == []

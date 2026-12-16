@@ -85,8 +85,8 @@ markers = [
     "integration: marks tests as integration tests",
     "live: hits real upstream databases over the network (run with -m live)",
 ]
-# Warnings are errors (spec 013). Ignore only third-party ones we can't fix,
-# each with its source module, never our own.
+# Warnings are errors (spec 013). Ignore only third-party warnings we can't
+# fix, matched by exact message with a comment naming the source; never our own.
 filterwarnings = [
     "error",
     # fastapi imports opentelemetry._logs (third-party; reported to the importer)
@@ -256,7 +256,7 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Path", "f
 [tool.mypy]
 # Strict everywhere except the legacy modules below (spec 013).
 python_version = "3.10"
-files = ["mcp_server.py", "main.py", "src"]
+files = ["mcp_server.py", "main.py", "src", "scripts"]
 strict = true
 follow_imports = "silent"
 ignore_missing_imports = true  # libraries without type stubs

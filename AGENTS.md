@@ -108,7 +108,9 @@ tests must still pass.
 ## Code quality (strict gates, spec 013)
 
 All blocking in CI; tool versions pinned in the `dev` extra so local results
-match CI. Run them before every push (or `pre-commit install` once):
+match CI. Run them before every push. `pre-commit install` runs the format,
+lint and type checks on each commit, but not the baseline check, tests or
+audit:
 
 ```bash
 .venv/bin/isort . && .venv/bin/black .                  # format
@@ -121,29 +123,37 @@ match CI. Run them before every push (or `pre-commit install` once):
 
 - **Strict for new code.** Ruff runs pycodestyle, pyflakes, bugbear, bandit
   (security), print, pyupgrade, simplify, complexity (max 10), ruff and pylint
-  error/warning rules; mypy runs `--strict`. New files and the product path
-  (`mcp_server.py`, `src/core/{gene_search,orthologs,federated,germplasm,
-  protein_function,upstream}.py`, `src/adapters/_http_policy.py`) get no
-  exemptions.
+  error/warning rules, and bans blanket suppressions. `mypy --strict` covers
+  `mcp_server.py`, `main.py`, `src/` and `scripts/` (not `tests/` or
+  `examples/`). New files and the product path (`mcp_server.py`,
+  `src/core/{gene_search,orthologs,federated,germplasm,protein_function,
+  upstream}.py`, `src/adapters/_http_policy.py`) get no exemptions.
 - **Legacy baseline, shrink only.** Older files that don't meet the rules yet
   are listed in `pyproject.toml` between `BEGIN-LEGACY-RUFF`/`END-LEGACY-RUFF`
   (file → rules) and `BEGIN-LEGACY-MYPY`/`END-LEGACY-MYPY` (modules). The list
   is generated (`scripts/quality_baseline.py update`), never hand-edited. CI
   fails if a PR adds a file, rule or module to it, or if an entry is no longer
-  needed (fix the code, rerun `update`, commit). When you touch a legacy file,
-  prefer fixing its entry away.
+  needed (fix the code, rerun `update`, commit). It also rejects any other
+  weakening of the config (exemptions outside the markers beyond the fixed
+  ones for tests/examples/scripts, extra `ignore` rules, a second mypy
+  override, `strict = false`). When you touch a legacy file, prefer fixing its
+  entry away.
 - **Never exempt:** pyflakes (`F`: unused/undefined names, duplicate
   definitions), syntax (`E9`), pylint errors (`PLE`), bandit security (`S`),
   mutable/call defaults and loop closures (`B006`, `B008`, `B023`), blanket
   suppressions (`PGH`), and
-  `print()` outside `if __name__ == "__main__"`/demo functions in `src/` and
-  `mcp_server.py` (stdout carries MCP messages).
-- **Suppressions** are inline, name the rule and say why, e.g.
-  `# noqa: S314` with the reason on the line above, or
-  `# type: ignore[attr-defined]  # reason`. No blanket `# noqa` or
-  `# type: ignore`.
-- **Warnings are errors** in tests. Ignore a third-party warning only by its
-  exact message in `filterwarnings`, with a comment; never our own.
+  writing to stdout (`print`, `builtins.print`, `sys.stdout`) in `src/` and
+  `mcp_server.py` outside `if __name__ == "__main__":` blocks and the
+  functions they call (stdout carries MCP messages).
+- **Suppressions** are inline and name the rule (`# noqa: E741`,
+  `# type: ignore[attr-defined]`); blanket ones fail lint. A never-exempt rule
+  may be suppressed on one line only with a reason, after the code
+  (`# noqa: S311 - demo, not crypto`) or on the line above (`# S314: ...`);
+  CI checks this. `# mypy:` comments and file-wide `# ruff: noqa` for those
+  rules are rejected.
+- **Warnings are errors** in tests (including unclosed files and pipes).
+  Ignore a third-party warning only by its exact message in `filterwarnings`,
+  with a comment naming the source; never our own.
 - **Dependencies**: `pip-audit` blocks known-vulnerable versions; Dependabot
   opens weekly update PRs, which get the same CI and review as any change.
 - **Coverage** floors as in "Testing and periodic review".

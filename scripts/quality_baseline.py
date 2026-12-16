@@ -34,6 +34,7 @@ import tempfile
 import tomllib
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 PYPROJECT = ROOT / "pyproject.toml"
@@ -52,7 +53,7 @@ PRODUCT = [
 # Rules that must hold in every file: likely bugs and security problems.
 # (print is checked by stray_prints(): legacy adapters print only in __main__ demos.)
 FORBIDDEN = re.compile(r"^(F\d|E9|PLE|S\d|B006|B008|B023|PGH)")  # S\d: bandit, not SIM
-TYPED_ROOTS = ["mcp_server.py", "main.py", "src"]
+TYPED_ROOTS = ["mcp_server.py", "main.py", "src", "scripts"]
 
 RUFF_BEGIN = "# BEGIN-LEGACY-RUFF"
 RUFF_END = "# END-LEGACY-RUFF"
@@ -159,22 +160,213 @@ def mypy_failing_modules() -> set[str]:
 # ------------------------------------------------------------------ prints
 
 
+def _is_main_guard(node: ast.stmt) -> bool:
+    """``if __name__ == "__main__":`` exactly (not ``!=``, not other tests)."""
+    if not isinstance(node, ast.If) or not isinstance(node.test, ast.Compare):
+        return False
+    test = node.test
+    return (
+        isinstance(test.left, ast.Name)
+        and test.left.id == "__name__"
+        and len(test.ops) == 1
+        and isinstance(test.ops[0], ast.Eq)
+        and isinstance(test.comparators[0], ast.Constant)
+        and test.comparators[0].value == "__main__"
+    )
+
+
+def _called_names(nodes: list[ast.stmt]) -> set[str]:
+    return {
+        n.func.id
+        for node in nodes
+        for n in ast.walk(node)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+    }
+
+
+def _script_only(tree: ast.Module) -> set[int]:
+    """ids of top-level statements that only run as a script: ``__main__``
+    blocks and the top-level functions they call (transitively)."""
+    functions = {
+        n.name: n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    guards = [n for n in tree.body if _is_main_guard(n)]
+    exempt = {id(g) for g in guards}
+    pending = _called_names(list(guards))
+    seen: set[str] = set()
+    while pending:
+        name = pending.pop()
+        if name in seen or name not in functions:
+            continue
+        seen.add(name)
+        exempt.add(id(functions[name]))
+        pending |= _called_names([functions[name]])
+    return exempt
+
+
+def _stdout_uses(node: ast.AST) -> list[tuple[int, str]]:
+    """Ways a statement can write to stdout."""
+    found = []
+    calls = {id(n.func) for n in ast.walk(node) if isinstance(n, ast.Call)}
+    # Reading stdout's properties is harmless: sys.stdout.isatty(), .fileno()
+    harmless = {
+        id(n.value)
+        for n in ast.walk(node)
+        if isinstance(n, ast.Attribute) and n.attr in ("isatty", "fileno", "encoding")
+    }
+    for n in ast.walk(node):
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "print":
+            target = next((k.value for k in n.keywords if k.arg == "file"), None)
+            if target is None or ast.unparse(target) in ("sys.stdout", "sys.__stdout__"):
+                found.append((n.lineno, "print() writes stdout"))
+        elif isinstance(n, ast.Name) and n.id == "print" and id(n) not in calls:
+            found.append((n.lineno, "print used as a value (alias)"))
+        elif (
+            id(n) not in harmless
+            and isinstance(n, ast.Attribute)
+            and ast.unparse(n)
+            in (
+                "builtins.print",
+                "sys.stdout",
+                "sys.__stdout__",
+            )
+        ):
+            found.append((n.lineno, f"{ast.unparse(n)} writes stdout"))
+    return found
+
+
 def stray_prints() -> list[str]:
-    """print() calls outside __main__ blocks and demo/main functions."""
+    """Writes to stdout outside script-only code in the server's modules.
+
+    stdout carries MCP protocol messages (constitution II). Only code that runs
+    as a script - ``if __name__ == "__main__":`` blocks and the functions they
+    call - may print.
+    """
     problems = []
     files = [ROOT / "mcp_server.py", ROOT / "main.py", *sorted((ROOT / "src").rglob("*.py"))]
     for path in files:
         tree = ast.parse(path.read_text())
+        exempt = _script_only(tree)
+        rel = path.relative_to(ROOT)
+        if rel.as_posix() == "main.py":
+            continue  # the CLI entry point; it starts the stdio server itself
         for node in tree.body:
-            is_main = isinstance(node, ast.If) and "__name__" in ast.unparse(node.test)
-            is_demo = isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(
-                word in node.name for word in ("main", "demo", "example")
-            )
-            if is_main or is_demo:
+            if id(node) in exempt:
                 continue
-            for sub in ast.walk(node):
-                if isinstance(sub, ast.Call) and getattr(sub.func, "id", None) == "print":
-                    problems.append(f"{path.relative_to(ROOT)}:{sub.lineno}: print() writes stdout")
+            problems += [f"{rel}:{line}: {what}" for line, what in _stdout_uses(node)]
+    return problems
+
+
+# ----------------------------------------------------------------- config
+
+# Exemptions allowed outside the generated baseline: exactly these.
+ALLOWED_STATIC = {
+    "tests/**": {"S101", "S603"},
+    "examples/**": {"T201"},
+    "scripts/*.py": {"T201", "S603", "S607"},
+}
+REQUIRED_SELECT = {
+    "E", "W", "F", "B", "S", "T20", "UP", "SIM", "C90", "RUF", "PLE", "PLW", "ASYNC", "PGH",
+}  # fmt: skip
+ALLOWED_IGNORE = {"E501"}
+MYPY_KEYS = {
+    "python_version", "files", "strict", "follow_imports", "ignore_missing_imports",
+    "warn_unused_configs", "overrides",
+}  # fmt: skip
+
+
+def _ruff_config_problems(ruff_cfg: dict[str, Any], legacy: set[str]) -> list[str]:
+    lint = ruff_cfg.get("lint", {})
+    errors = []
+    missing = REQUIRED_SELECT - set(lint.get("select", []))
+    if missing:
+        errors.append(f"[tool.ruff.lint] select is missing {sorted(missing)}")
+    extra = set(lint.get("ignore", [])) - ALLOWED_IGNORE
+    if extra:
+        errors.append(
+            f"[tool.ruff.lint] ignore may only list {sorted(ALLOWED_IGNORE)}, not {sorted(extra)}"
+        )
+    for key in ("extend-ignore", "extend-per-file-ignores", "unfixable"):
+        if key in lint or key in ruff_cfg:
+            errors.append(f"[tool.ruff] {key} is not allowed; use the generated baseline")
+    if lint.get("mccabe", {}).get("max-complexity", 99) > 10:
+        errors.append("[tool.ruff.lint.mccabe] max-complexity must be <= 10")
+    for pattern, codes in lint.get("per-file-ignores", {}).items():
+        if pattern in legacy:
+            continue
+        allowed = ALLOWED_STATIC.get(pattern)
+        if allowed is None or not set(codes) <= allowed:
+            errors.append(
+                f"per-file-ignores {pattern!r} = {codes} is outside the generated baseline "
+                "and not one of the fixed exemptions"
+            )
+    return errors
+
+
+def _mypy_config_problems(mypy_cfg: dict[str, Any], legacy: set[str]) -> list[str]:
+    errors = []
+    unknown = set(mypy_cfg) - MYPY_KEYS
+    if unknown:
+        errors.append(f"[tool.mypy] may not set {sorted(unknown)}")
+    if mypy_cfg.get("strict") is not True:
+        errors.append("[tool.mypy] strict must be true")
+    missing = set(TYPED_ROOTS) - set(mypy_cfg.get("files", []))
+    if missing:
+        errors.append(f"[tool.mypy] files is missing {sorted(missing)}")
+    overrides = mypy_cfg.get("overrides", [])
+    if len(overrides) != 1 or set(overrides[0].get("module", [])) != legacy:
+        errors.append("[[tool.mypy.overrides]]: only the generated legacy block is allowed")
+    elif set(overrides[0]) != {"module", "ignore_errors"}:
+        errors.append("[[tool.mypy.overrides]]: the legacy block may only set ignore_errors")
+    return errors
+
+
+def config_problems(text: str) -> list[str]:
+    """Settings outside the baseline that would weaken the gates."""
+    tool = tomllib.loads(text)["tool"]
+    legacy_ruff, legacy_mypy = read_baseline(text)
+    return _ruff_config_problems(tool.get("ruff", {}), set(legacy_ruff)) + _mypy_config_problems(
+        tool.get("mypy", {}), legacy_mypy
+    )
+
+
+_NOQA = re.compile(r"#\s*noqa:\s*([A-Z]+[0-9]*(?:\s*,\s*[A-Z]+[0-9]*)*)(.*)$")
+_FILE_NOQA = re.compile(r"^\s*#\s*(?:ruff|flake8)\s*:\s*noqa", re.I)
+_MYPY_INLINE = re.compile(r"^\s*#\s*mypy\s*:", re.I)
+
+
+def suppression_problems() -> list[str]:
+    """Inline comments that would switch the gates off.
+
+    - ``# mypy: ...`` (e.g. ignore-errors) is not allowed anywhere;
+    - file-wide ``# ruff: noqa`` may not cover never-exempt rules;
+    - ``# noqa: <never-exempt rule>`` needs a reason, after the codes or in a
+      comment on the line above that names the rule.
+    """
+    problems = []
+    skip = {".venv", "venv", ".specify", ".claude", ".git", "build", "dist"}
+    for path in sorted(ROOT.rglob("*.py")):
+        rel = path.relative_to(ROOT)
+        if skip & set(rel.parts):
+            continue
+        lines = path.read_text().splitlines()
+        for i, line in enumerate(lines):
+            where = f"{rel}:{i + 1}"
+            if _MYPY_INLINE.match(line):
+                problems.append(f"{where}: '# mypy:' comments are not allowed")
+            if _FILE_NOQA.match(line):
+                rest = line.split("noqa", 1)[1]
+                codes = re.findall(r"[A-Z]+[0-9]*", rest)
+                if ":" not in rest or any(FORBIDDEN.match(c) for c in codes):
+                    problems.append(f"{where}: file-wide noqa may not cover bug/security rules")
+            match = _NOQA.search(line)
+            if not match:
+                continue
+            codes = [c.strip() for c in match.group(1).split(",")]
+            for code in (c for c in codes if FORBIDDEN.match(c)):
+                above = lines[i - 1] if i else ""
+                if not match.group(2).strip(" -:") and f"{code}:" not in above:
+                    problems.append(f"{where}: '# noqa: {code}' needs a reason")
     return problems
 
 
@@ -268,7 +460,9 @@ def _growth_problems(ruff: dict[str, set[str]], mypy: set[str], base: str) -> li
 
 def check(base: str | None) -> int:
     ruff, mypy = read_baseline(PYPROJECT.read_text())
-    errors = stray_prints() + _rule_problems(ruff, mypy) + _drift_problems(ruff, mypy)
+    text = PYPROJECT.read_text()
+    errors = stray_prints() + suppression_problems() + config_problems(text)
+    errors += _rule_problems(ruff, mypy) + _drift_problems(ruff, mypy)
     if base:
         errors += _growth_problems(ruff, mypy, base)
     for e in errors:

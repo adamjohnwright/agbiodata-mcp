@@ -2713,7 +2713,6 @@ class CropOntologyClient:
         logger.info(f"Exporting ontology {ontology_id} to OBO format")
 
         traits = self.get_traits_by_ontology(ontology_id)
-        CROP_ONTOLOGIES.get(ontology_id, ontology_id)
 
         lines = [
             "format-version: 1.2",

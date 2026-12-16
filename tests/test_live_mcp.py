@@ -74,6 +74,7 @@ def test_legacy_handshake_client_over_stdio():
     finally:
         proc.stdin.close()
         proc.wait(timeout=30)
+        proc.stdout.close()  # warnings are errors: no unclosed pipes (spec 013)
 
     assert responses[1]["result"]["protocolVersion"] == "2025-06-18"
     assert responses[2]["result"] == {}

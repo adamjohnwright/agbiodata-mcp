@@ -2945,11 +2945,8 @@ class PulseDBClient:
         """
         normalized_species = self._normalize_species(species)
 
-        # Get various counts (note: these may need to be estimated)
-        self.search_genes("", species=species, limit=1)
-        self.search_markers(species=species, limit=1)
-        self.search_snps(species=species, limit=1)
-        self.search_qtls(species=species, limit=1)
+        # Only the experiment count is available (no count endpoints for
+        # genes, markers, SNPs or QTLs), so don't spend requests on them.
         experiments = self.list_experiments(species=species)
 
         # Common name mapping
