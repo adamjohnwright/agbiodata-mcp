@@ -8,3 +8,6 @@ build/
 dist/
 .env
 .claude/settings.local.json
+.coverage
+coverage.xml
+htmlcov/

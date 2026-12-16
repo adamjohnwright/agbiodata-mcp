@@ -60,21 +60,45 @@ tests must still pass.
 3. CI must pass (`test (3.10)`, `test (3.11)`, `test (3.12)`, `lint`) before
    merging. `lint` fails on unformatted code: run `isort . && black .` before
    committing (versions pinned in the `dev` extra).
-4. **Adversarial review before merging.** Every PR gets an independent review
-   whose job is to break the change, not to approve it. Give the reviewer the
-   diff and the relevant code, not the author's conclusions (with an agent,
-   spawn a separate reviewer session/subagent; a human reviewer also counts).
-   Check at least:
-   - wrong or invented data presented as real, or claims the code doesn't back
-     (constitution I);
-   - edge cases and failure paths: empty/odd upstream responses, timeouts,
-     bad input, errors swallowed into "no results";
-   - impolite upstream behaviour: extra requests, retries, missing cache or
-     timeout (spec 007);
-   - tests that don't actually test the claim, or that hit the network.
-   Fix each finding or answer it in the PR, and summarise the review (findings
-   and what was done) in the PR description or a comment.
+4. **Adversarial review before merging** (constitution: required for every PR,
+   small fixes included; scale the depth to the change). The reviewer's job is
+   to break the change, not approve it.
+   - **Who**: not the person or session that wrote the change. A human, or a
+     fresh agent session/subagent given only the diff, the touched files and
+     this checklist, not the author's reasoning. If your agent can't start
+     one, ask a human.
+   - **Checklist** (at least):
+     - wrong or invented data presented as real; docs/README/tool descriptions
+       claiming more than the code does (constitution I);
+     - MCP contract: tool name/schema/description changes are breaking and
+       need a note; nothing written to stdout (II);
+     - failure paths: empty/odd upstream responses, timeouts, bad input,
+       errors swallowed into "no results"; errors use `success: false` +
+       `error`; federated calls still return partial results (IV);
+     - upstream politeness: extra requests, retries, missing cache or timeout
+       (spec 007);
+     - no secrets, and no feature that needs API keys/OAuth (V; public APIs
+       only);
+     - tests: do they fail without the change? Unit tests must not touch the
+       network unless marked `@pytest.mark.live`.
+   - **Record**: in the PR description (template provided), name the reviewer
+     (human, or tool + model), list what was checked, and for each finding give
+     the fix commit or the reason it was rejected. "No findings" still lists
+     what was checked. Re-review if the fixes change behaviour.
 5. Merge with a merge commit; the branch is deleted on merge.
+
+## Testing and periodic review
+
+- Write the test first where you can; a change without a test that fails
+  without it is incomplete. Offline unit tests mock HTTP; live checks go in
+  `tests/test_live_*.py` with `@pytest.mark.live`.
+- CI runs the suite with coverage and fails below the floors set in
+  `pyproject.toml`. Raise a floor when coverage rises; don't lower one without
+  saying why in the PR.
+- At least every 5 merged PRs or monthly (whichever comes first), review the
+  whole codebase or one area of it with fresh eyes (same adversarial stance and
+  checklist as PR reviews), then turn findings into specs, issues or fixes.
+  Record the review in `docs/reviews/YYYY-MM-DD-<area>.md`.
 
 ## Rules (summary — the constitution is authoritative)
 
@@ -86,6 +110,8 @@ tests must still pass.
 - Unit tests run offline (mock HTTP). Live-network tests are marked
   `@pytest.mark.live` and are not run by default.
 - No secrets in git. Credentials come from env vars (`NCBI_API_KEY`, etc.).
+- Every PR gets an adversarial review (see Git workflow); every behaviour
+  change ships with tests that would fail without it.
 - Use public APIs that need no credentials. Don't add features that need API
   keys or OAuth (e.g. Genesys) unless the maintainers decide otherwise.
 

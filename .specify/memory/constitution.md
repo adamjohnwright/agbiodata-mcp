@@ -1,7 +1,8 @@
 <!--
 Sync Impact Report
-- Version change: 1.0.0 → 1.0.1 (PATCH: workflow wording — PR-only merges)
-- Previous: template → 1.0.0 (initial ratification)
+- Version change: 1.0.1 → 1.1.0 (MINOR: adversarial review on every PR,
+  periodic whole-codebase review, tests with every change)
+- Previous: 1.0.0 → 1.0.1 (PATCH: PR-only merges); template → 1.0.0
 - Principles added: I–VI (all new)
 - Sections added: Technical Constraints, Development Workflow, Governance
 - Templates requiring updates: none (plan/spec/tasks templates reference the
@@ -68,6 +69,16 @@ must work with any MCP client, not only Claude. Agent instructions live in
 - All changes reach `main` through pull requests (branch protection enforces
   this); required CI checks MUST pass before merge.
 - CI (GitHub Actions) MUST be green on `main`.
+- Every PR, including small fixes, MUST receive an independent adversarial
+  review before merge: by a human or an agent session that did not write the
+  change, given the diff rather than the author's conclusions. Findings are
+  fixed or answered in the PR. Procedure and checklist: AGENTS.md.
+- Every change that alters behaviour MUST include tests that would fail
+  without it. CI enforces the coverage floors in `pyproject.toml`; floors may
+  rise but not fall without a stated reason.
+- The whole codebase (or one area at a time) MUST be reviewed periodically, at
+  least every 5 merged PRs or monthly, whichever comes first; findings become
+  specs, issues or fixes.
 
 ## Governance
 
@@ -78,4 +89,4 @@ Plans produced by `/speckit-plan` MUST include a Constitution Check against
 these principles; any violation must be justified in the plan's Complexity
 Tracking table.
 
-**Version**: 1.0.1 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-16
+**Version**: 1.1.0 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-16
