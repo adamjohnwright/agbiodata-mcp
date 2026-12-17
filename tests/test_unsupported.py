@@ -159,7 +159,14 @@ def test_main_api_without_fastapi_gives_a_clear_message(opted_in, monkeypatch, c
     monkeypatch.setattr(
         importlib.util, "find_spec", lambda name, *a: None if name == "fastapi" else real(name, *a)
     )
+    import src.api.fastapi_server as api
+
+    def must_not_start():
+        raise AssertionError("main() started the API instead of refusing")
+
+    monkeypatch.setattr(api, "main", must_not_start)  # fail, don't hang, without the fix
     monkeypatch.setattr(sys, "argv", ["agbiodata-mcp", "api"])
+    monkeypatch.setattr(sys, "path", list(sys.path))  # main() prepends ROOT
     with pytest.raises(SystemExit, match=r"agbiodata-mcp\[api\]"):
         entry.main()
 
@@ -169,5 +176,6 @@ def test_main_web_without_demo_file_gives_a_clear_message(opted_in, monkeypatch,
 
     monkeypatch.setattr(entry, "ROOT", tmp_path)
     monkeypatch.setattr(sys, "argv", ["agbiodata-mcp", "web"])
+    monkeypatch.setattr(sys, "path", list(sys.path))  # main() prepends ROOT
     with pytest.raises(SystemExit, match="source checkout"):
         entry.main()

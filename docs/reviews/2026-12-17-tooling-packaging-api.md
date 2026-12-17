@@ -38,6 +38,7 @@
 | 18 | Low | Workflow has no `permissions:` block | Planned, spec 017: `contents: read`. Tag pins kept (repo convention; Dependabot updates them). |
 | 19 | Low | `@no_type_check` not rejected; allowed mypy keys' values not checked; docstring says `main.py` is scanned for prints | Planned, spec 017. |
 | 20 | Low | API leaks `str(e)` in 500s; CORS `*` with credentials; hardcoded demo key unlocks `/metrics`; documented limits differ from code; `setup.py` mentions a missing extra | Done, spec 015: API switched off; not fixed. `setup.py` text: done, spec 016. |
+| 21 | Low | (Found in PR #25 review.) The server drops replies still in flight when stdin reaches EOF, so a one-shot pipe (`cmd < requests.jsonl`) can lose answers; real MCP clients keep stdin open | Planned: follow-up spec (finish in-flight requests before shutdown). The smoke test keeps stdin open like a client. |
 
 Held up: non-editable install and the Docker image both serve 9 tools over
 stdio with nothing but JSON-RPC on stdout; offline suite passes; baseline

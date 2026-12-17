@@ -25,7 +25,8 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 # The MCP server only; the REST API extra is switched off (spec 015).
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir .
+    pip install --no-cache-dir . && \
+    pip uninstall -y setuptools
 
 # ==============================================================================
 # Stage 2: development image (runs the offline test suite)
