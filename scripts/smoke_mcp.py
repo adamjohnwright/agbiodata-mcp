@@ -14,6 +14,10 @@ any upstream request, so the check needs no network). It fails unless:
   a tool handler really runs;
 - every stdout line is a JSON-RPC 2.0 message;
 - the server exits with code 0 after stdin closes.
+
+If the server hangs on shutdown it is killed after 30 s. For `docker run`
+that kills the docker client only; the container may keep running (add
+`--init`, or remove it by hand). CI runners are discarded, so CI is unaffected.
 """
 
 import json
@@ -114,7 +118,11 @@ def _exchange(command: list[str]) -> tuple[list[str], int | None, str]:
             proc.wait()
             code = None
         while not eof:  # anything written after the last reply
-            line = lines.get(timeout=5)
+            try:
+                line = lines.get(timeout=5)
+            except queue.Empty:  # a leftover child process still holds stdout
+                out.append("<stdout still open 5 s after the server exited>")
+                break
             if line is None:
                 break
             out.append(line)
