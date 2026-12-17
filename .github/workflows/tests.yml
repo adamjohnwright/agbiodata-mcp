@@ -117,3 +117,31 @@ jobs:
 
       - name: Audit installed dependencies for known vulnerabilities
         run: pip-audit --skip-editable --progress-spinner off
+
+  # Spec 016: the installed package and the Docker image really serve the
+  # tools over stdio (no network needed: tools/list only).
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install the package (not editable) into a fresh venv
+        run: |
+          python -m venv "$RUNNER_TEMP/pkg"
+          "$RUNNER_TEMP/pkg/bin/pip" install --upgrade pip
+          "$RUNNER_TEMP/pkg/bin/pip" install .
+
+      - name: Smoke-test the installed server
+        run: python scripts/smoke_mcp.py "$RUNNER_TEMP/pkg/bin/agbiodata-mcp"
+
+      - name: Build the Docker image
+        run: docker build -t agbiodata-mcp:ci .
+
+      - name: Smoke-test the image with no network
+        run: python scripts/smoke_mcp.py docker run -i --rm --network none agbiodata-mcp:ci

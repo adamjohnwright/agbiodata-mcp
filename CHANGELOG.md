@@ -43,6 +43,9 @@ summarised; see `specs/` and `docs/reviews/` for detail.
   `filter` (spec 004).
 
 ### Internal
+- Docker image runs the MCP server on stdio (`docker run -i --rm
+  agbiodata-mcp`); no health check or restart loop polling upstreams. CI
+  smoke-tests the installed package and the image (spec 016).
 - REST API (`src/api/`) and web demo switched off, code kept: they start
   only with `AGBIODATA_ENABLE_UNSUPPORTED=1`; `/enrichment` and `/blast`
   answer 410 (spec 015).
