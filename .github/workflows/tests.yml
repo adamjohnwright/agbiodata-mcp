@@ -7,6 +7,11 @@ on:
     branches: [main, master, develop]
   workflow_dispatch:
 
+
+# Read-only token: CI never writes to the repo (spec 017).
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest

@@ -214,7 +214,11 @@ ignore_errors = true
 # END-LEGACY-MYPY
 
 [tool.pytest.ini_options]
-addopts = ["-v"]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = ["-v", "--strict-markers"]
 filterwarnings = [
     "error",
     "ignore:The opentelemetry._logs module is deprecated:DeprecationWarning",
@@ -322,8 +326,8 @@ def test_repository_has_no_alternate_configs(qb):
             '"ignore::DeprecationWarning"',
             "only 'ignore:<exact message>:<Category>'",
         ),
-        ('addopts = ["-v"]', 'addopts = ["-v", "-W", "ignore"]', "addopts"),
-        ('addopts = ["-v"]', 'addopts = ["-p no:warnings"]', "addopts"),
+        ('addopts = ["-v", "--strict-markers"]', 'addopts = ["-v", "-W", "ignore"]', "addopts"),
+        ('addopts = ["-v", "--strict-markers"]', 'addopts = ["-p no:warnings"]', "addopts"),
         (  # final review: pytest reads the message as a regex
             '"ignore:The opentelemetry._logs module is deprecated:DeprecationWarning"',
             '"ignore:.*.*.*.*.*.*.*.*:DeprecationWarning"',
@@ -340,10 +344,18 @@ def test_more_config_bypasses_are_rejected(qb, old, new, needle):
 IG = "ign" + "ore"  # built up so this file isn't flagged by the check it tests
 
 
+def _snippet(code):
+    """Make a sample line parse: give a `with ...:` line a body."""
+    return code + ("\n    pass\n" if code.rstrip().endswith(":") else "\n")
+
+
+SF = "simple" + "filter"
+
+
 @pytest.mark.parametrize(
     "line, flagged",
     [
-        (f'warnings.simplefilter("{IG}")', True),
+        (f'warnings.{SF}("{IG}")', True),
         (f"warnings.filterwarnings('{IG}', category=DeprecationWarning)", True),
         (f'pytestmark = pytest.mark.filterwarnings("{IG}")', True),
         (f'warnings.filterwarnings(action="{IG}")', True),  # final review
@@ -352,7 +364,7 @@ IG = "ign" + "ore"  # built up so this file isn't flagged by the check it tests
 )
 def test_tests_may_not_switch_warnings_off(qb, tmp_path, monkeypatch, line, flagged):
     (tmp_path / "tests").mkdir()
-    (tmp_path / "tests" / "test_x.py").write_text(line + "\n")
+    (tmp_path / "tests" / "test_x.py").write_text(_snippet(line))
     monkeypatch.setattr(qb, "ROOT", tmp_path)
     assert bool(qb.test_warning_problems()) is flagged
 
@@ -362,3 +374,345 @@ def test_ignore_and_pytest_ini_files_are_rejected(qb, tmp_path, monkeypatch, nam
     (tmp_path / name).write_text("src/core/newmod.py\n")
     monkeypatch.setattr(qb, "ROOT", tmp_path)
     assert len(qb.alternate_config_problems()) == 1
+
+
+# -- spec 017: gaps found by the 2026-12-17 periodic review ----------------
+
+
+@pytest.mark.parametrize(
+    "old, new, needle",
+    [
+        (  # dots match any character: this ignores almost every warning
+            '"ignore:The opentelemetry._logs module is deprecated:DeprecationWarning"',
+            '"ignore:..........:DeprecationWarning"',
+            "only 'ignore:<exact message>:<Category>'",
+        ),
+        (  # Warning is the base class: every category
+            '"ignore:The opentelemetry._logs module is deprecated:DeprecationWarning"',
+            '"ignore:The opentelemetry._logs module is deprecated:Warning"',
+            "only 'ignore:<exact message>:<Category>'",
+        ),
+        (
+            'addopts = ["-v", "--strict-markers"]',
+            'addopts = ["-o", "filterwarnings=ignore"]',
+            "addopts",
+        ),
+        (
+            'addopts = ["-v", "--strict-markers"]',
+            'addopts = ["--override-ini=filterwarnings="]',
+            "addopts",
+        ),
+        ("strict = true", 'strict = true\nfollow_imports = "skip"', "follow_imports"),
+        ("strict = true", 'strict = true\npython_version = "3.13"', "python_version"),
+    ],
+)
+def test_spec017_config_bypasses_are_rejected(qb, old, new, needle):
+    text = _with_config()
+    assert old in text
+    assert any(needle in e for e in qb.config_problems(text.replace(old, new)))
+
+
+def test_build_and_dist_may_be_excluded(qb):
+    text = _with_config().replace(
+        "respect-gitignore = false",
+        'respect-gitignore = false\nextend-exclude = [".specify", "build", "dist"]',
+    )
+    assert qb.config_problems(text) == []
+
+
+RW = "reset" + "warnings"
+CW = "catch_" + "warnings"
+AL = "addini" + "value_line"
+AW = "alw" + "ays"
+
+
+@pytest.mark.parametrize(
+    "line, flagged",
+    [
+        (f'warnings.{SF}("default")', True),
+        (f"warnings.{RW}()", True),
+        (f'with warnings.{CW}(action="{IG}"):', True),
+        (f'warnings.filterwarnings(category=DeprecationWarning, action="{IG}")', True),
+        (f'warnings.filterwarnings("{AW}")', True),
+        (f'config.{AL}("filterwarnings", "{IG}")', True),
+        (f"with warnings.{CW}(record=True) as w:", False),
+        ("warnings.warn('x', DeprecationWarning)", False),
+    ],
+)
+def test_spec017_tests_may_not_change_warning_filters(qb, tmp_path, monkeypatch, line, flagged):
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_x.py").write_text(_snippet(line))
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert bool(qb.test_warning_problems()) is flagged
+
+
+def test_root_conftest_is_scanned(qb, tmp_path, monkeypatch):
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "conftest.py").write_text(f'import warnings\nwarnings.{SF}("{IG}")\n')
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert qb.test_warning_problems() == [
+        "conftest.py:2: tests may not ignore warnings",
+    ]
+
+
+NTC = "no_type_" + "check"
+
+
+@pytest.mark.parametrize(
+    "where, flagged", [("src/mod.py", True), ("scripts/s.py", True), ("tests/test_m.py", False)]
+)
+def test_decorator_skipping_type_checks_is_rejected(qb, tmp_path, monkeypatch, where, flagged):
+    path = tmp_path / where
+    path.parent.mkdir(parents=True)
+    path.write_text(f"from typing import {NTC}\n\n@{NTC}\ndef f(x): return x\n")
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert bool(qb.suppression_problems()) is flagged
+
+
+PRODUCT_FILES = [
+    "mcp_server.py",
+    "src/core/gene_search.py",
+    "src/core/orthologs.py",
+    "src/core/federated.py",
+    "src/core/germplasm.py",
+    "src/core/protein_function.py",
+    "src/core/upstream.py",
+    "src/adapters/_http_policy.py",
+]
+GOOD_SCRIPT = (
+    "set -euo pipefail\n"
+    '"$PY" -m coverage report --format=total\n'
+    '"$PY" -m coverage report --fail-under=94 --include=\\\n' + ",\\\n".join(PRODUCT_FILES) + "\n"
+)
+
+
+def _floor_repo(tmp_path, monkeypatch, qb, whole, product, base_whole=25, base_product=94):
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    monkeypatch.setattr(qb, "PYPROJECT", tmp_path / "pyproject.toml")
+    (tmp_path / "scripts").mkdir()
+    pyproject = "[tool.coverage.run]\nbranch = true\n[tool.coverage.report]\nfail_under = {}\n"
+    script = GOOD_SCRIPT.replace("--fail-under=94", "--fail-under={}")
+    (tmp_path / "pyproject.toml").write_text(pyproject.format(whole))
+    (tmp_path / qb.COVERAGE_SCRIPT).write_text(script.format(product) if product else "true\n")
+    base = {
+        "pyproject.toml": pyproject.format(base_whole),
+        qb.COVERAGE_SCRIPT: script.format(base_product),
+    }
+    monkeypatch.setattr(qb, "_git_show", lambda ref, path: base[path])
+
+
+@pytest.mark.parametrize(
+    "whole, product, bad",
+    [(25, 94, False), (30, 95, False), (20, 94, True), (25, 90, True), (25, None, True)],
+)
+def test_coverage_floors_may_not_drop(qb, tmp_path, monkeypatch, whole, product, bad):
+    _floor_repo(tmp_path, monkeypatch, qb, whole, product)
+    assert bool(qb._floor_problems("origin/main")) is bad
+
+
+def test_repository_floors_match_main_or_higher(qb):
+    import subprocess
+
+    try:
+        problems = qb._floor_problems("main")
+    except subprocess.CalledProcessError:
+        pytest.skip("no local main branch")
+    assert problems == []
+
+
+# -- spec 017 review round 1 ------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        f'pytestmark = pytest.mark.filterwarnings(\n    "{IG}::DeprecationWarning"\n)\n',
+        f'import warnings\nwith warnings.{CW}(\n    action="{IG}"\n):\n    pass\n',
+        f'def pytest_configure(config):\n    config.{AL}(\n        "filterwarnings", "{IG}::X"\n    )\n',
+        'import warnings\nwarnings.filters.insert(0, ("x", None, Warning, None, 0))\n',
+        "import warnings\nwarnings._filters_" + "mutated()\n",
+    ],
+)
+def test_wrapped_and_direct_filter_changes_are_found(qb, tmp_path, monkeypatch, source):
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "conftest.py").write_text(source)
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert qb.test_warning_problems()
+
+
+@pytest.mark.parametrize("name", ["pytest.toml", ".pytest.toml", ".pytest.ini"])
+def test_pytest9_config_files_are_rejected(qb, tmp_path, monkeypatch, name):
+    (tmp_path / name).write_text("[pytest]\n")
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert len(qb.alternate_config_problems()) == 1
+
+
+@pytest.mark.parametrize(
+    "addopts",
+    [
+        '"-v -W ignore"',
+        '["-vWignore::DeprecationWarning"]',
+        '["-p", "no:unraisableexception"]',
+        '["--ignore=tests/test_warnings_canary.py"]',
+        '["-k", "not canary"]',
+        '["--deselect", "tests/test_warnings_canary.py"]',
+    ],
+)
+def test_addopts_allowlist(qb, addopts):
+    text = _with_config().replace('addopts = ["-v", "--strict-markers"]', f"addopts = {addopts}")
+    assert any("addopts" in e for e in qb.config_problems(text))
+
+
+def test_good_coverage_script_parses(qb):
+    assert qb._product_floor(GOOD_SCRIPT) == (94.0, [])
+
+
+def test_repository_coverage_script_parses(qb):
+    floor, problems = qb._product_floor((ROOT / qb.COVERAGE_SCRIPT).read_text())
+    assert floor is not None and problems == []
+
+
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ("src/adapters/_http_policy.py\n", "src/adapters/_http_policy.py || true\n"),
+        ("--fail-under=94", '--fail-under="10"'),
+        ("--fail-under=94", "--fail-under=94.0e-9"),
+        ("src/core/federated.py,\\\n", ""),
+        ("set -euo pipefail\n", ""),
+        (
+            '"$PY" -m coverage report --format=total',
+            '"$PY" -m coverage report --format=total; true',
+        ),
+    ],
+)
+def test_coverage_script_tricks_are_rejected(qb, old, new):
+    assert old in GOOD_SCRIPT
+    assert qb._product_floor(GOOD_SCRIPT.replace(old, new))[1]
+
+
+def test_comment_does_not_count_as_floor(qb):
+    script = GOOD_SCRIPT.replace("--fail-under=94 ", "") + "# --fail-under=94\n"
+    assert qb._product_floor(script)[0] is None
+
+
+COV = """[tool.coverage.run]
+source = ["src", "mcp_server"]
+omit = ["*/tests/*"]
+[tool.coverage.report]
+fail_under = 25
+exclude_lines = ["pragma: no cover"]
+"""
+
+
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ('omit = ["*/tests/*"]', 'omit = ["*/tests/*", "src/core/*"]'),
+        ('exclude_lines = ["pragma: no cover"]', 'exclude_lines = ["pragma: no cover", "def "]'),
+        ("fail_under = 25", 'fail_under = 25\nexclude_also = ["def "]'),
+        ('source = ["src", "mcp_server"]', 'source = ["src"]'),
+    ],
+)
+def test_coverage_settings_may_not_shrink_what_is_measured(qb, old, new):
+    assert qb._coverage_setting_problems(COV, COV.replace(old, new), "main")
+
+
+# -- spec 017 review round 2 ------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        f'QUIET = "{IG}::DeprecationWarning"\npytestmark = pytest.mark.filterwarnings(QUIET)\n',
+        f'key = "filter" + "warnings"\nconfig.{AL}(key, "{IG}::X")\n',
+        'pytestmark = pytest.mark.filterwarnings("i::DeprecationWarning")\n',
+        'pytestmark = pytest.mark.filterwarnings("::DeprecationWarning")\n',
+        f'pytestmark = pytest.mark.filterwarnings(" {IG}::DeprecationWarning")\n',
+        f"from warnings import {SF} as quiet\n",
+        f'getattr(warnings, "{SF}")("{IG}")\n',
+        "import warnings as w\nw.filters.insert(0, None)\n",
+        f'with warnings.{CW}(**{{"action": "{IG}"}}):\n    pass\n',
+        'monkeypatch.setattr(warnings, "warn", lambda *a, **k: None)\n',
+    ],
+)
+def test_round2_filter_changes_are_found(qb, tmp_path, monkeypatch, source):
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_x.py").write_text(source)
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert qb.test_warning_problems()
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'pytestmark = pytest.mark.filterwarnings("error")\n',
+        "import warnings\nwarnings.warn('x', DeprecationWarning, stacklevel=1)\n",
+        "with pytest.warns(DeprecationWarning):\n    pass\n",
+    ],
+)
+def test_round2_legitimate_code_is_not_flagged(qb, tmp_path, monkeypatch, source):
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_x.py").write_text(source)
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert qb.test_warning_problems() == []
+
+
+@pytest.mark.parametrize(
+    "name, content",
+    [
+        (".coveragerc", "[report]\nfail_under = 1\n"),
+        ("setup.cfg", "[coverage:report]\nfail_under = 1\n"),
+        ("tox.ini", "[pytest]\naddopts = -p no:warnings\n"),
+    ],
+)
+def test_coverage_and_pytest_side_configs_are_rejected(qb, tmp_path, monkeypatch, name, content):
+    (tmp_path / name).write_text(content)
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert len(qb.alternate_config_problems()) == 1
+
+
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ("set -euo pipefail\n", "set -euo pipefail\nexit 0\n"),
+        ("set -euo pipefail\n", "set -euo pipefail\nset +e\n"),
+        ("set -euo pipefail\n", "set -euo pipefail\nPY=true\n"),
+        ("--fail-under=94 ", "--fail-under=94 --omit=src/core/federated.py "),
+        ("--format=total", "--format=total --rcfile=setup.cfg"),
+    ],
+)
+def test_coverage_script_flow_tricks_are_rejected(qb, old, new):
+    assert old in GOOD_SCRIPT
+    assert qb._product_floor(GOOD_SCRIPT.replace(old, new))[1]
+
+
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ("fail_under = 25", 'fail_under = 25\nomit = ["src/core/*"]'),
+        ('omit = ["*/tests/*"]', 'omit = ["*/tests/*"]\ninclude = ["src/adapters/*"]'),
+    ],
+)
+def test_more_coverage_settings_may_not_shrink(qb, old, new):
+    base = COV.replace("[tool.coverage.run]\n", "[tool.coverage.run]\nbranch = true\n")
+    assert qb._coverage_setting_problems(base, base.replace(old, new), "main")
+
+
+def test_branch_coverage_stays_on(qb):
+    base = COV.replace("[tool.coverage.run]\n", "[tool.coverage.run]\nbranch = true\n")
+    assert qb._coverage_setting_problems(base, base, "main") == []
+    assert qb._coverage_setting_problems(base, base.replace("true", "false"), "main")
+
+
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ('python_files = ["test_*.py"]', 'python_files = ["test_w*.py"]'),
+        ('addopts = ["-v", "--strict-markers"]', 'addopts = ["-v"]'),
+    ],
+)
+def test_pytest_discovery_and_strict_markers_pinned(qb, old, new):
+    text = _with_config()
+    assert old in text
+    assert qb.config_problems(text.replace(old, new))

@@ -59,7 +59,7 @@ tests must still pass.
    branch matching their `specs/` folder).
 2. Commit, push the branch, open a pull request against `main`.
 3. CI must pass (`test (3.10)`, `test (3.11)`, `test (3.12)`, `lint`,
-   `type-check`, `audit`) before merging. See "Code quality" below; run the
+   `type-check`, `audit`, `package`) before merging. See "Code quality" below; run the
    same checks locally before pushing.
 4. **Adversarial review before merging** (constitution: required for every PR,
    small fixes included; scale the depth to the change). The reviewer's job is
@@ -80,6 +80,12 @@ tests must still pass.
        (spec 007);
      - no secrets, and no feature that needs API keys/OAuth (V; public APIs
        only);
+     - test and CI code: PR test code runs before the gates in CI, so check
+       it doesn't write `$GITHUB_ENV`, `.coverage`, `pyproject.toml` or the
+       gate scripts (the gates can't detect that themselves);
+     - workflow diffs: no CI step removed or weakened; no code hidden from
+       mypy under `if not TYPE_CHECKING:`; no broad `pytest.warns(Warning)` or
+       `recwarn` swallowing our own warnings (also beyond the gates);
      - tests: do they fail without the change? Unit tests must not touch the
        network unless marked `@pytest.mark.live`.
    - **Record**: in the PR description (template provided), name the reviewer
@@ -156,19 +162,32 @@ audit:
   may be suppressed on one line only with a reason of at least three words,
   after the code (`# noqa: S311 - demo, not crypto`) or on the line above
   starting with the rule (`# S314: expat blocks entity expansion`); CI checks
-  that a reason is there, reviewers check that it holds. `# mypy:` comments and file-wide `# ruff: noqa` for those
+  that a reason is there, reviewers check that it holds. `# mypy:` comments, `@typing.no_type_check` (outside tests) and file-wide `# ruff: noqa` for those
   rules are rejected.
 - **Warnings are errors** in tests (including unclosed files and pipes).
   Ignore a third-party warning only by its exact message in `filterwarnings`
-  (`ignore:<message>:<Category>`), with a comment naming the source; never our
-  own. CI rejects other filters, warning options in `addopts`, and tests that
-  switch warnings off (use `pytest.warns` to expect one).
+  (`ignore:<message>:<Category>`, at least 10 letters, a specific category,
+  not `Warning`), with a comment naming the source; never our own. CI rejects
+  other filters, warning or `-o`/`--override-ini` options in `addopts`, and
+  test code (including any `conftest.py`, found in the syntax tree, so line
+  wrapping doesn't hide it) that changes warning filters (use `pytest.warns`
+  to expect one). `addopts` is an allowlist with `--strict-markers` required;
+  test discovery settings are pinned; `pytest.toml`, `.pytest.ini` and
+  `.coveragerc` are rejected. `tests/test_warnings_canary.py` proves our
+  own warning still fails a run.
 - **Nothing hides files from lint**: ruff ignores `.gitignore`/`.ignore`
   entries (`respect-gitignore = false`), and `.ignore` or `pytest.ini` files
   are rejected.
 - **Dependencies**: `pip-audit` blocks known-vulnerable versions; Dependabot
   opens weekly update PRs, which get the same CI and review as any change.
-- **Coverage** floors as in "Testing and periodic review".
+- **Coverage** floors as in "Testing and periodic review"; the baseline
+  check fails if `fail_under` or the product-path floor in
+  `scripts/check_coverage.sh` is lower than on `main`, if the script's
+  coverage commands are chained or piped, if the product floor stops
+  covering every product file, or if `omit`/`exclude_*` grow or `source`
+  shrinks.
+- **Packaging**: the `package` job installs the wheel (not editable) and builds
+  the Docker image, and `scripts/smoke_mcp.py` checks both serve the tools.
 
 ## Rules (summary — the constitution is authoritative)
 

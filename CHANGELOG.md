@@ -43,6 +43,9 @@ summarised; see `specs/` and `docs/reviews/` for detail.
   `filter` (spec 004).
 
 ### Internal
+- Quality gates harder to weaken: stricter warning filters and test checks,
+  a warnings canary, coverage floors compared with `main`, read-only CI
+  token (spec 017).
 - Docker image runs the MCP server on stdio (`docker run -i --rm
   agbiodata-mcp`); no health check or restart loop polling upstreams. CI
   smoke-tests the installed package and the image (spec 016).
