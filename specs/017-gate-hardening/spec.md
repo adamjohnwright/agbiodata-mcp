@@ -18,16 +18,22 @@ token had default permissions.
 
 - **FR-1** A warning ignore needs ≥10 letters of literal message and a specific
   category (not `Warning`, `UserWarning`, `Exception`, `BaseException`).
-- **FR-2** `addopts` may not contain `-o`/`--override-ini` (nor the existing
-  warning options).
-- **FR-3** Test code (everything under `tests/` and every `conftest.py`) may
-  not call `simplefilter` or `resetwarnings`, set a non-error action through
+- **FR-2** `addopts` is a list of allowlisted options only (`-v`, `-q`, `-ra`,
+  `--strict-markers`, `--strict-config`, `-m "not live"`, `--tb=…`); pytest
+  config files other than pyproject.toml (`pytest.ini`, `.pytest.ini`,
+  `pytest.toml`, `.pytest.toml`) are rejected.
+- **FR-3** Test code (everything under `tests/` and every `conftest.py`),
+  inspected as a syntax tree so wrapping can't hide a call, may not touch
+  `warnings.filters`, call `simplefilter` or `resetwarnings`, set a non-error action through
   `filterwarnings`/`catch_warnings`, or add `filterwarnings` ini lines.
 - **FR-4** A canary test runs pytest with the real configuration on a test
   that emits our own `DeprecationWarning` and requires a failure.
 - **FR-5** `check --base` fails if `[tool.coverage.report] fail_under` or the
   product-path `--fail-under` in `scripts/check_coverage.sh` is lower than on
-  the base, or removed.
+  the base, or removed; the script's coverage commands may not be chained,
+  piped or commented out, the floor must be a plain integer, it must cover
+  every product file, and `omit`/`exclude_lines`/`exclude_also` may not grow
+  nor `source` shrink.
 - **FR-6** `@no_type_check` is rejected outside tests; `follow_imports` must be
   `silent`/`normal` and `python_version` `3.10`.
 - **FR-7** `build`/`dist` are excluded from ruff and the checker accepts that.
@@ -36,6 +42,11 @@ token had default permissions.
   and could write `$GITHUB_ENV`, `.coverage` or gate files; reviewers check it.
 
 ## Out of scope
+
+Review-only (AGENTS.md checklist): conftest hooks or plugins that target the
+canary by name, code under `if not TYPE_CHECKING:`, removed CI steps, broad
+`pytest.warns(Warning)`/`recwarn`, `# pragma: no cover`.
+
 
 CODEOWNERS with required review (rejected: one maintainer could not merge
 their own PRs); SHA-pinning actions (Dependabot keeps tag pins current).

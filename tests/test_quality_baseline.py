@@ -338,6 +338,13 @@ def test_more_config_bypasses_are_rejected(qb, old, new, needle):
 
 
 IG = "ign" + "ore"  # built up so this file isn't flagged by the check it tests
+
+
+def _snippet(code):
+    """Make a sample line parse: give a `with ...:` line a body."""
+    return code + ("\n    pass\n" if code.rstrip().endswith(":") else "\n")
+
+
 SF = "simple" + "filter"
 
 
@@ -353,7 +360,7 @@ SF = "simple" + "filter"
 )
 def test_tests_may_not_switch_warnings_off(qb, tmp_path, monkeypatch, line, flagged):
     (tmp_path / "tests").mkdir()
-    (tmp_path / "tests" / "test_x.py").write_text(line + "\n")
+    (tmp_path / "tests" / "test_x.py").write_text(_snippet(line))
     monkeypatch.setattr(qb, "ROOT", tmp_path)
     assert bool(qb.test_warning_problems()) is flagged
 
@@ -422,7 +429,7 @@ AW = "alw" + "ays"
 )
 def test_spec017_tests_may_not_change_warning_filters(qb, tmp_path, monkeypatch, line, flagged):
     (tmp_path / "tests").mkdir()
-    (tmp_path / "tests" / "test_x.py").write_text(line + "\n")
+    (tmp_path / "tests" / "test_x.py").write_text(_snippet(line))
     monkeypatch.setattr(qb, "ROOT", tmp_path)
     assert bool(qb.test_warning_problems()) is flagged
 
@@ -450,12 +457,29 @@ def test_decorator_skipping_type_checks_is_rejected(qb, tmp_path, monkeypatch, w
     assert bool(qb.suppression_problems()) is flagged
 
 
+PRODUCT_FILES = [
+    "mcp_server.py",
+    "src/core/gene_search.py",
+    "src/core/orthologs.py",
+    "src/core/federated.py",
+    "src/core/germplasm.py",
+    "src/core/protein_function.py",
+    "src/core/upstream.py",
+    "src/adapters/_http_policy.py",
+]
+GOOD_SCRIPT = (
+    "set -euo pipefail\n"
+    '"$PY" -m coverage report --format=total\n'
+    '"$PY" -m coverage report --fail-under=94 --include=\\\n' + ",\\\n".join(PRODUCT_FILES) + "\n"
+)
+
+
 def _floor_repo(tmp_path, monkeypatch, qb, whole, product, base_whole=25, base_product=94):
     monkeypatch.setattr(qb, "ROOT", tmp_path)
     monkeypatch.setattr(qb, "PYPROJECT", tmp_path / "pyproject.toml")
     (tmp_path / "scripts").mkdir()
     pyproject = "[tool.coverage.report]\nfail_under = {}\n"
-    script = "coverage report --fail-under={} --include=x\n"
+    script = GOOD_SCRIPT.replace("--fail-under=94", "--fail-under={}")
     (tmp_path / "pyproject.toml").write_text(pyproject.format(whole))
     (tmp_path / qb.COVERAGE_SCRIPT).write_text(script.format(product) if product else "true\n")
     base = {
@@ -482,3 +506,101 @@ def test_repository_floors_match_main_or_higher(qb):
     except subprocess.CalledProcessError:
         pytest.skip("no local main branch")
     assert problems == []
+
+
+# -- spec 017 review round 1 ------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        f'pytestmark = pytest.mark.filterwarnings(\n    "{IG}::DeprecationWarning"\n)\n',
+        f'import warnings\nwith warnings.{CW}(\n    action="{IG}"\n):\n    pass\n',
+        f'def pytest_configure(config):\n    config.{AL}(\n        "filterwarnings", "{IG}::X"\n    )\n',
+        'import warnings\nwarnings.filters.insert(0, ("x", None, Warning, None, 0))\n',
+        "import warnings\nwarnings._filters_" + "mutated()\n",
+    ],
+)
+def test_wrapped_and_direct_filter_changes_are_found(qb, tmp_path, monkeypatch, source):
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "conftest.py").write_text(source)
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert qb.test_warning_problems()
+
+
+@pytest.mark.parametrize("name", ["pytest.toml", ".pytest.toml", ".pytest.ini"])
+def test_pytest9_config_files_are_rejected(qb, tmp_path, monkeypatch, name):
+    (tmp_path / name).write_text("[pytest]\n")
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert len(qb.alternate_config_problems()) == 1
+
+
+@pytest.mark.parametrize(
+    "addopts",
+    [
+        '"-v -W ignore"',
+        '["-vWignore::DeprecationWarning"]',
+        '["-p", "no:unraisableexception"]',
+        '["--ignore=tests/test_warnings_canary.py"]',
+        '["-k", "not canary"]',
+        '["--deselect", "tests/test_warnings_canary.py"]',
+    ],
+)
+def test_addopts_allowlist(qb, addopts):
+    text = _with_config().replace('addopts = ["-v"]', f"addopts = {addopts}")
+    assert any("addopts" in e for e in qb.config_problems(text))
+
+
+def test_good_coverage_script_parses(qb):
+    assert qb._product_floor(GOOD_SCRIPT) == (94.0, [])
+
+
+def test_repository_coverage_script_parses(qb):
+    floor, problems = qb._product_floor((ROOT / qb.COVERAGE_SCRIPT).read_text())
+    assert floor is not None and problems == []
+
+
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ("src/adapters/_http_policy.py\n", "src/adapters/_http_policy.py || true\n"),
+        ("--fail-under=94", '--fail-under="10"'),
+        ("--fail-under=94", "--fail-under=94.0e-9"),
+        ("src/core/federated.py,\\\n", ""),
+        ("set -euo pipefail\n", ""),
+        (
+            '"$PY" -m coverage report --format=total',
+            '"$PY" -m coverage report --format=total; true',
+        ),
+    ],
+)
+def test_coverage_script_tricks_are_rejected(qb, old, new):
+    assert old in GOOD_SCRIPT
+    assert qb._product_floor(GOOD_SCRIPT.replace(old, new))[1]
+
+
+def test_comment_does_not_count_as_floor(qb):
+    script = GOOD_SCRIPT.replace("--fail-under=94 ", "") + "# --fail-under=94\n"
+    assert qb._product_floor(script)[0] is None
+
+
+COV = """[tool.coverage.run]
+source = ["src", "mcp_server"]
+omit = ["*/tests/*"]
+[tool.coverage.report]
+fail_under = 25
+exclude_lines = ["pragma: no cover"]
+"""
+
+
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ('omit = ["*/tests/*"]', 'omit = ["*/tests/*", "src/core/*"]'),
+        ('exclude_lines = ["pragma: no cover"]', 'exclude_lines = ["pragma: no cover", "def "]'),
+        ("fail_under = 25", 'fail_under = 25\nexclude_also = ["def "]'),
+        ('source = ["src", "mcp_server"]', 'source = ["src"]'),
+    ],
+)
+def test_coverage_settings_may_not_shrink_what_is_measured(qb, old, new):
+    assert qb._coverage_setting_problems(COV, COV.replace(old, new), "main")

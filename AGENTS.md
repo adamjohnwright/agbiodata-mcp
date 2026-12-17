@@ -83,6 +83,9 @@ tests must still pass.
      - test and CI code: PR test code runs before the gates in CI, so check
        it doesn't write `$GITHUB_ENV`, `.coverage`, `pyproject.toml` or the
        gate scripts (the gates can't detect that themselves);
+     - workflow diffs: no CI step removed or weakened; no code hidden from
+       mypy under `if not TYPE_CHECKING:`; no broad `pytest.warns(Warning)` or
+       `recwarn` swallowing our own warnings (also beyond the gates);
      - tests: do they fail without the change? Unit tests must not touch the
        network unless marked `@pytest.mark.live`.
    - **Record**: in the PR description (template provided), name the reviewer
@@ -166,8 +169,10 @@ audit:
   (`ignore:<message>:<Category>`, at least 10 letters, a specific category,
   not `Warning`), with a comment naming the source; never our own. CI rejects
   other filters, warning or `-o`/`--override-ini` options in `addopts`, and
-  test code (including any `conftest.py`) that changes warning filters (use
-  `pytest.warns` to expect one). `tests/test_warnings_canary.py` proves our
+  test code (including any `conftest.py`, found in the syntax tree, so line
+  wrapping doesn't hide it) that changes warning filters (use `pytest.warns`
+  to expect one). `addopts` is an allowlist; `pytest.toml`/`.pytest.ini` are
+  rejected. `tests/test_warnings_canary.py` proves our
   own warning still fails a run.
 - **Nothing hides files from lint**: ruff ignores `.gitignore`/`.ignore`
   entries (`respect-gitignore = false`), and `.ignore` or `pytest.ini` files
@@ -176,7 +181,10 @@ audit:
   opens weekly update PRs, which get the same CI and review as any change.
 - **Coverage** floors as in "Testing and periodic review"; the baseline
   check fails if `fail_under` or the product-path floor in
-  `scripts/check_coverage.sh` is lower than on `main`.
+  `scripts/check_coverage.sh` is lower than on `main`, if the script's
+  coverage commands are chained or piped, if the product floor stops
+  covering every product file, or if `omit`/`exclude_*` grow or `source`
+  shrinks.
 - **Packaging**: the `package` job installs the wheel (not editable) and builds
   the Docker image, and `scripts/smoke_mcp.py` checks both serve the tools.
 

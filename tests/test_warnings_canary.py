@@ -8,6 +8,7 @@ turned warnings back off, this test fails.
 
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -22,7 +23,9 @@ def test_emits_our_own_warning():
 
 
 def test_our_deprecation_warning_fails_the_run():
-    canary = ROOT / "tests" / "_canary_generated_test.py"
+    # Unique name: parallel runs cannot race. Not collected by normal runs
+    # (does not match test_*.py), so a leftover after a kill is harmless.
+    canary = ROOT / "tests" / f"_canary_{uuid.uuid4().hex}.py"
     canary.write_text(CANARY)
     try:
         proc = subprocess.run(
