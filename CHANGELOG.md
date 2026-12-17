@@ -29,9 +29,11 @@ summarised; see `specs/` and `docs/reviews/` for detail.
   links to GRIN pages only; it no longer claims to list accessions (spec 006).
 - **`search_variant_studies(species, limit=10)`** (limit 1–100): a crop name
   matches all of that crop's names, including the scientific one, as whole
-  words; other queries match the recorded species literally, falling back to
-  the crop's names with a `note` only for same-crop qualifiers; an empty
-  species is `success: false` (2026-12-16 review fixes, spec 011).
+  words; other queries are matched as given first (whole words, ignoring case
+  and punctuation, against the recorded species, or the study name when EVA
+  has none), falling back to the crop's names with a `note` only for
+  same-crop qualifiers; an empty species is `success: false` (2026-12-16
+  review fixes, spec 011).
 - **`federated_search(query)`**: results report `success`, `sources_queried`,
   `sources_failed`, `sources_unavailable` and per-source `note`s; an empty
   query is rejected (spec 005, 2026-12-16 review fixes).
@@ -41,7 +43,6 @@ summarised; see `specs/` and `docs/reviews/` for detail.
   `filter` (spec 004).
 
 ### Internal
-- REST API and web demo switched off, code kept (spec 015).
 - Concurrent identical upstream requests share one request (spec 014).
 - Strict quality gates: ruff, `mypy --strict`, warnings as errors,
   `pip-audit`; shrink-only legacy baseline (spec 013).
