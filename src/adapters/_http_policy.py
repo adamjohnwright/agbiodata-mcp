@@ -10,6 +10,7 @@ Kept dependency-free (stdlib + requests/urllib3) so adapter modules can import
 it both as ``src.adapters._http_policy`` and, via sys.path, as ``_http_policy``.
 """
 
+import copy
 import hashlib
 import json
 import time
@@ -140,6 +141,19 @@ class _Flight:
         self.error: BaseException | None = None
 
 
+def _for_waiter(error: BaseException) -> BaseException:
+    """The exception a waiting caller raises for the leader's ``error``."""
+    if not isinstance(error, Exception):
+        return RuntimeError(f"the shared upstream call was interrupted ({type(error).__name__})")
+    try:
+        copied = copy.copy(error)
+    except Exception:  # an exception type that can't be copied
+        return error
+    copied.__traceback__ = None
+    copied.__cause__ = copied.__context__ = None
+    return copied
+
+
 class SingleFlight:
     """Collapse concurrent identical calls into one (spec 014).
 
@@ -147,6 +161,11 @@ class SingleFlight:
     running wait and get the same result (or the same exception). Nothing is
     remembered afterwards: caching stays the job of the caller, so ``fn``
     should check the cache first (another flight may have just filled it).
+
+    Waiters share the leader's result object: treat it as read-only. They get
+    their own copy of the leader's exception (so tracebacks in logs aren't
+    mixed between threads); an interrupt such as KeyboardInterrupt reaches
+    only the leader, and waiters get a RuntimeError instead.
     """
 
     def __init__(self) -> None:
@@ -162,7 +181,7 @@ class SingleFlight:
         if not leader:
             flight.done.wait()
             if flight.error is not None:
-                raise flight.error
+                raise _for_waiter(flight.error)
             return cast(T, flight.value)
         try:
             flight.value = fn()

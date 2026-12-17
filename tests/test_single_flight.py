@@ -96,6 +96,39 @@ def test_error_reaches_every_caller_and_is_not_remembered():
     assert sf.do("k", lambda: 2) == 2
 
 
+def test_waiters_get_their_own_copy_of_the_error():
+    from src.adapters.ensembl_client import EnsemblAPIError
+
+    sf, gate = SingleFlight(), Gate()
+    original = []
+
+    def fail():
+        gate.enter()
+        error = EnsemblAPIError("bad", status_code=400)
+        original.append(error)
+        raise error
+
+    results = run_all(lambda: sf.do("k", fail))
+    assert sum(r is original[0] for r in results) == 1  # the leader's own
+    for r in results:
+        assert type(r) is EnsemblAPIError
+        assert str(r) == "bad"
+        assert r.status_code == 400
+        assert r.__context__ is None or r is original[0]
+
+
+def test_interrupt_reaches_only_the_leader():
+    sf, gate = SingleFlight(), Gate()
+
+    def interrupted():
+        gate.enter()
+        raise KeyboardInterrupt
+
+    results = run_all(lambda: sf.do("k", interrupted))
+    assert sum(isinstance(r, KeyboardInterrupt) for r in results) == 1
+    assert sum(isinstance(r, RuntimeError) for r in results) == N - 1
+
+
 def test_finished_flight_is_not_reused():
     sf = SingleFlight()
     calls = []
