@@ -10,6 +10,7 @@ Usage:
 """
 
 import argparse
+import importlib.util
 import runpy
 import sys
 from pathlib import Path
@@ -43,11 +44,16 @@ def main() -> None:
 
         mcp_main()
     elif args.command == "api":
+        if importlib.util.find_spec("fastapi") is None:
+            sys.exit('The REST API needs the api extra: pip install "agbiodata-mcp[api]"')
         from src.api.fastapi_server import main as api_main
 
         api_main()
     else:
-        runpy.run_path(str(ROOT / "web_test_interface.py"), run_name="__main__")
+        demo = ROOT / "web_test_interface.py"
+        if not demo.is_file():
+            sys.exit("The web demo runs only from a source checkout (it is not installed).")
+        runpy.run_path(str(demo), run_name="__main__")
 
 
 if __name__ == "__main__":

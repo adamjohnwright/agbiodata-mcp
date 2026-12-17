@@ -148,3 +148,26 @@ def test_api_module_main_refuses_cleanly():
     assert proc.returncode != 0
     assert "switched off" in proc.stderr
     assert proc.stdout == ""
+
+
+def test_main_api_without_fastapi_gives_a_clear_message(opted_in, monkeypatch, capsys):
+    import importlib.util
+
+    import main as entry
+
+    real = importlib.util.find_spec
+    monkeypatch.setattr(
+        importlib.util, "find_spec", lambda name, *a: None if name == "fastapi" else real(name, *a)
+    )
+    monkeypatch.setattr(sys, "argv", ["agbiodata-mcp", "api"])
+    with pytest.raises(SystemExit, match=r"agbiodata-mcp\[api\]"):
+        entry.main()
+
+
+def test_main_web_without_demo_file_gives_a_clear_message(opted_in, monkeypatch, tmp_path):
+    import main as entry
+
+    monkeypatch.setattr(entry, "ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["agbiodata-mcp", "web"])
+    with pytest.raises(SystemExit, match="source checkout"):
+        entry.main()

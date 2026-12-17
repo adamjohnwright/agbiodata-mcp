@@ -4,6 +4,6 @@
 - [x] T002 Dockerfile, .dockerignore, compose; image smoke-tested offline
 - [x] T003 CI `package` job
 - [x] T004 `tests/test_packaging.py`
-- [ ] T005 main.py messages (after spec 015 merges)
+- [x] T005 main.py messages (after spec 015 merges)
 - [x] T006 README, setup.py, CHANGELOG, review record
 - [ ] T007 Adversarial review; CI; required check; merge
