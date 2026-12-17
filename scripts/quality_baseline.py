@@ -320,6 +320,8 @@ ALT_CONFIGS = (
     "ruff.toml", ".ruff.toml", "mypy.ini", ".mypy.ini", ".ignore",
     # pytest reads these before pyproject.toml (pytest 9 adds the TOML ones).
     "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml",
+    # coverage reads .coveragerc before pyproject.toml.
+    ".coveragerc",
 )  # fmt: skip
 # Values that would quietly check less (spec 017).
 MYPY_PINNED = {"follow_imports": {"silent", "normal"}, "python_version": {"3.10"}}
@@ -399,9 +401,9 @@ def alternate_config_problems() -> list[str]:
             if re.search(r"^\[tool\.(ruff|mypy)", path.read_text(), re.M):
                 errors.append(f"{rel}: nested ruff/mypy config is not allowed")
         elif path.name in ("setup.cfg", "tox.ini") and re.search(
-            r"^\[(mypy|flake8|ruff)", path.read_text(), re.M
+            r"^\[(mypy|flake8|ruff|coverage:|tool:pytest|pytest)", path.read_text(), re.M
         ):
-            errors.append(f"{rel}: lint/type config belongs in pyproject.toml only")
+            errors.append(f"{rel}: lint/type/test config belongs in pyproject.toml only")
     return errors
 
 
@@ -434,7 +436,19 @@ def _pytest_config_problems(pytest_cfg: dict[str, Any]) -> list[str]:
         for f in filters[1:]
         if not _warning_filter_ok(f)
     ]
+    for key, value in PYTEST_PINNED.items():
+        if pytest_cfg.get(key) != value:
+            errors.append(f"[tool.pytest.ini_options] {key} must be {value}")
     return errors + _addopts_problems(pytest_cfg.get("addopts", []))
+
+
+# Test discovery stays as it is, so tests can't be dropped by renaming rules.
+PYTEST_PINNED = {
+    "testpaths": ["tests"],
+    "python_files": ["test_*.py"],
+    "python_classes": ["Test*"],
+    "python_functions": ["test_*"],
+}
 
 
 # Every addopts token must be one of these (spec 017 review: a denylist missed
@@ -453,22 +467,27 @@ def _addopts_problems(addopts: object) -> list[str]:
     ]
     if bad:
         return [f"[tool.pytest.ini_options] addopts may only use {sorted(ADDOPTS_ALLOWED)}: {bad}"]
+    if "--strict-markers" not in addopts:
+        return ["[tool.pytest.ini_options] addopts must include --strict-markers"]
     return []
 
 
 # Any change to the warnings filters from test code (spec 017). Calls are
 # found in the syntax tree, so line wrapping can't hide them.
 _FILTER_CALLS = {"simplefilter", "resetwarnings", "_filters_mutated", "disable_warnings"}
-_NOT_ERROR_ACTIONS = ("ignore", "default", "always", "module", "once")
+_WARNING_NAMES = {"simplefilter", "resetwarnings", "filters", "_filters_mutated", "filterwarnings"}
 
 
-def _first_str(call: ast.Call, keyword: str) -> str | None:
+def _arg(call: ast.Call, keyword: str) -> ast.expr | None:
+    """The first positional argument, or the named one."""
     for kw in call.keywords:
-        if kw.arg == keyword and isinstance(kw.value, ast.Constant):
-            return str(kw.value.value)
-    if call.args and isinstance(call.args[0], ast.Constant):
-        return str(call.args[0].value)
-    return None
+        if kw.arg == keyword:
+            return kw.value
+    return call.args[0] if call.args else None
+
+
+def _literal(node: ast.expr | None) -> str | None:
+    return str(node.value) if isinstance(node, ast.Constant) else None
 
 
 def _call_name(call: ast.Call) -> str:
@@ -476,25 +495,46 @@ def _call_name(call: ast.Call) -> str:
     return func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
 
 
-def _changes_warning_filters(node: ast.AST) -> bool:
-    if isinstance(node, ast.Attribute):  # warnings.filters[...] = / .insert(...)
-        return node.attr == "filters" and getattr(node.value, "id", "") == "warnings"
-    if not isinstance(node, ast.Call):
-        return False
-    name = _call_name(node)
+def _is_warnings(node: ast.expr | None) -> bool:
+    return isinstance(node, ast.Name) and node.id == "warnings"
+
+
+def _filter_action_not_error(call: ast.Call) -> bool:
+    """warnings.filterwarnings(action) / mark.filterwarnings("action:..."): anything
+    but a literal "error" (pytest accepts prefixes such as "i", and "" = default)."""
+    value = _literal(_arg(call, "action"))
+    return value is None or value.split(":", 1)[0].strip() != "error"
+
+
+def _call_changes_filters(call: ast.Call) -> bool:
+    name = _call_name(call)
     if name in _FILTER_CALLS:
         return True
     if name == "filterwarnings":
-        action = _first_str(node, "action") or ""
-        return action.startswith(_NOT_ERROR_ACTIONS)
+        return _filter_action_not_error(call)
     if name == "catch_warnings":
         return any(
-            kw.arg == "action" or (kw.arg == "record" and getattr(kw.value, "value", None) is False)
-            for kw in node.keywords
+            kw.arg in (None, "action")  # None: **kwargs
+            or (kw.arg == "record" and _literal(kw.value) != "True")
+            for kw in call.keywords
         )
     if name == "addinivalue_line":
-        return _first_str(node, "name") == "filterwarnings"
+        key = _literal(_arg(call, "name"))
+        return key is None or key == "filterwarnings"
+    if name in ("getattr", "setattr"):  # getattr(warnings, ...), monkeypatch.setattr(warnings, ...)
+        target = call.args[0] if call.args else None
+        return _is_warnings(target) or (_literal(target) or "").startswith("warnings.")
     return False
+
+
+def _changes_warning_filters(node: ast.AST) -> bool:
+    if isinstance(node, ast.Attribute) and node.attr == "filters":
+        return True  # warnings.filters / w.filters
+    if isinstance(node, ast.Import):  # import warnings as w
+        return any(a.name == "warnings" and a.asname for a in node.names)
+    if isinstance(node, ast.ImportFrom) and node.module == "warnings":
+        return any(a.name in _WARNING_NAMES or a.asname for a in node.names)
+    return isinstance(node, ast.Call) and _call_changes_filters(node)
 
 
 def _test_files() -> list[Path]:
@@ -686,7 +726,10 @@ COVERAGE_SCRIPT = "scripts/check_coverage.sh"
 _SHELL_TRICKS = re.compile(r"[;&|`#$]")  # after removing the "$PY" prefix
 # coverage settings that can only shrink what is measured or reported.
 COVERAGE_GROW_ONLY = {("run", "source")}
-COVERAGE_NO_GROWTH = {("run", "omit"), ("report", "exclude_lines"), ("report", "exclude_also")}
+COVERAGE_NO_GROWTH = {
+    ("run", "omit"), ("run", "include"), ("report", "omit"), ("report", "include"),
+    ("report", "exclude_lines"), ("report", "exclude_also"),
+}  # fmt: skip
 
 
 def _coverage_commands(script_text: str) -> list[str]:
@@ -715,7 +758,27 @@ def _product_floor(script_text: str) -> tuple[float | None, list[str]]:
                 problems.append(f"{COVERAGE_SCRIPT}: product floor must include {sorted(missing)}")
     if "set -euo pipefail" not in script_text:
         problems.append(f"{COVERAGE_SCRIPT}: must run with set -euo pipefail")
+    problems += _script_flow_problems(script_text)
     return (min(floors) if floors else None), problems
+
+
+_COVERAGE_ARG = re.compile(r"^(--format=total|--fail-under=\d+|--include=\S+)$")
+_ALLOWED_PY = {"PY=.venv/bin/python", 'PY="${PYTHON:-python}"'}
+
+
+def _script_flow_problems(script_text: str) -> list[str]:
+    """No early exit, no `set +e`, no other interpreter, no extra coverage options."""
+    problems = []
+    for line in (ln.strip() for ln in re.sub(r"\\\n", "", script_text).splitlines()):
+        if re.match(r"(exit|return)\b|set\s+\+", line):
+            problems.append(f"{COVERAGE_SCRIPT}: {line!r} is not allowed")
+        if re.match(r"PY\s*=", line) and line not in _ALLOWED_PY:
+            problems.append(f"{COVERAGE_SCRIPT}: PY may only be {sorted(_ALLOWED_PY)}")
+        if "coverage report" in line and not line.startswith("#"):
+            args = line.split("coverage report", 1)[1].split()
+            if bad := [a for a in args if not _COVERAGE_ARG.match(a)]:
+                problems.append(f"{COVERAGE_SCRIPT}: coverage report option(s) not allowed: {bad}")
+    return problems
 
 
 def _floors(pyproject_text: str, script_text: str) -> dict[str, float | None]:
@@ -739,6 +802,9 @@ def _coverage_setting_problems(old_text: str, new_text: str, base: str) -> list[
     for table, key in sorted(COVERAGE_GROW_ONLY):
         if removed := get(old_text, table, key) - get(new_text, table, key):
             errors.append(f"[tool.coverage.{table}] {key} lost {sorted(removed)} vs {base}")
+    run = tomllib.loads(new_text).get("tool", {}).get("coverage", {}).get("run", {})
+    if run.get("branch") is not True:
+        errors.append("[tool.coverage.run] branch must be true")
     return errors
 
 

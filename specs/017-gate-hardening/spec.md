@@ -41,6 +41,15 @@ token had default permissions.
 - **FR-9** AGENTS.md documents the limit: PR test code runs before the gates
   and could write `$GITHUB_ENV`, `.coverage` or gate files; reviewers check it.
 
+- **FR-10** (review round 2) `.coveragerc` and `[coverage:]`/`[pytest]`
+  sections in `setup.cfg`/`tox.ini` are rejected; a warning filter in test
+  code must be a literal `"error"` action (no variables, prefixes or blanks),
+  and aliases/`getattr`/`setattr` on `warnings` or any `.filters` access are
+  flagged; the coverage script may not `exit`, `set +…`, pick another
+  interpreter or pass other `coverage report` options; coverage `include`
+  and `report.omit` may not grow and `branch` stays on; test discovery
+  settings are pinned and `--strict-markers` is required.
+
 ## Out of scope
 
 Review-only (AGENTS.md checklist): conftest hooks or plugins that target the

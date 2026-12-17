@@ -171,8 +171,9 @@ audit:
   other filters, warning or `-o`/`--override-ini` options in `addopts`, and
   test code (including any `conftest.py`, found in the syntax tree, so line
   wrapping doesn't hide it) that changes warning filters (use `pytest.warns`
-  to expect one). `addopts` is an allowlist; `pytest.toml`/`.pytest.ini` are
-  rejected. `tests/test_warnings_canary.py` proves our
+  to expect one). `addopts` is an allowlist with `--strict-markers` required;
+  test discovery settings are pinned; `pytest.toml`, `.pytest.ini` and
+  `.coveragerc` are rejected. `tests/test_warnings_canary.py` proves our
   own warning still fails a run.
 - **Nothing hides files from lint**: ruff ignores `.gitignore`/`.ignore`
   entries (`respect-gitignore = false`), and `.ignore` or `pytest.ini` files
