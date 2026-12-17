@@ -98,6 +98,15 @@ far too often, a demo that no longer matches the tools, and no tests. The code
 is kept. They refuse to start unless `AGBIODATA_ENABLE_UNSUPPORTED=1` is set,
 and even then `/enrichment` and `/blast` answer 410. Use the MCP server.
 
+### Docker
+
+The image runs the MCP server on stdio (it does not listen on a port):
+
+```bash
+docker build -t agbiodata-mcp .
+docker run -i --rm agbiodata-mcp     # MCP client config: "command": "docker", "args": ["run", "-i", "--rm", "agbiodata-mcp"]
+```
+
 ### Direct Python Usage
 
 ```python

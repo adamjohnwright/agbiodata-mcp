@@ -1,0 +1,17 @@
+# Keep the build context small and free of local state (spec 016).
+.git
+.venv
+venv
+**/__pycache__
+**/*.pyc
+build
+dist
+*.egg-info
+.coverage
+coverage.xml
+htmlcov
+.mypy_cache
+.ruff_cache
+.pytest_cache
+.claude
+.env
