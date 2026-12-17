@@ -60,6 +60,7 @@ try:
         COOLDOWNS,
         PROJECT_URL,
         ResponseCache,
+        SingleFlight,
         polite_retry,
         retry_after_seconds,
         timeouts,
@@ -69,6 +70,7 @@ except ImportError:  # imported as a bare module via sys.path
         COOLDOWNS,
         PROJECT_URL,
         ResponseCache,
+        SingleFlight,
         polite_retry,
         retry_after_seconds,
         timeouts,
@@ -984,10 +986,27 @@ class EVAClient:
 
         # Cache
         self.cache = ResponseCache(self.config.cache_ttl) if enable_cache else None
+        self._flights = SingleFlight()
 
         logger.info(f"Initialized EVA client at {self.config.base_url}")
 
     def _make_request(
+        self,
+        endpoint: str,
+        params: Optional[Dict[str, Any]] = None,
+        method: str = "GET",
+        data: Optional[Dict[str, Any]] = None,
+        base_url: Optional[str] = None,
+    ) -> Any:
+        """Make a request; concurrent identical cached GETs share one fetch (spec 014)."""
+        if self.cache and method == "GET":
+            key = self.cache._make_key(f"{base_url or self.config.base_url}/{endpoint}", params)
+            return self._flights.do(
+                key, lambda: self._request_once(endpoint, params, method, data, base_url=base_url)
+            )
+        return self._request_once(endpoint, params, method, data, base_url=base_url)
+
+    def _request_once(
         self,
         endpoint: str,
         params: Optional[Dict[str, Any]] = None,

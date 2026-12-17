@@ -10,13 +10,14 @@ Kept dependency-free (stdlib + requests/urllib3) so adapter modules can import
 it both as ``src.adapters._http_policy`` and, via sys.path, as ``_http_policy``.
 """
 
+import copy
 import hashlib
 import json
 import time
 from collections import OrderedDict
-from collections.abc import Sequence
-from threading import Lock
-from typing import Any
+from collections.abc import Callable, Hashable, Sequence
+from threading import Event, Lock
+from typing import Any, TypeVar, cast
 
 from urllib3.exceptions import ReadTimeoutError
 from urllib3.util.retry import Retry
@@ -128,6 +129,79 @@ class HostCooldowns:
 COOLDOWNS = HostCooldowns()
 
 
+T = TypeVar("T")
+
+
+class _Flight:
+    __slots__ = ("done", "error", "value")
+
+    def __init__(self) -> None:
+        self.done = Event()
+        self.value: Any = None
+        self.error: BaseException | None = None
+
+
+def _for_waiter(error: BaseException) -> BaseException:
+    """The exception a waiting caller raises for the leader's ``error``."""
+    if not isinstance(error, Exception):
+        return RuntimeError(f"the shared upstream call was interrupted ({type(error).__name__})")
+    try:
+        copied = copy.copy(error)
+    except Exception:  # an exception type that can't be copied
+        return error
+    if str(copied) != str(error):  # rebuilt differently (e.g. a rewritten message)
+        return error
+    copied.__traceback__ = None
+    copied.__cause__ = copied.__context__ = None
+    return copied
+
+
+class SingleFlight:
+    """Collapse concurrent identical calls into one (spec 014).
+
+    The first caller for a key runs ``fn``; callers that arrive while it is
+    running wait and get the same result (or the same exception). Nothing is
+    remembered afterwards: caching stays the job of the caller, so ``fn``
+    should check the cache first (another flight may have just filled it).
+
+    Waiters share the leader's result object: treat it as read-only. They get
+    their own copy of the leader's exception (so tracebacks in logs aren't
+    mixed between threads); an interrupt such as KeyboardInterrupt reaches
+    only the leader, and waiters get a RuntimeError instead.
+    """
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._flights: dict[Hashable, _Flight] = {}
+
+    def do(self, key: Hashable, fn: Callable[[], T]) -> T:
+        with self._lock:
+            flight = self._flights.get(key)
+            leader = flight is None
+            if flight is None:
+                flight = self._flights[key] = _Flight()
+        if not leader:
+            flight.done.wait()
+            if flight.error is not None:
+                raise _for_waiter(flight.error)
+            return cast(T, flight.value)
+        try:
+            flight.value = fn()
+        except BaseException as e:
+            flight.error = e
+            raise
+        finally:
+            with self._lock:
+                del self._flights[key]
+            flight.done.set()
+        return cast(T, flight.value)
+
+    def in_flight(self) -> int:
+        """How many keys are being fetched now (for tests)."""
+        with self._lock:
+            return len(self._flights)
+
+
 class ResponseCache:
     """Bounded in-memory TTL cache (least recently stored entries evicted first)."""
 
@@ -137,7 +211,8 @@ class ResponseCache:
         self.cache: OrderedDict[str, tuple[Any, float]] = OrderedDict()
         self.lock = Lock()
 
-    def _make_key(self, *args: Any, **kwargs: Any) -> str:
+    @staticmethod
+    def _make_key(*args: Any, **kwargs: Any) -> str:
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True, default=str)
         return hashlib.sha256(key_data.encode()).hexdigest()
 

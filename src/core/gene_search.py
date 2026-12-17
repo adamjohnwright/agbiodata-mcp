@@ -11,6 +11,8 @@ from typing import Any
 
 import requests
 
+from src.adapters._http_policy import SingleFlight
+
 from .orthologs import resolve_species_name
 
 EBI_SEARCH_URL = "https://www.ebi.ac.uk/ebisearch/ws/rest/ensemblGenomes_gene"
@@ -31,6 +33,7 @@ class _SpeciesList:
     def __init__(self) -> None:
         self.species: list[dict[str, Any]] | None = None
         self.failed_at = 0.0
+        self.flight = SingleFlight()
 
     def reset(self) -> None:
         """Forget the cached list and any recent failure (for tests)."""
@@ -47,18 +50,28 @@ def plant_species() -> list[dict[str, Any]]:
     A failed fetch is remembered for SPECIES_RETRY_AFTER seconds so an outage
     doesn't turn every call into another large ``info/species`` request.
     """
-    if _SPECIES.species is None:
-        failed_at = _SPECIES.failed_at
-        if failed_at and time.monotonic() - failed_at < SPECIES_RETRY_AFTER:
-            raise RuntimeError("Ensembl species list unavailable (recent fetch failed)")
-        from .upstream import shared_ensembl_client
+    species = _SPECIES.species
+    if species is not None:
+        return species
+    # Concurrent first calls share one fetch (spec 014).
+    return _SPECIES.flight.do("species", _fetch_species)
 
-        try:
-            _SPECIES.species = shared_ensembl_client().get_species_list("EnsemblPlants")
-        except Exception:
-            _SPECIES.failed_at = time.monotonic()
-            raise
-    return _SPECIES.species
+
+def _fetch_species() -> list[dict[str, Any]]:
+    if _SPECIES.species is not None:  # filled by a flight that just finished
+        return _SPECIES.species
+    failed_at = _SPECIES.failed_at
+    if failed_at and time.monotonic() - failed_at < SPECIES_RETRY_AFTER:
+        raise RuntimeError("Ensembl species list unavailable (recent fetch failed)")
+    from .upstream import shared_ensembl_client
+
+    try:
+        species: list[dict[str, Any]] = shared_ensembl_client().get_species_list("EnsemblPlants")
+    except Exception:
+        _SPECIES.failed_at = time.monotonic()
+        raise
+    _SPECIES.species = species
+    return species
 
 
 def resolve_organism(name: str) -> str | None:

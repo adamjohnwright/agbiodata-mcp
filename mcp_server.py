@@ -44,6 +44,8 @@ __version__ = "0.2.0"
 # Make the `src` package importable when run as a script from any directory
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from src.adapters._http_policy import SingleFlight
+
 # Set up logging to stderr (stdout is for MCP protocol)
 logging.basicConfig(
     level=logging.INFO,
@@ -59,6 +61,7 @@ class AgBioDataMCP:
     def __init__(self) -> None:
         self.tools = self._define_tools()
         self._status_cache: tuple[float, dict[str, Any]] | None = None
+        self._status_flight = SingleFlight()
 
     def _define_tools(self) -> list[dict[str, Any]]:
         """Define the tools exposed by this MCP server."""
@@ -448,6 +451,13 @@ class AgBioDataMCP:
     def get_database_status(self) -> dict[str, Any]:
         """Check connectivity to all databases (result cached for STATUS_TTL seconds)."""
         cached = self._status_cache
+        if cached and time.monotonic() - cached[0] < self.STATUS_TTL:
+            return cached[1]
+        # Concurrent checks share one round of probes (spec 014).
+        return self._status_flight.do("status", self._fresh_status)
+
+    def _fresh_status(self) -> dict[str, Any]:
+        cached = self._status_cache  # a flight may have just finished
         if cached and time.monotonic() - cached[0] < self.STATUS_TTL:
             return cached[1]
         result = self._check_databases()
