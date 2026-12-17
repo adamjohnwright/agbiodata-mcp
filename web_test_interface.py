@@ -738,6 +738,12 @@ async def call_mcp_tool(tool_name: str, args: Optional[dict] = None):
 
 
 if __name__ == "__main__":
+    from src.unsupported import UnsupportedComponentError, require
+
+    try:
+        require("web demo")
+    except UnsupportedComponentError as e:
+        sys.exit(str(e))
     print("\n" + "=" * 60)
     print("  AgBioData MCP Server - Web Demo")
     print("=" * 60)

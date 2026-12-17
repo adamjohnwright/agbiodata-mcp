@@ -32,7 +32,8 @@ Sources the MCP tools query live:
 | USDA GRIN | `search_germplasm` | Links only (see note) |
 | EVA | `search_variant_studies` | Multiple species |
 
-`src/adapters/` also has clients used by the optional REST API (`src/api`).
+`src/adapters/` also has clients used by the REST API (`src/api`, switched
+off; see below).
 Active: UniProt, NCBI E-utilities, Planteome, Tripal sites (CottonGen etc.),
 Crop Ontology, FAIDARE/WheatIS, FAANG and Ensembl livestock genomes.
 
@@ -59,7 +60,7 @@ cd agbiodata-mcp
 
 # Install (Python 3.10+)
 pip install -e .            # MCP server only
-pip install -e ".[api]"     # + optional REST API and web test interface
+pip install -e ".[api]"     # + the switched-off REST API and web demo
 ```
 
 ## Usage
@@ -88,12 +89,14 @@ Then ask Claude questions like:
 - "What do we know about gene Zm00001eb000010?"
 - "What variant studies exist for wheat?"
 
-### Web Demo Interface
+### REST API and web demo (switched off)
 
-```bash
-python web_test_interface.py
-# Open http://localhost:5000
-```
+The REST API (`src/api/`) and the browser demo (`web_test_interface.py`) are
+**unsupported and switched off** (spec 015): the 2026-12-17 review found
+invented enrichment statistics, a bypassable rate limit, BLAST polling NCBI
+far too often, a demo that no longer matches the tools, and no tests. The code
+is kept. They refuse to start unless `AGBIODATA_ENABLE_UNSUPPORTED=1` is set,
+and even then `/enrichment` and `/blast` answer 410. Use the MCP server.
 
 ### Direct Python Usage
 
@@ -207,10 +210,9 @@ pytest
 # Run live tests against the real databases
 pytest -m live
 
-# Run the MCP server, REST API, or web test interface
+# Run the MCP server
 python main.py          # MCP server on stdio
-python main.py api      # REST API on :8000 (docs at /docs)
-python main.py web      # web test interface on :5000
+# (main.py api / web: switched off, see "REST API and web demo")
 ```
 
 ## License

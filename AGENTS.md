@@ -15,7 +15,8 @@ REST), Ensembl Compara orthologs, USDA GRIN (links), EVA, and others.
   are a public contract; `tests/test_mcp_server.py` tests the protocol layer.
 - `src/adapters/` — one client per upstream database
 - `src/core/` — entities and cross-database ID mapping
-- `src/api/` — optional FastAPI REST wrapper
+- `src/api/` — FastAPI REST wrapper, switched off (spec 015; starts only
+  with `AGBIODATA_ENABLE_UNSUPPORTED=1`)
 - `tests/` — pytest suite; `examples/` — demos and live-API scripts
 
 ## Use Spec Kit for all non-trivial work

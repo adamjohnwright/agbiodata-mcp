@@ -21,6 +21,8 @@ import logging
 import os
 import secrets
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime
 from enum import Enum
 from typing import List, Optional
@@ -246,7 +248,30 @@ class ErrorResponse(BaseModel):
 # FastAPI Application
 # =============================================================================
 
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Refuse to serve unless the user opted in (spec 015)."""
+    from src.unsupported import require
+
+    require("REST API (src/api)")
+    yield
+
+
+SWITCHED_OFF = {
+    "/enrichment": (
+        "GO enrichment is switched off: its p-values and fold enrichment were "
+        "not computed from real data (periodic review 2026-12-17, finding 1)."
+    ),
+    "/blast": (
+        "BLAST is switched off: it polled NCBI far more often than NCBI allows "
+        "(periodic review 2026-12-17, finding 3)."
+    ),
+}
+
+
 app = FastAPI(
+    lifespan=_lifespan,
     title="AgBioData MCP API",
     description="""
     Federated query API for agricultural biological databases.
@@ -717,7 +742,14 @@ async def get_gene_annotations(
 # =============================================================================
 
 
-@app.post("/enrichment", response_model=EnrichmentResponse, tags=["Analysis"])
+@app.post("/enrichment", status_code=410, tags=["Analysis"])
+async def run_enrichment_switched_off() -> JSONResponse:
+    """Switched off (spec 015); the old handler is kept below, not routed."""
+    return JSONResponse(
+        status_code=410, content={"success": False, "error": SWITCHED_OFF["/enrichment"]}
+    )
+
+
 async def run_enrichment(
     request: EnrichmentRequest,
     api_key: dict = Depends(optional_api_key),
@@ -796,7 +828,14 @@ async def run_enrichment(
 # =============================================================================
 
 
-@app.post("/blast", response_model=BlastResponse, tags=["Analysis"])
+@app.post("/blast", status_code=410, tags=["Analysis"])
+async def run_blast_switched_off() -> JSONResponse:
+    """Switched off (spec 015); the old handler is kept below, not routed."""
+    return JSONResponse(
+        status_code=410, content={"success": False, "error": SWITCHED_OFF["/blast"]}
+    )
+
+
 async def run_blast(
     request: BlastRequest,
     api_key: dict = Depends(optional_api_key),
