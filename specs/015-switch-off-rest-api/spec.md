@@ -19,15 +19,24 @@ login-only adapters, spec 009), rather than fix or delete them.
 - **FR-1** The REST API and web demo refuse to start unless
   `AGBIODATA_ENABLE_UNSUPPORTED=1` is set, by every route: `agbiodata-mcp
   api|web` / `main.py api|web`, `python web_test_interface.py`, and serving
-  the app directly (`uvicorn src.api.fastapi_server:app`). The message says
-  why, points to the review, and names the variable.
-- **FR-2** `/enrichment` and `/blast` answer 410 with `success: false` and the
+  the app directly (`uvicorn src.api.fastapi_server:app`,
+  `uvicorn web_test_interface:app`), `python -m src.api.fastapi_server`.
+  Where the app is served in a way that skips startup checks (`--lifespan
+  off`, mounted inside another app, servers without lifespan), every request
+  gets 503 instead. The message says why, points to the review, and names the
+  variable; nothing goes to stdout.
+- **FR-2** `/enrichment` and `/blast` answer 410 for every method with `success: false` and the
   reason even when opted in, and make no upstream request. Their old handlers
   stay in the file, unrouted.
 - **FR-3** The MCP server is unaffected.
 - **FR-4** README and AGENTS describe the API and demo as switched off.
 
 ## Out of scope
+
+The enrichment and BLAST code is still importable from `src/tools/` and run
+by `examples/demo_tools.py` and `examples/demo_real_api_calls.py`; the
+examples are spec 018. Nothing in the MCP server imports it.
+
 
 Fixing the API's rate limiting, CORS, error leakage or blocking calls (moot
 while switched off).

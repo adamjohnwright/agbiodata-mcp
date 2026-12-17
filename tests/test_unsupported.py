@@ -97,3 +97,54 @@ def test_switched_off_endpoints_answer_410_even_when_opted_in(opted_in, path, mo
     body = response.json()
     assert body["success"] is False
     assert "switched off" in body["error"]
+
+
+# -- the per-request guard (lifespan skipped, mounted, other servers) --------
+
+
+def _apps():
+    from src.api.fastapi_server import app as api_app
+    from web_test_interface import app as web_app
+
+    return {"api": api_app, "web": web_app}
+
+
+@pytest.mark.parametrize("name", ["api", "web"])
+def test_guard_refuses_requests_when_lifespan_is_skipped(not_opted_in, name):
+    # TestClient without `with` does not run lifespan, like `uvicorn --lifespan off`.
+    client = fastapi_testclient.TestClient(_apps()[name])
+    for path in ["/", "/databases", "/health", "/api/mcp/search_genes"]:
+        response = client.get(path)
+        assert response.status_code == 503, path
+        assert response.json()["success"] is False
+        assert "switched off" in response.json()["error"]
+
+
+@pytest.mark.parametrize("name", ["api", "web"])
+def test_guard_refuses_when_mounted_in_another_app(not_opted_in, name):
+    from starlette.applications import Starlette
+
+    outer = Starlette()
+    outer.mount("/inner", _apps()[name])
+    with fastapi_testclient.TestClient(outer) as client:  # outer lifespan only
+        response = client.get("/inner/")
+    assert response.status_code == 503
+
+
+def test_web_demo_serves_when_opted_in(opted_in):
+    client = fastapi_testclient.TestClient(_apps()["web"])
+    assert client.get("/").status_code == 200
+
+
+@pytest.mark.parametrize("method", ["GET", "PUT", "DELETE"])
+def test_switched_off_endpoints_410_for_every_method(opted_in, method):
+    with _client() as client:
+        response = client.request(method, "/enrichment")
+    assert response.status_code == 410
+
+
+def test_api_module_main_refuses_cleanly():
+    proc = _run(["-m", "src.api.fastapi_server"], None)
+    assert proc.returncode != 0
+    assert "switched off" in proc.stderr
+    assert proc.stdout == ""
