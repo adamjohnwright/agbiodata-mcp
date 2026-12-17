@@ -43,6 +43,9 @@ summarised; see `specs/` and `docs/reviews/` for detail.
   `filter` (spec 004).
 
 ### Internal
+- REST API (`src/api/`) and web demo switched off, code kept: they start
+  only with `AGBIODATA_ENABLE_UNSUPPORTED=1`; `/enrichment` and `/blast`
+  answer 410 (spec 015).
 - Concurrent identical upstream requests share one request (spec 014).
 - Strict quality gates: ruff, `mypy --strict`, warnings as errors,
   `pip-audit`; shrink-only legacy baseline (spec 013).

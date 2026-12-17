@@ -1,26 +1,19 @@
 """
-FastAPI REST API Server for AgBioData MCP.
+FastAPI REST API for AgBioData MCP: SWITCHED OFF and unsupported (spec 015).
 
-Production-ready API server with:
-- OpenAPI documentation (Swagger UI at /docs)
-- Request validation with Pydantic
-- Authentication middleware
-- Rate limiting
-- Health checks
-- Structured logging
-- CORS support
-
-Run with:
-    uvicorn src.api.fastapi_server:app --host 0.0.0.0 --port 8000
-
-Or in production:
-    gunicorn src.api.fastapi_server:app -w 4 -k uvicorn.workers.UvicornWorker
+The periodic review of 2026-12-17 found invented enrichment statistics, a
+bypassable rate limit, impolite BLAST polling and no tests. The app refuses
+to start, and answers 503 to every request, unless
+AGBIODATA_ENABLE_UNSUPPORTED=1 is set; /enrichment and /blast answer 410
+even then. The code is kept. Use the MCP server (mcp_server.py) instead.
 """
 
 import logging
 import os
 import secrets
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime
 from enum import Enum
 from typing import List, Optional
@@ -246,28 +239,36 @@ class ErrorResponse(BaseModel):
 # FastAPI Application
 # =============================================================================
 
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Refuse to serve unless the user opted in (spec 015)."""
+    from src.unsupported import require
+
+    require("REST API (src/api)")
+    yield
+
+
+SWITCHED_OFF = {
+    "/enrichment": (
+        "GO enrichment is switched off: its p-values and fold enrichment were "
+        "not computed from real data (periodic review 2026-12-17, finding 1)."
+    ),
+    "/blast": (
+        "BLAST is switched off: it polled NCBI far more often than NCBI allows "
+        "(periodic review 2026-12-17, finding 3)."
+    ),
+}
+
+
 app = FastAPI(
+    lifespan=_lifespan,
     title="AgBioData MCP API",
-    description="""
-    Federated query API for agricultural biological databases.
-
-    ## Features
-
-    - **GO Enrichment**: Run GO term enrichment analysis across multiple databases
-    - **BLAST Search**: Search sequences across NCBI and agricultural databases
-    - **Gene Search**: Search for genes by keyword across databases
-    - **Gene Annotations**: Get GO annotations for genes
-    - **Health Checks**: Monitor system and database health
-
-    ## Authentication
-
-    Some endpoints require an API key. Pass it in the `X-API-Key` header.
-
-    ## Rate Limits
-
-    - Public endpoints: 100 requests/minute
-    - Authenticated endpoints: 1000 requests/minute
-    """,
+    description=(
+        "Switched off and unsupported (spec 015): starts only with "
+        "AGBIODATA_ENABLE_UNSUPPORTED=1; /enrichment and /blast answer 410. "
+        "Use the MCP server instead."
+    ),
     version="1.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
@@ -369,6 +370,13 @@ else:
         response.headers["X-Request-ID"] = request_id
         response.headers["X-Response-Time"] = f"{duration:.2f}ms"
         return response
+
+
+# Outermost middleware (added last): refuse every request unless opted in,
+# even when lifespan is skipped or the app is mounted elsewhere (spec 015).
+from src.api._guard import OptInGuard  # noqa: E402
+
+app.add_middleware(OptInGuard, component="REST API (src/api)")
 
 
 # =============================================================================
@@ -717,7 +725,20 @@ async def get_gene_annotations(
 # =============================================================================
 
 
-@app.post("/enrichment", response_model=EnrichmentResponse, tags=["Analysis"])
+@app.api_route(
+    "/enrichment",
+    methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    status_code=410,
+    tags=["Analysis"],
+    responses={410: {"description": "Switched off (spec 015)"}},
+)
+async def run_enrichment_switched_off() -> JSONResponse:
+    """Switched off (spec 015); the old handler is kept below, not routed."""
+    return JSONResponse(
+        status_code=410, content={"success": False, "error": SWITCHED_OFF["/enrichment"]}
+    )
+
+
 async def run_enrichment(
     request: EnrichmentRequest,
     api_key: dict = Depends(optional_api_key),
@@ -796,7 +817,20 @@ async def run_enrichment(
 # =============================================================================
 
 
-@app.post("/blast", response_model=BlastResponse, tags=["Analysis"])
+@app.api_route(
+    "/blast",
+    methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    status_code=410,
+    tags=["Analysis"],
+    responses={410: {"description": "Switched off (spec 015)"}},
+)
+async def run_blast_switched_off() -> JSONResponse:
+    """Switched off (spec 015); the old handler is kept below, not routed."""
+    return JSONResponse(
+        status_code=410, content={"success": False, "error": SWITCHED_OFF["/blast"]}
+    )
+
+
 async def run_blast(
     request: BlastRequest,
     api_key: dict = Depends(optional_api_key),
@@ -917,8 +951,17 @@ async def general_exception_handler(request: Request, exc: Exception):
 
 
 def main():
-    """Run the server."""
+    """Run the server (only when opted in, spec 015)."""
+    import sys
+
     import uvicorn
+
+    from src.unsupported import UnsupportedComponentError, require
+
+    try:
+        require("REST API (src/api)")
+    except UnsupportedComponentError as e:
+        sys.exit(str(e))
 
     # Get configuration
     # Localhost unless HOST says otherwise (containers set HOST=0.0.0.0).

@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """
-AgBioData MCP Server - Web Demo Interface
+AgBioData MCP - web demo: SWITCHED OFF and unsupported (spec 015).
 
-A web interface that demonstrates the MCP server's tools.
-All queries go through the MCP server - the same code path Claude uses.
-
-Run with: python3 web_test_interface.py
-Then open: http://localhost:5000
+The periodic review of 2026-12-17 found it reads a result shape the tools no
+longer return and inserts upstream text into the page unescaped. It refuses
+to start, and answers 503 to every request, unless
+AGBIODATA_ENABLE_UNSUPPORTED=1 is set. The code is kept.
 """
 
 import os
@@ -25,6 +24,11 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from mcp_server import AgBioDataMCP
 
 app = FastAPI(title="AgBioData MCP Server Demo")
+
+# Refuse every request unless opted in, however the app is served (spec 015).
+from src.api._guard import OptInGuard  # noqa: E402
+
+app.add_middleware(OptInGuard, component="web demo")
 
 # Create MCP server instance - this is what Claude would use
 mcp = AgBioDataMCP()
@@ -738,6 +742,12 @@ async def call_mcp_tool(tool_name: str, args: Optional[dict] = None):
 
 
 if __name__ == "__main__":
+    from src.unsupported import UnsupportedComponentError, require
+
+    try:
+        require("web demo")
+    except UnsupportedComponentError as e:
+        sys.exit(str(e))
     print("\n" + "=" * 60)
     print("  AgBioData MCP Server - Web Demo")
     print("=" * 60)
