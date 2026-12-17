@@ -1,6 +1,7 @@
 """
-Optional REST API for AgBioData MCP.
+REST API for AgBioData MCP: switched off and unsupported (spec 015).
 
-`fastapi_server.app` exposes the federated tools over HTTP; `middleware`
-provides rate limiting, API keys and request logging.
+The app refuses to start unless ``AGBIODATA_ENABLE_UNSUPPORTED=1`` is set (see
+``src/unsupported.py``); ``/enrichment`` and ``/blast`` answer 410 even then.
+The code is kept. Use the MCP server (``mcp_server.py``) instead.
 """
