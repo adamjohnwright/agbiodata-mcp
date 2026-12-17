@@ -4,10 +4,10 @@ include LICENSE
 include CHANGELOG.md
 
 # Include docs directory
-recursive-include docs *.md *.rst *.txt
+recursive-include docs *.md
 
 # Include examples
-recursive-include examples *.py *.json *.csv *.tsv
+recursive-include examples *.py
 
 # Include configuration files
 include pyproject.toml
@@ -30,7 +30,6 @@ global-exclude .DS_Store
 # Exclude development files
 exclude .pre-commit-config.yaml
 exclude .gitignore
-exclude .editorconfig
 recursive-exclude .github *
 
 # Exclude IDE and editor files
