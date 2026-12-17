@@ -149,6 +149,8 @@ def _for_waiter(error: BaseException) -> BaseException:
         copied = copy.copy(error)
     except Exception:  # an exception type that can't be copied
         return error
+    if str(copied) != str(error):  # rebuilt differently (e.g. a rewritten message)
+        return error
     copied.__traceback__ = None
     copied.__cause__ = copied.__context__ = None
     return copied

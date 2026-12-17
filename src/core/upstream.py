@@ -64,6 +64,11 @@ class UpstreamBusy(Exception):
         self.host = host
         self.seconds = seconds
 
+    def __reduce__(self) -> tuple[type["UpstreamBusy"], tuple[str, float]]:
+        # Rebuild from host and seconds (copy and pickle would otherwise pass
+        # only the message), so single-flight waiters get their own copy.
+        return (type(self), (self.host, self.seconds))
+
 
 class _MinInterval:
     """Thread-safe spacing between requests."""

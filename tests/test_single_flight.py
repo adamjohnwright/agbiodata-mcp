@@ -117,6 +117,36 @@ def test_waiters_get_their_own_copy_of_the_error():
         assert r.__context__ is None or r is original[0]
 
 
+def test_waiters_get_their_own_upstream_busy():
+    from src.core.upstream import UpstreamBusy
+
+    sf, gate = SingleFlight(), Gate()
+    original = []
+
+    def busy():
+        gate.enter()
+        error = UpstreamBusy("www.ebi.ac.uk", 30.0)
+        original.append(error)
+        raise error
+
+    results = run_all(lambda: sf.do("k", busy))
+    assert sum(r is original[0] for r in results) == 1
+    for r in results:
+        assert type(r) is UpstreamBusy
+        assert (r.host, r.seconds, str(r)) == ("www.ebi.ac.uk", 30.0, str(original[0]))
+
+
+def test_copy_with_a_different_message_falls_back_to_the_original():
+    from src.adapters._http_policy import _for_waiter
+
+    class Prefixed(Exception):
+        def __init__(self, detail):
+            super().__init__(f"upstream said: {detail}")
+
+    error = Prefixed("down")
+    assert _for_waiter(error) is error
+
+
 def test_interrupt_reaches_only_the_leader():
     sf, gate = SingleFlight(), Gate()
 
