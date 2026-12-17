@@ -25,6 +25,7 @@ from src.adapters._http_policy import (
     COOLDOWNS,
     PROJECT_URL,
     ResponseCache,
+    SingleFlight,
     polite_retry,
     retry_after_seconds,
     timeouts,
@@ -101,12 +102,18 @@ class PoliteFetcher:
         self.cache = ResponseCache(cache_ttl) if cache_ttl > 0 else None
         self.spacing = _MinInterval(rate)
         self.timeout = timeout
+        self._flights = SingleFlight()
 
     def get_json(self, url: str, params: dict[str, Any] | None = None) -> Any:
-        """Return parsed JSON. Raises UpstreamBusy, requests.RequestException or ValueError."""
-        key = None
+        """Return parsed JSON. Raises UpstreamBusy, requests.RequestException or ValueError.
+
+        Concurrent identical calls share one request (spec 014).
+        """
+        key = ResponseCache._make_key(url, params)
+        return self._flights.do(key, lambda: self._get_once(url, params, key))
+
+    def _get_once(self, url: str, params: dict[str, Any] | None, key: str) -> Any:
         if self.cache is not None:
-            key = self.cache._make_key(url, params)
             cached = self.cache.get(key)
             if cached is not None:
                 return cached
@@ -124,7 +131,7 @@ class PoliteFetcher:
             raise UpstreamBusy(host, backoff)
         response.raise_for_status()
         payload = response.json()
-        if key is not None and self.cache is not None:
+        if self.cache is not None:
             self.cache.set(key, payload)
         return payload
 

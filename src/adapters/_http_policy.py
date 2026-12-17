@@ -14,9 +14,9 @@ import hashlib
 import json
 import time
 from collections import OrderedDict
-from collections.abc import Sequence
-from threading import Lock
-from typing import Any
+from collections.abc import Callable, Hashable, Sequence
+from threading import Event, Lock
+from typing import Any, TypeVar, cast
 
 from urllib3.exceptions import ReadTimeoutError
 from urllib3.util.retry import Retry
@@ -128,6 +128,59 @@ class HostCooldowns:
 COOLDOWNS = HostCooldowns()
 
 
+T = TypeVar("T")
+
+
+class _Flight:
+    __slots__ = ("done", "error", "value")
+
+    def __init__(self) -> None:
+        self.done = Event()
+        self.value: Any = None
+        self.error: BaseException | None = None
+
+
+class SingleFlight:
+    """Collapse concurrent identical calls into one (spec 014).
+
+    The first caller for a key runs ``fn``; callers that arrive while it is
+    running wait and get the same result (or the same exception). Nothing is
+    remembered afterwards: caching stays the job of the caller, so ``fn``
+    should check the cache first (another flight may have just filled it).
+    """
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._flights: dict[Hashable, _Flight] = {}
+
+    def do(self, key: Hashable, fn: Callable[[], T]) -> T:
+        with self._lock:
+            flight = self._flights.get(key)
+            leader = flight is None
+            if flight is None:
+                flight = self._flights[key] = _Flight()
+        if not leader:
+            flight.done.wait()
+            if flight.error is not None:
+                raise flight.error
+            return cast(T, flight.value)
+        try:
+            flight.value = fn()
+        except BaseException as e:
+            flight.error = e
+            raise
+        finally:
+            with self._lock:
+                del self._flights[key]
+            flight.done.set()
+        return cast(T, flight.value)
+
+    def in_flight(self) -> int:
+        """How many keys are being fetched now (for tests)."""
+        with self._lock:
+            return len(self._flights)
+
+
 class ResponseCache:
     """Bounded in-memory TTL cache (least recently stored entries evicted first)."""
 
@@ -137,7 +190,8 @@ class ResponseCache:
         self.cache: OrderedDict[str, tuple[Any, float]] = OrderedDict()
         self.lock = Lock()
 
-    def _make_key(self, *args: Any, **kwargs: Any) -> str:
+    @staticmethod
+    def _make_key(*args: Any, **kwargs: Any) -> str:
         key_data = json.dumps({"args": args, "kwargs": kwargs}, sort_keys=True, default=str)
         return hashlib.sha256(key_data.encode()).hexdigest()
 
