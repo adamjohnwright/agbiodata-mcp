@@ -71,6 +71,20 @@ def _read_lines(stream: Any, lines: "queue.Queue[str | None]") -> None:
     lines.put(None)  # EOF
 
 
+def _drain(lines: "queue.Queue[str | None]") -> list[str]:
+    """Lines written after the last reply, up to EOF."""
+    rest: list[str] = []
+    while True:
+        try:
+            line = lines.get(timeout=5)
+        except queue.Empty:  # a leftover child process still holds stdout
+            rest.append("<stdout still open 5 s after the server exited>")
+            return rest
+        if line is None:
+            return rest
+        rest.append(line)
+
+
 def _exchange(command: list[str]) -> tuple[list[str], int | None, str]:
     """Run the server; return (stdout lines, exit code or None if killed, stderr)."""
     # Run outside the checkout so an installed server can't import local files.
@@ -117,15 +131,8 @@ def _exchange(command: list[str]) -> tuple[list[str], int | None, str]:
             proc.kill()
             proc.wait()
             code = None
-        while not eof:  # anything written after the last reply
-            try:
-                line = lines.get(timeout=5)
-            except queue.Empty:  # a leftover child process still holds stdout
-                out.append("<stdout still open 5 s after the server exited>")
-                break
-            if line is None:
-                break
-            out.append(line)
+        if not eof:
+            out.extend(_drain(lines))
         err.seek(0)
         return out, code, err.read()
 
