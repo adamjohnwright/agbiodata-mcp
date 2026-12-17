@@ -2,7 +2,6 @@
 include README.md
 include LICENSE
 include CHANGELOG.md
-include CONTRIBUTING.md
 
 # Include docs directory
 recursive-include docs *.md *.rst *.txt
@@ -13,7 +12,6 @@ recursive-include examples *.py *.json *.csv *.tsv
 # Include configuration files
 include pyproject.toml
 include setup.py
-include setup.cfg
 include requirements*.txt
 
 # Include type hints marker
