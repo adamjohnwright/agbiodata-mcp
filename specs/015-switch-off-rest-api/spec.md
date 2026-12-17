@@ -19,13 +19,13 @@ login-only adapters, spec 009), rather than fix or delete them.
 - **FR-1** The REST API and web demo refuse to start unless
   `AGBIODATA_ENABLE_UNSUPPORTED=1` is set, by every route: `agbiodata-mcp
   api|web` / `main.py api|web`, `python web_test_interface.py`, and serving
-  the app directly (`uvicorn src.api.fastapi_server:app`,
-  `uvicorn web_test_interface:app`), `python -m src.api.fastapi_server`.
-  Where the app is served in a way that skips startup checks (`--lifespan
-  off`, mounted inside another app, servers without lifespan), every request
-  gets 503 instead. The message says why, points to the review, and names the
+  the API directly (`uvicorn src.api.fastapi_server:app`),
+  `python -m src.api.fastapi_server`. Where an app is served in a way that
+  has no startup check (`uvicorn web_test_interface:app`, `--lifespan off`,
+  mounted inside another app, servers without lifespan), every request gets
+  503 instead. The message says why, points to the review, and names the
   variable; nothing goes to stdout.
-- **FR-2** `/enrichment` and `/blast` answer 410 for every method with `success: false` and the
+- **FR-2** `/enrichment` and `/blast` answer 410 for GET, POST, PUT, PATCH and DELETE (other methods 405) with `success: false` and the
   reason even when opted in, and make no upstream request. Their old handlers
   stay in the file, unrouted.
 - **FR-3** The MCP server is unaffected.
