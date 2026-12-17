@@ -71,7 +71,7 @@ tests must still pass.
      - wrong or invented data presented as real; docs/README/tool descriptions
        claiming more than the code does (constitution I);
      - MCP contract: tool name/schema/description changes are breaking and
-       need a note; nothing written to stdout (II);
+       need a `CHANGELOG.md` entry; nothing written to stdout (II);
      - failure paths: empty/odd upstream responses, timeouts, bad input,
        errors swallowed into "no results"; errors use `success: false` +
        `error`; federated calls still return partial results (IV);
