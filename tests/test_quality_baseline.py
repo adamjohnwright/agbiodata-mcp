@@ -338,12 +338,13 @@ def test_more_config_bypasses_are_rejected(qb, old, new, needle):
 
 
 IG = "ign" + "ore"  # built up so this file isn't flagged by the check it tests
+SF = "simple" + "filter"
 
 
 @pytest.mark.parametrize(
     "line, flagged",
     [
-        (f'warnings.simplefilter("{IG}")', True),
+        (f'warnings.{SF}("{IG}")', True),
         (f"warnings.filterwarnings('{IG}', category=DeprecationWarning)", True),
         (f'pytestmark = pytest.mark.filterwarnings("{IG}")', True),
         (f'warnings.filterwarnings(action="{IG}")', True),  # final review
@@ -362,3 +363,122 @@ def test_ignore_and_pytest_ini_files_are_rejected(qb, tmp_path, monkeypatch, nam
     (tmp_path / name).write_text("src/core/newmod.py\n")
     monkeypatch.setattr(qb, "ROOT", tmp_path)
     assert len(qb.alternate_config_problems()) == 1
+
+
+# -- spec 017: gaps found by the 2026-12-17 periodic review ----------------
+
+
+@pytest.mark.parametrize(
+    "old, new, needle",
+    [
+        (  # dots match any character: this ignores almost every warning
+            '"ignore:The opentelemetry._logs module is deprecated:DeprecationWarning"',
+            '"ignore:..........:DeprecationWarning"',
+            "only 'ignore:<exact message>:<Category>'",
+        ),
+        (  # Warning is the base class: every category
+            '"ignore:The opentelemetry._logs module is deprecated:DeprecationWarning"',
+            '"ignore:The opentelemetry._logs module is deprecated:Warning"',
+            "only 'ignore:<exact message>:<Category>'",
+        ),
+        ('addopts = ["-v"]', 'addopts = ["-o", "filterwarnings=ignore"]', "addopts"),
+        ('addopts = ["-v"]', 'addopts = ["--override-ini=filterwarnings="]', "addopts"),
+        ("strict = true", 'strict = true\nfollow_imports = "skip"', "follow_imports"),
+        ("strict = true", 'strict = true\npython_version = "3.13"', "python_version"),
+    ],
+)
+def test_spec017_config_bypasses_are_rejected(qb, old, new, needle):
+    text = _with_config()
+    assert old in text
+    assert any(needle in e for e in qb.config_problems(text.replace(old, new)))
+
+
+def test_build_and_dist_may_be_excluded(qb):
+    text = _with_config().replace(
+        "respect-gitignore = false",
+        'respect-gitignore = false\nextend-exclude = [".specify", "build", "dist"]',
+    )
+    assert qb.config_problems(text) == []
+
+
+RW = "reset" + "warnings"
+CW = "catch_" + "warnings"
+AL = "addini" + "value_line"
+AW = "alw" + "ays"
+
+
+@pytest.mark.parametrize(
+    "line, flagged",
+    [
+        (f'warnings.{SF}("default")', True),
+        (f"warnings.{RW}()", True),
+        (f'with warnings.{CW}(action="{IG}"):', True),
+        (f'warnings.filterwarnings(category=DeprecationWarning, action="{IG}")', True),
+        (f'warnings.filterwarnings("{AW}")', True),
+        (f'config.{AL}("filterwarnings", "{IG}")', True),
+        (f"with warnings.{CW}(record=True) as w:", False),
+        ("warnings.warn('x', DeprecationWarning)", False),
+    ],
+)
+def test_spec017_tests_may_not_change_warning_filters(qb, tmp_path, monkeypatch, line, flagged):
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_x.py").write_text(line + "\n")
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert bool(qb.test_warning_problems()) is flagged
+
+
+def test_root_conftest_is_scanned(qb, tmp_path, monkeypatch):
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "conftest.py").write_text(f'import warnings\nwarnings.{SF}("{IG}")\n')
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert qb.test_warning_problems() == [
+        "conftest.py:2: tests may not ignore warnings",
+    ]
+
+
+NTC = "no_type_" + "check"
+
+
+@pytest.mark.parametrize(
+    "where, flagged", [("src/mod.py", True), ("scripts/s.py", True), ("tests/test_m.py", False)]
+)
+def test_decorator_skipping_type_checks_is_rejected(qb, tmp_path, monkeypatch, where, flagged):
+    path = tmp_path / where
+    path.parent.mkdir(parents=True)
+    path.write_text(f"from typing import {NTC}\n\n@{NTC}\ndef f(x): return x\n")
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    assert bool(qb.suppression_problems()) is flagged
+
+
+def _floor_repo(tmp_path, monkeypatch, qb, whole, product, base_whole=25, base_product=94):
+    monkeypatch.setattr(qb, "ROOT", tmp_path)
+    monkeypatch.setattr(qb, "PYPROJECT", tmp_path / "pyproject.toml")
+    (tmp_path / "scripts").mkdir()
+    pyproject = "[tool.coverage.report]\nfail_under = {}\n"
+    script = "coverage report --fail-under={} --include=x\n"
+    (tmp_path / "pyproject.toml").write_text(pyproject.format(whole))
+    (tmp_path / qb.COVERAGE_SCRIPT).write_text(script.format(product) if product else "true\n")
+    base = {
+        "pyproject.toml": pyproject.format(base_whole),
+        qb.COVERAGE_SCRIPT: script.format(base_product),
+    }
+    monkeypatch.setattr(qb, "_git_show", lambda ref, path: base[path])
+
+
+@pytest.mark.parametrize(
+    "whole, product, bad",
+    [(25, 94, False), (30, 95, False), (20, 94, True), (25, 90, True), (25, None, True)],
+)
+def test_coverage_floors_may_not_drop(qb, tmp_path, monkeypatch, whole, product, bad):
+    _floor_repo(tmp_path, monkeypatch, qb, whole, product)
+    assert bool(qb._floor_problems("origin/main")) is bad
+
+
+def test_repository_floors_match_main_or_higher(qb):
+    import subprocess
+
+    try:
+        problems = qb._floor_problems("main")
+    except subprocess.CalledProcessError:
+        pytest.skip("no local main branch")
+    assert problems == []
