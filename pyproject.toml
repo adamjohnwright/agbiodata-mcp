@@ -47,8 +47,8 @@ dev = [
     # Quality gates (spec 013): pinned so local runs match CI exactly.
     "black==26.12.0",
     "isort==9.0.2",
-    "ruff==0.17.7",
-    "mypy==2.4.1",
+    "ruff==0.17.8",
+    "mypy==2.5.0",
     "types-requests>=2.31",
     "pip-audit==2.10.1",
     "pre-commit>=4.0",
